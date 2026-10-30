@@ -357,6 +357,59 @@ except the renames at the end.
   (there are no shells after the adaptive walk): consider `clipping`.
   Two include directories for nine headers: consider one `src/voronoi/`.
 
+## C8. README and test documentation (last, after the code changes)
+
+**C8a. README rewrite** to match the merged and cleaned library:
+- Architecture and pipeline in the order the data flows: adaptive cell list
+  (Morton-sorted implicit octree, a level per particle), warp clipping with
+  face rings (exact per-thread kernel for the few overflow cells and on
+  non-CUDA backends), exact start (`tet_start`: `from_rings`, exact check,
+  exact-clipping patch), persistent tetrahedra with GPU flip repair,
+  in-place face rings, local host fallback (or the rebuild guard, if D2).
+  One table, one job per header.
+- The mesh class (C5) as the hydro interface: the calls the hydro code
+  uses, what it guarantees (exact topology, owner < neighbour, particle
+  ids, snapping inside), and what it hides.
+- One table of current A100 numbers (rebuild jittered, uniform, clustered,
+  halo; exact start; step at 0.03 / 0.1 / 0.3 spacings; memory peak and the
+  largest mesh on 40 GB), each row with its job ID and commit. The numbers
+  come from the step-9 job of the order below, not copied from the branch
+  notes, which were measured on different bases.
+- Limitations, rewritten: drop what the merges fixed (32 owned faces if
+  D1, clustered slowness), keep what is still open.
+- Build, test and run (Raven CUDA and OpenMP, CI), plus `voronoi_bench`
+  usage.
+
+**C8b. Test documentation: a new `TESTING.md`, plus a short table in the
+README** (one line per CTest, linking to TESTING.md). A separate file reads
+better: the per-test detail (oracles, tolerances, PASS criteria, run times,
+job script) would double the README's length and is only needed by whoever
+changes the code. TESTING.md covers:
+- Each CTest specification, what it checks and why: `exact_predicates`,
+  `clipping`, `mesh`, `start`, `repair`, the new `voronoi_mesh` (C6), and
+  any regression tests added for the wave step-1 and clustered
+  missing-face bugs (input, n, step, and the failure each one pins).
+- The oracles: which are brute force (the start/Delaunay oracle,
+  O(tetrahedra x particles); the `check_cells` centroid sample, about
+  2.5e8 distances; `failing`; `clipped` as reference), at which n (4096 in
+  CTest), and that brute force exists only in tests and the bench, never in
+  the library.
+- CPU run time of each test (OpenMP, 1 thread; today about 75 s in all).
+- The A100 job script (`scripts/bench_a100.sh`, or a dedicated
+  verification script): what it runs (ctest, rebuild checks, `step
+  --verify`, `--memory`) and how to read its output.
+- What PASS means, with the numbers: rebuild checks (every cell certified,
+  volume sum within 1e-12 of the box, closure <= 1e-12, faces = 2 x owned,
+  face centroids on the bisectors within 1e-9 relative); `step --verify`
+  (no failing triangle, no missing face, extra faces below 1e-9
+  spacings^2, relative volume difference < 1e-10); start (oracle clean,
+  `Stats::exact`); the known expected FAIL (uniform faces = 2 x owned of
+  clipping alone, if still present after C1d).
+
+Order: after all code steps (the last step below), so both describe the
+final code. Lines: README about the same length; TESTING.md ~150 lines
+(documentation, outside the code count).
+
 ## Order
 
 0. Merge adaptive (with C1a, the shared walk, as the tet_start
@@ -371,7 +424,9 @@ except the renames at the end.
 7. C6 tests and bench on the class and the shared oracle.
 8. Measure the rebuild guard against the host fallback (D2); delete
    tet_flips if it wins.
-9. Renames, README, a note with before/after.
+9. Renames; a final A100 job (numbers with job IDs) and a note with
+   before/after.
+10. C8a README rewrite, C8b TESTING.md and the README's test table.
 
 Every step: ctest on CPU (OpenMP, 1 thread) and on the A100, clang-tidy,
 and interleaved A100 before/after in one job. Rebuild jittered, uniform,
