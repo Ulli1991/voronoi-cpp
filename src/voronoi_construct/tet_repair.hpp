@@ -408,12 +408,9 @@ Stats repair(const ExecSpace& exec, tet_mesh::Mesh<typename ExecSpace::memory_sp
         Kokkos::deep_copy(exec, Kokkos::subview(counters, std::make_pair(3, 8)), 0);
         read();
         const int items = host(0);
-        // No room for them, or for a new tetrahedron per plan: grow, list the
-        // same tetrahedra again and redo the round.
-        if (items > work_capacity || s.count + items - s.free_count > capacity) {
-            if (items > work_capacity) reserve_work(s, items + items / 4);
-            if (s.count + items - s.free_count > capacity)
-                reserve(m, s, Kokkos::max(s.count + items - s.free_count, capacity + capacity / 8));
+        // No room for them: grow, list the same tetrahedra again and redo the round.
+        if (items > work_capacity) {
+            reserve_work(s, items + items / 4);
             const auto relisted = s.dirty;
             Kokkos::parallel_for(
                 "tet_repair::relist", Range(exec, 0, dirty_count), KOKKOS_LAMBDA(int i) { relisted(listed(i)) = 1; });
@@ -485,6 +482,20 @@ Stats repair(const ExecSpace& exec, tet_mesh::Mesh<typename ExecSpace::memory_sp
                     for (int j = 0; j < 4 && won; ++j)
                         if (adjacent(o, j) >= 0) won = lock(adjacent(o, j)) == token + i + 1;
                 }
+                // Slots: reuse the old ones, then pop free slots or grow. A
+                // flip that finds no room retries next round, after the
+                // capacity has grown.
+                int slot[3];
+                for (int r = 0; r < p.freshes && won; ++r) {
+                    if (r < p.olds) {
+                        slot[r] = p.old[r];
+                    } else {
+                        const int popped = Kokkos::atomic_fetch_add(&counters(4), 1);
+                        slot[r] = popped < free_top ? free_slots(free_top - 1 - popped)
+                                                    : count + Kokkos::atomic_fetch_add(&counters(5), 1);
+                        won = slot[r] < capacity;
+                    }
+                }
                 if (!won) {
                     detail::mark(st, p.old[0]);  // retry next round
                     return;
@@ -527,17 +538,6 @@ Stats repair(const ExecSpace& exec, tet_mesh::Mesh<typename ExecSpace::memory_sp
                     kept_edge[kept_edges][0] = p.fresh[0][0];
                     kept_edge[kept_edges][1] = p.fresh[0][1];
                     ++kept_edges;
-                }
-                // Slots: reuse the old ones, then pop free slots or grow.
-                int slot[3];
-                for (int r = 0; r < p.freshes; ++r) {
-                    if (r < p.olds) {
-                        slot[r] = p.old[r];
-                    } else {
-                        const int popped = Kokkos::atomic_fetch_add(&counters(4), 1);
-                        slot[r] = popped < free_top ? free_slots(free_top - 1 - popped)
-                                                    : count + Kokkos::atomic_fetch_add(&counters(5), 1);
-                    }
                 }
                 for (int r = p.freshes; r < p.olds; ++r) {
                     alive(p.old[r]) = 0;
@@ -600,7 +600,7 @@ Stats repair(const ExecSpace& exec, tet_mesh::Mesh<typename ExecSpace::memory_sp
         // Pops used, growth, and the slots freed this round onto the free list.
         const int popped = Kokkos::min(host(4), free_top);
         s.free_count = free_top - popped;
-        s.count = count + host(5);
+        s.count = Kokkos::min(count + host(5), capacity);
         const int freed_count = host(2);
         const int base = s.free_count;
         Kokkos::parallel_for(
@@ -609,6 +609,8 @@ Stats repair(const ExecSpace& exec, tet_mesh::Mesh<typename ExecSpace::memory_sp
         s.free_count += freed_count;
         stats.flips23 += host(6);
         stats.flips32 += host(7);
+        // Flips that found no slot retry next round with 1/8 more room.
+        if (count + host(5) > capacity) reserve(m, s, capacity + Kokkos::max(capacity / 8, count + host(5) - capacity));
     }
     stats.stuck = Kokkos::min(host(1), static_cast<int>(s.stuck.extent(0)));
     // Room for the tetrahedra a host fallback may add.
