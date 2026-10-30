@@ -372,8 +372,10 @@ struct MovingMesh {
 
     // Capacities: 1/8 more than the starting mesh needs; the repair and the
     // face rings grow them when a step needs more.
-    MovingMesh(const Positions& x, const shell_voronoi::Cells<Memory>& cells) : n(static_cast<int>(x.extent(0))) {
+    // The clipping cells are released once the tetrahedra are built.
+    MovingMesh(const Positions& x, shell_voronoi::Cells<Memory> cells) : n(static_cast<int>(x.extent(0))) {
         unresolved = tet_mesh::from_rings(exec, cells, mesh);
+        cells = {};
         const int tets = static_cast<int>(mesh.vertex.extent(0));
         const int faces = static_cast<int>(mesh.owner.extent(0)) * 9 / 8;
         const int entries = static_cast<int>(mesh.ring.extent(0)) * 9 / 8;

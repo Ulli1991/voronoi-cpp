@@ -24,6 +24,7 @@
 #include <map>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #ifdef KOKKOS_ENABLE_CUDA
 #include <cuda_runtime_api.h>
 #endif
@@ -235,8 +236,7 @@ int step(const std::vector<std::string>& args, bool verify, bool debug) {
     }
 
     DeviceMemory::phase("bench_start_mesh_kernels", n, false);
-    MovingMesh moving(x, cells);
-    cells = {};  // a simulation keeps only the persistent mesh
+    MovingMesh moving(x, std::move(cells));
     DeviceMemory::phase("tets_from_rings_and_prepare", n);
     const Flow flow;
     int failures = 0;
