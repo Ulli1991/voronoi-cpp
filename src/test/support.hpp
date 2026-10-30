@@ -370,14 +370,19 @@ struct MovingMesh {
     tet_mesh::Points4<Memory> padded;
     int unresolved = 0;  // from_rings could not resolve these
 
+    // Capacities: 1/8 more than the starting mesh needs; the repair and the
+    // face rings grow them when a step needs more.
     MovingMesh(const Positions& x, const shell_voronoi::Cells<Memory>& cells) : n(static_cast<int>(x.extent(0))) {
         unresolved = tet_mesh::from_rings(exec, cells, mesh);
-        const int capacity = 2 * static_cast<int>(mesh.vertex.extent(0));
-        state = tet_repair::prepare(exec, x, mesh, capacity);
-        const int face_capacity = 10 * n;
-        for (auto& r : rings) r = tet_mesh::make_face_rings<Memory>(capacity, face_capacity, 8 * face_capacity);
-        geometry = {Kokkos::View<double* [3], Memory>("face_area", face_capacity),
-                    Kokkos::View<double* [3], Memory>("face_centroid", face_capacity),
+        const int tets = static_cast<int>(mesh.vertex.extent(0));
+        const int faces = static_cast<int>(mesh.owner.extent(0)) * 9 / 8;
+        const int entries = static_cast<int>(mesh.ring.extent(0)) * 9 / 8;
+        // The first step walks every face, so the starting faces are not kept.
+        mesh.owner = mesh.neighbour = mesh.ring_start = mesh.ring = {};
+        state = tet_repair::prepare(exec, x, mesh, tets + tets / 8, n / 4 + 1024);
+        for (auto& r : rings) r = tet_mesh::make_face_rings<Memory>(tets + tets / 8, faces, entries);
+        geometry = {Kokkos::View<double* [3], Memory>("face_area", faces),
+                    Kokkos::View<double* [3], Memory>("face_centroid", faces),
                     Kokkos::View<double*, Memory>("cell_volume", n)};
         padded = tet_mesh::Points4<Memory>("padded_positions", n);
     }
@@ -397,6 +402,10 @@ struct MovingMesh {
         const int faces = tet_mesh::update_face_rings(exec, mesh, state.count, state.touched, rings[current],
                                                       rings[1 - current]);
         current = 1 - current;
+        if (faces > static_cast<int>(geometry.area.extent(0))) {
+            Kokkos::realloc(Kokkos::WithoutInitializing, geometry.area, faces + faces / 8);
+            Kokkos::realloc(Kokkos::WithoutInitializing, geometry.centroid, faces + faces / 8);
+        }
         tet_mesh::faces(exec, padded, 1.0, mesh, geometry);
         Kokkos::deep_copy(exec, state.touched, 0);
         return faces;

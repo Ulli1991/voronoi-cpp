@@ -320,8 +320,8 @@ FaceRings<MemorySpace> make_face_rings(int tets, int faces, int entries) {
 // Rebuild the face rings in `out` from those of the previous step (`in`):
 // a face keeps its ring when neither its representative nor any tetrahedron
 // of its old ring was touched by a flip (touched(t) != 0), else its edge is
-// walked. Sets mesh.owner/neighbour/ring_start/ring to `out`; returns the
-// number of faces.
+// walked. `out` grows (by 1/8 more) when it is too small. Sets
+// mesh.owner/neighbour/ring_start/ring to `out`; returns the number of faces.
 template <class ExecSpace>
 int update_face_rings(const ExecSpace& exec, Mesh<typename ExecSpace::memory_space>& mesh, int count,
                       const Kokkos::View<char*, typename ExecSpace::memory_space>& touched,
@@ -330,6 +330,7 @@ int update_face_rings(const ExecSpace& exec, Mesh<typename ExecSpace::memory_spa
     using Memory = typename ExecSpace::memory_space;
     using Range = Kokkos::RangePolicy<ExecSpace>;
     const auto edges = mesh.edges;
+    if (static_cast<int>(out.start.extent(0)) < count + 1) Kokkos::realloc(out.start, count + 1 + count / 8);
     const auto start = out.start;
     int faces = 0;
     Kokkos::parallel_scan(
@@ -340,7 +341,12 @@ int update_face_rings(const ExecSpace& exec, Mesh<typename ExecSpace::memory_spa
             if (last && t == count - 1) start(count) = sum;
         },
         faces);
-    if (faces > static_cast<int>(out.owner.extent(0))) Kokkos::abort("update_face_rings: face capacity exceeded");
+    if (faces > static_cast<int>(out.owner.extent(0))) {
+        const int capacity = faces + faces / 8;
+        Kokkos::realloc(Kokkos::WithoutInitializing, out.owner, capacity);
+        Kokkos::realloc(Kokkos::WithoutInitializing, out.neighbour, capacity);
+        Kokkos::realloc(Kokkos::WithoutInitializing, out.ring_start, capacity + 1);
+    }
     const bool all = in.faces < 0;
     const int old_tets = all ? 0 : static_cast<int>(in.start.extent(0)) - 1;
     // Lengths (and owner, neighbour); ~length (negative) marks a face to walk.
@@ -379,7 +385,8 @@ int update_face_rings(const ExecSpace& exec, Mesh<typename ExecSpace::memory_spa
             if (last && f == faces - 1) ring_start(faces) = sum;
         },
         entries);
-    if (entries > static_cast<int>(out.ring.extent(0))) Kokkos::abort("update_face_rings: ring capacity exceeded");
+    if (entries > static_cast<int>(out.ring.extent(0)))
+        Kokkos::realloc(Kokkos::WithoutInitializing, out.ring, entries + entries / 8);
     const auto ring = out.ring;
     Kokkos::parallel_for(
         "tet_mesh::face_rings", Range(exec, 0, count), KOKKOS_LAMBDA(int t) {

@@ -214,33 +214,56 @@ KOKKOS_INLINE_FUNCTION void mark(const State& s, int t) {
 
 }  // namespace detail
 
-// Snapped positions and positive orientation of every tetrahedron; allocates
-// the bookkeeping for up to `capacity` tetrahedra (the mesh views are grown to it).
-template <class ExecSpace, class X>
-State<typename ExecSpace::memory_space> prepare(const ExecSpace& exec,
-                                                const X& x,
-                                                tet_mesh::Mesh<typename ExecSpace::memory_space>& m, int capacity) {
-    using Memory = typename ExecSpace::memory_space;
-    State<Memory> s;
-    const int n = static_cast<int>(x.extent(0));
-    s.count = static_cast<int>(m.vertex.extent(0));
+// Room for `capacity` tetrahedra in the mesh and the per-tetrahedron state;
+// contents are kept, new slots are zero (not alive, not dirty).
+template <class MemorySpace>
+void reserve(tet_mesh::Mesh<MemorySpace>& m, State<MemorySpace>& s, int capacity) {
     Kokkos::resize(m.vertex, capacity);
     Kokkos::resize(m.adjacent, capacity);
     Kokkos::resize(m.centre, capacity);
     Kokkos::resize(m.edges, capacity);
+    Kokkos::resize(s.alive, capacity);
+    Kokkos::resize(s.touched, capacity);
+    Kokkos::resize(s.dirty, capacity);
+    Kokkos::resize(s.listed, capacity);
+    Kokkos::resize(s.lock, capacity);
+    Kokkos::resize(s.free_slots, capacity);
+}
+
+// Room for `capacity` failing triangles per round (work, plans, freed) and
+// stuck entries per repair (kept).
+template <class MemorySpace>
+void reserve_work(State<MemorySpace>& s, int capacity) {
+    s.work = Kokkos::View<int* [2], MemorySpace>("tet_repair_work", capacity);
+    s.plans = Kokkos::View<detail::Plan*, MemorySpace>(
+        Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("tet_repair_plans")), capacity);
+    s.freed = Kokkos::View<int*, MemorySpace>("tet_repair_freed", capacity);
+    Kokkos::resize(s.stuck, capacity);
+}
+
+// Snapped positions and positive orientation of every tetrahedron; allocates
+// the bookkeeping for `capacity` tetrahedra (the mesh views are grown to it)
+// and `work_capacity` failing triangles per round. Repair grows both when
+// needed.
+template <class ExecSpace, class X>
+State<typename ExecSpace::memory_space> prepare(const ExecSpace& exec,
+                                                const X& x,
+                                                tet_mesh::Mesh<typename ExecSpace::memory_space>& m, int capacity,
+                                                int work_capacity) {
+    using Memory = typename ExecSpace::memory_space;
+    State<Memory> s;
+    const int n = static_cast<int>(x.extent(0));
+    s.count = static_cast<int>(m.vertex.extent(0));
     s.point = ep::Points<Memory>("tet_repair_point", n);
-    s.alive = Kokkos::View<char*, Memory>("tet_repair_alive", capacity);
-    s.touched = Kokkos::View<char*, Memory>("tet_repair_touched", capacity);
-    s.dirty = Kokkos::View<int*, Memory>("tet_repair_dirty", capacity);
-    s.listed = Kokkos::View<int*, Memory>("tet_repair_listed", capacity);
-    s.lock = Kokkos::View<unsigned long long*, Memory>("tet_repair_lock", capacity);
-    s.free_slots = Kokkos::View<int*, Memory>("tet_repair_free", capacity);
-    const int work_capacity = capacity / 4 + 1024;
-    s.work = Kokkos::View<int* [2], Memory>("tet_repair_work", work_capacity);
-    s.plans = Kokkos::View<detail::Plan*, Memory>(
-        Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("tet_repair_plans")), work_capacity);
-    s.freed = Kokkos::View<int*, Memory>("tet_repair_freed", work_capacity);
-    s.stuck = Kokkos::View<int* [2], Memory>("tet_repair_stuck", work_capacity);
+    s.alive = Kokkos::View<char*, Memory>("tet_repair_alive", 0);  // sized by reserve
+    s.touched = Kokkos::View<char*, Memory>("tet_repair_touched", 0);
+    s.dirty = Kokkos::View<int*, Memory>("tet_repair_dirty", 0);
+    s.listed = Kokkos::View<int*, Memory>("tet_repair_listed", 0);
+    s.lock = Kokkos::View<unsigned long long*, Memory>("tet_repair_lock", 0);
+    s.free_slots = Kokkos::View<int*, Memory>("tet_repair_free", 0);
+    s.stuck = Kokkos::View<int* [2], Memory>("tet_repair_stuck", 0);
+    reserve(m, s, capacity);
+    reserve_work(s, work_capacity);
     s.counters = Kokkos::View<int*, Memory>("tet_repair_counters", 8);
     s.host_counters = Kokkos::View<int*, Kokkos::SharedHostPinnedSpace>("tet_repair_host_counters", 8);
     detail::snap(exec, x, s.point);
@@ -314,27 +337,12 @@ void move_screened(const ExecSpace& exec, const X& x, double box,
 // Flip until no dirty tetrahedron fails or no plan can proceed; what is left
 // is listed in s.stuck (stats.stuck entries).
 template <class ExecSpace>
-Stats repair(const ExecSpace& exec, const tet_mesh::Mesh<typename ExecSpace::memory_space>& m,
+Stats repair(const ExecSpace& exec, tet_mesh::Mesh<typename ExecSpace::memory_space>& m,
              State<typename ExecSpace::memory_space>& s) {
     using Range = Kokkos::RangePolicy<ExecSpace>;
-    const int capacity = static_cast<int>(s.alive.extent(0));
     Stats stats;
-    const auto work = s.work;
-    const auto plans = s.plans;
     const auto counters = s.counters;
-    const auto freed = s.freed;
-    const auto listed = s.listed;
     const auto& st = s;
-    const int work_capacity = static_cast<int>(work.extent(0));
-    const auto stuck = s.stuck;
-    const auto vertex = m.vertex;
-    const auto adjacent = m.adjacent;
-    const auto point = s.point;
-    const auto alive = s.alive;
-    const auto dirty = s.dirty;
-    const auto lock = s.lock;
-    const auto free_slots = s.free_slots;
-    const auto edges = m.edges;
     const auto host = s.host_counters;
     auto read = [&] {  // one asynchronous copy into pinned memory, then wait
         Kokkos::deep_copy(exec, host, counters);
@@ -348,6 +356,21 @@ Stats repair(const ExecSpace& exec, const tet_mesh::Mesh<typename ExecSpace::mem
     long long flips_at_last_retry = -1;
 
     for (int round = 0; round < 1000; ++round) {
+        const int capacity = static_cast<int>(s.alive.extent(0));
+        const int work_capacity = static_cast<int>(s.work.extent(0));
+        const auto work = s.work;
+        const auto plans = s.plans;
+        const auto freed = s.freed;
+        const auto listed = s.listed;
+        const auto stuck = s.stuck;
+        const auto vertex = m.vertex;
+        const auto adjacent = m.adjacent;
+        const auto point = s.point;
+        const auto alive = s.alive;
+        const auto dirty = s.dirty;
+        const auto lock = s.lock;
+        const auto free_slots = s.free_slots;
+        const auto edges = m.edges;
         // 1. Failing triangles among the listed dirty tetrahedra (each triangle
         // once: from the dirty side, or from the lower index when both are).
         clear(0);
@@ -384,7 +407,18 @@ Stats repair(const ExecSpace& exec, const tet_mesh::Mesh<typename ExecSpace::mem
             "tet_repair::unlist", Range(exec, 0, dirty_count), KOKKOS_LAMBDA(int i) { dirty(listed(i)) = 0; });
         Kokkos::deep_copy(exec, Kokkos::subview(counters, std::make_pair(3, 8)), 0);
         read();
-        const int items = Kokkos::min(host(0), work_capacity);
+        const int items = host(0);
+        // No room for them, or for a new tetrahedron per plan: grow, list the
+        // same tetrahedra again and redo the round.
+        if (items > work_capacity || s.count + items - s.free_count > capacity) {
+            if (items > work_capacity) reserve_work(s, items + items / 4);
+            if (s.count + items - s.free_count > capacity)
+                reserve(m, s, Kokkos::max(s.count + items - s.free_count, capacity + capacity / 8));
+            const auto relisted = s.dirty;
+            Kokkos::parallel_for(
+                "tet_repair::relist", Range(exec, 0, dirty_count), KOKKOS_LAMBDA(int i) { relisted(listed(i)) = 1; });
+            continue;
+        }
         stats.checked += items;
         if (items == 0) {
             // A triangle stuck earlier may have become flippable since: look
@@ -567,7 +601,6 @@ Stats repair(const ExecSpace& exec, const tet_mesh::Mesh<typename ExecSpace::mem
         const int popped = Kokkos::min(host(4), free_top);
         s.free_count = free_top - popped;
         s.count = count + host(5);
-        if (s.count > capacity) Kokkos::abort("tet_repair: capacity exceeded");
         const int freed_count = host(2);
         const int base = s.free_count;
         Kokkos::parallel_for(
@@ -577,7 +610,10 @@ Stats repair(const ExecSpace& exec, const tet_mesh::Mesh<typename ExecSpace::mem
         stats.flips23 += host(6);
         stats.flips32 += host(7);
     }
-    stats.stuck = Kokkos::min(host(1), static_cast<int>(stuck.extent(0)));
+    stats.stuck = Kokkos::min(host(1), static_cast<int>(s.stuck.extent(0)));
+    // Room for the tetrahedra a host fallback may add.
+    const int spare = s.count / 64 + 1024;
+    if (stats.stuck > 0 && s.count + spare > static_cast<int>(s.alive.extent(0))) reserve(m, s, s.count + spare);
     return stats;
 }
 
