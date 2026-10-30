@@ -206,6 +206,9 @@ int step(const std::vector<std::string>& args, bool verify, bool debug) {
 
     DeviceMemory::phase("positions", n, false);
     auto cells = cells_with_rings(x);
+    long long ring_entries = 0;
+    Kokkos::deep_copy(ring_entries, cells.ring_entries);
+    std::cout << "rebuild_with_rings: ring_entries_per_cell=" << double(ring_entries) / n << "\n";
     DeviceMemory::phase("rebuild_with_rings", n);
     {
         tet_mesh::Mesh<Memory> mesh;

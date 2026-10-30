@@ -293,10 +293,15 @@ inline int check_cells(const shell_voronoi::Cells<Memory>& cells, const Position
 inline shell_voronoi::Cells<Memory> cells_with_rings(const Positions& x) {
     const int n = static_cast<int>(x.extent(0));
     const auto list = cell_list(x);
-    shell_voronoi::Cells<Memory> cells(n, false);
-    cells.rings = Kokkos::View<int**, Memory>("rings", n, 384);
-    Kokkos::deep_copy(cells.rings, -1);
-    shell_voronoi::construct<double>(Exec{}, shell_voronoi::make_grid(list), cells);
+    const auto grid = shell_voronoi::make_grid(list);
+    auto cells = shell_voronoi::Cells<Memory>::with_rings(n, 64LL * n);
+    shell_voronoi::construct<double>(Exec{}, grid, cells);
+    long long entries = 0;
+    Kokkos::deep_copy(entries, cells.ring_entries);
+    if (entries > static_cast<long long>(cells.rings.extent(0))) {  // rare: build again with room for all
+        cells = shell_voronoi::Cells<Memory>::with_rings(n, entries);
+        shell_voronoi::construct<double>(Exec{}, grid, cells);
+    }
     return cells;
 }
 
