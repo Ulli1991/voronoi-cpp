@@ -296,8 +296,7 @@ inline shell_voronoi::Cells<Memory> cells_with_rings(const Positions& x) {
     const auto grid = shell_voronoi::make_grid(list);
     auto cells = shell_voronoi::Cells<Memory>::with_rings(n, 64LL * n);
     shell_voronoi::construct<double>(Exec{}, grid, cells);
-    long long entries = 0;
-    Kokkos::deep_copy(entries, cells.ring_entries);
+    const long long entries = cells.ring_entries_needed();
     if (entries > static_cast<long long>(cells.rings.extent(0))) {  // rare: build again with room for all
         cells = shell_voronoi::Cells<Memory>::with_rings(n, entries);
         shell_voronoi::construct<double>(Exec{}, grid, cells);

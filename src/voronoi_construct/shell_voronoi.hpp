@@ -110,12 +110,14 @@ struct Cells {
     // owned faces, in order, start at rings(ring_start(t)), each as its
     // neighbour, its ring length k and the k slots whose bisectors bound it,
     // so that vertex m of the face is equidistant from the cell, the
-    // neighbour, ring[m] and ring[m + 1]. Cells claim their blocks in any
-    // order; ring_entries ends at the number of entries the build needed,
-    // and cells that did not fit are face_overflow (see with_rings).
+    // neighbour, ring[m] and ring[m + 1]. The pool is split into
+    // ring_used.extent(0) equal chunks; cell t claims its block in chunk
+    // t % chunks (one counter per chunk: a single counter serializes the
+    // build). Cells that did not fit are face_overflow; ring_entries_needed
+    // gives a pool size that fits (see with_rings).
     Kokkos::View<int*, MemorySpace> rings;
     Kokkos::View<long long*, MemorySpace> ring_start;
-    Kokkos::View<long long, MemorySpace> ring_entries;
+    Kokkos::View<unsigned*, MemorySpace> ring_used;
     // Optional diagnostics, size 0 = off: |sum of area vectors| / sum of
     // |area|, and work per cell (rings walked, candidates clipped, cuts).
     Kokkos::View<double*, MemorySpace> closure;
@@ -135,8 +137,8 @@ struct Cells {
           work("cell_work", with_diagnostics ? n : 0) {}
 
     // Cells that record face rings, room for `entries` (about 60 per cell),
-    // and no per-face arrays. If ring_entries exceeds that after a build,
-    // build again with that many.
+    // and no per-face arrays. If ring_entries_needed exceeds that after a
+    // build, build again with that many.
     static Cells with_rings(int n, long long entries) {
         Cells c;
         c.status = Kokkos::View<int*, MemorySpace>("cell_status", n);
@@ -148,8 +150,16 @@ struct Cells {
             Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("cell_rings")), entries);
         c.ring_start = Kokkos::View<long long*, MemorySpace>(
             Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("cell_ring_start")), n);
-        c.ring_entries = Kokkos::View<long long, MemorySpace>("cell_ring_entries");
+        c.ring_used = Kokkos::View<unsigned*, MemorySpace>("cell_ring_used", Kokkos::max(1, n / 1024));
         return c;
+    }
+
+    // Pool entries a build with rings needed: every chunk as large as the fullest.
+    long long ring_entries_needed() const {
+        const auto used = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace{}, ring_used);
+        unsigned most = 0;
+        for (std::size_t c = 0; c < used.extent(0); ++c) most = Kokkos::max(most, used(c));
+        return static_cast<long long>(most) * static_cast<long long>(used.extent(0));
     }
 };
 
@@ -438,9 +448,12 @@ void construct_pass(const ExecSpace& exec, const Grid<typename ExecSpace::memory
                 for (int plane = box_planes; plane < cell.planes; ++plane) need += 2 * (cell.neighbour[plane] > t);
                 for (int v = 0; v < cell.vertices; ++v)
                     for (int k = 0; k < 3; ++k) need += cell.neighbour[cell.corner[v][k]] > t;
-                ring_at = Kokkos::atomic_fetch_add(&out.ring_entries(), static_cast<long long>(need));
+                const int chunks = static_cast<int>(out.ring_used.extent(0));
+                const long long chunk = static_cast<long long>(out.rings.extent(0)) / chunks;
+                const unsigned at = Kokkos::atomic_fetch_add(&out.ring_used(t % chunks), static_cast<unsigned>(need));
+                ring_at = (t % chunks) * chunk + at;
                 out.ring_start(t) = ring_at;
-                if (ring_at + need > static_cast<long long>(out.rings.extent(0))) status = face_overflow;
+                if (static_cast<long long>(at) + need > chunk) status = face_overflow;
             }
 
             // Faces: walk each plane's vertices in order, integrating the face
@@ -567,7 +580,7 @@ void construct_with_overflow(const ExecSpace& exec, const Grid<typename ExecSpac
 template <class Real, class ExecSpace>
 void construct(const ExecSpace& exec, const Grid<typename ExecSpace::memory_space>& grid,
                const Cells<typename ExecSpace::memory_space>& out) {
-    if (out.rings.extent(0) > 0) Kokkos::deep_copy(exec, out.ring_entries, 0);
+    if (out.rings.extent(0) > 0) Kokkos::deep_copy(exec, out.ring_used, 0u);
     detail::construct_with_overflow<Real>(exec, grid, out, detail::Pass::all);
 }
 

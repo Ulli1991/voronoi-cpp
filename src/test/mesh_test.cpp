@@ -60,9 +60,7 @@ int main(int argc, char** argv) {
         {  // a ring pool too small: cells that do not fit overflow, and the build reports the entries needed
             auto small = shell_voronoi::Cells<Memory>::with_rings(n, 1000);
             shell_voronoi::construct<double>(exec, shell_voronoi::make_grid(cell_list(x)), small);
-            long long needed = 0, entries = 0;
-            Kokkos::deep_copy(needed, small.ring_entries);
-            Kokkos::deep_copy(entries, cells.ring_entries);
+            const long long needed = small.ring_entries_needed(), entries = cells.ring_entries_needed();
             const auto small_status = to_host(small.status);
             const auto overflowed = std::count(small_status.data(), small_status.data() + n, int(shell_voronoi::face_overflow));
             check.expect(needed == entries && overflowed > 0 && entries <= 64LL * n,
