@@ -112,8 +112,8 @@ struct Cells {
     // so that vertex m of the face is equidistant from the cell, the
     // neighbour, ring[m] and ring[m + 1]. The pool is split into
     // ring_used.extent(0) equal chunks; cell t claims its block in chunk
-    // t % chunks (one counter per chunk: a single counter serializes the
-    // build). Cells that did not fit are face_overflow; ring_entries_needed
+    // ring_chunk(t) (one counter per chunk: a single counter serializes the
+    // build; hashed so that no chunk collects one side of the lattice). Cells that did not fit are face_overflow; ring_entries_needed
     // gives a pool size that fits (see with_rings).
     Kokkos::View<int*, MemorySpace> rings;
     Kokkos::View<long long*, MemorySpace> ring_start;
@@ -162,6 +162,12 @@ struct Cells {
         return static_cast<long long>(most) * static_cast<long long>(used.extent(0));
     }
 };
+
+// The ring-pool chunk of cell t: a multiplicative hash, as slot order is
+// spatial and t % chunks can pick, say, only the cells at one box face.
+KOKKOS_INLINE_FUNCTION unsigned ring_chunk(int t, unsigned chunks) {
+    return static_cast<unsigned>((static_cast<unsigned long long>(static_cast<unsigned>(t) * 2654435761u) * chunks) >> 32);
+}
 
 namespace detail {
 
@@ -448,10 +454,11 @@ void construct_pass(const ExecSpace& exec, const Grid<typename ExecSpace::memory
                 for (int plane = box_planes; plane < cell.planes; ++plane) need += 2 * (cell.neighbour[plane] > t);
                 for (int v = 0; v < cell.vertices; ++v)
                     for (int k = 0; k < 3; ++k) need += cell.neighbour[cell.corner[v][k]] > t;
-                const int chunks = static_cast<int>(out.ring_used.extent(0));
+                const unsigned chunks = static_cast<unsigned>(out.ring_used.extent(0));
                 const long long chunk = static_cast<long long>(out.rings.extent(0)) / chunks;
-                const unsigned at = Kokkos::atomic_fetch_add(&out.ring_used(t % chunks), static_cast<unsigned>(need));
-                ring_at = (t % chunks) * chunk + at;
+                const unsigned c = ring_chunk(t, chunks);
+                const unsigned at = Kokkos::atomic_fetch_add(&out.ring_used(c), static_cast<unsigned>(need));
+                ring_at = c * chunk + at;
                 out.ring_start(t) = ring_at;
                 if (static_cast<long long>(at) + need > chunk) status = face_overflow;
             }
