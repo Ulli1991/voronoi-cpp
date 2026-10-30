@@ -10,18 +10,80 @@
 //       spacings each: device repair (screened), host fallback when stuck,
 //       circumcentres, face rings and faces. --verify compares every step
 //       with an exact rebuild; --debug adds adjacency and stuck details.
+//   --memory (both modes): device memory per phase (Kokkos allocations:
+//       current, peak, and the live allocations at the peak by label).
 //
 // Distributions: uniform, jittered, lattice, wave, clustered, or
 // <sc|bcc|fcc|shells|planes|pairs>@<perturbation in spacings>.
 
 #include "support.hpp"
 
+#include <cstdint>
 #include <cstdlib>
+#include <cstring>
+#include <map>
 #include <string>
+#include <unordered_map>
+#ifdef KOKKOS_ENABLE_CUDA
+#include <cuda_runtime_api.h>
+#endif
 
 namespace {
 
 using namespace support;
+
+// Device memory accounting through the Kokkos Tools allocation callbacks:
+// bytes in the default memory space now and at the peak of the current
+// phase, and the live allocations (summed by label) at that peak.
+struct DeviceMemory {
+    static inline bool on = false;
+    static inline std::unordered_map<const void*, std::pair<std::string, std::uint64_t>> live;
+    static inline std::uint64_t current = 0, peak = 0;
+    static inline std::map<std::string, std::uint64_t> at_peak;
+
+    static bool device(const Kokkos_Profiling_SpaceHandle& h) { return std::strcmp(h.name, Memory::name()) == 0; }
+    static void allocate(Kokkos_Profiling_SpaceHandle h, const char* label, const void* ptr, std::uint64_t size) {
+        if (!device(h)) return;
+        live[ptr] = {label, size};
+        current += size;
+        if (current <= peak) return;
+        peak = current;
+        at_peak.clear();
+        for (const auto& [p, entry] : live) at_peak[entry.first] += entry.second;
+    }
+    static void deallocate(Kokkos_Profiling_SpaceHandle h, const char*, const void* ptr, std::uint64_t) {
+        if (!device(h)) return;
+        const auto it = live.find(ptr);
+        if (it == live.end()) return;
+        current -= it->second.second;
+        live.erase(it);
+    }
+    static void start() {
+        on = true;
+        Kokkos::Tools::Experimental::set_allocate_data_callback(allocate);
+        Kokkos::Tools::Experimental::set_deallocate_data_callback(deallocate);
+    }
+    // Report the phase that ends here (per cell for n cells), then start the next.
+    static void phase(const std::string& name, int n, bool details = true) {
+        if (!on) return;
+        Kokkos::fence();
+        std::cout << "memory: phase=" << name << " current_MB=" << current / 1e6 << " peak_MB=" << peak / 1e6
+                  << " peak_bytes_per_cell=" << double(peak) / n;
+#ifdef KOKKOS_ENABLE_CUDA
+        // Everything the GPU holds: Kokkos views, CUDA context, kernel local memory.
+        std::size_t free = 0, total = 0;
+        cudaMemGetInfo(&free, &total);
+        std::cout << " gpu_used_MB=" << (total - free) / 1e6;
+#endif
+        std::cout << "\n";
+        if (details)
+            for (const auto& [label, bytes] : at_peak)
+                std::cout << "  " << label << " " << bytes / 1e6 << " MB " << double(bytes) / n << " B/cell\n";
+        peak = current;
+        at_peak.clear();
+        for (const auto& [p, entry] : live) at_peak[entry.first] += entry.second;
+    }
+};
 
 bool has_flag(int argc, char** argv, const std::string& flag) {
     for (int i = 1; i < argc; ++i)
@@ -58,6 +120,7 @@ int rebuild(const std::vector<std::string>& args, double width_factor, bool mort
     neighbor_search::configure(list, n, 1.0, width_factor * std::cbrt(1.0 / n));
     const double build_ms = median_ms(repeats, [&] { neighbor_search::build(exec, list, x); });
     const auto grid = shell_voronoi::make_grid(list);
+    DeviceMemory::phase("positions_and_cell_list", n);
     std::cout << "# backend=" << Exec::name() << " n=" << n << " distribution=" << kind << " grid="
               << list.cells_per_side << "^3 repeats=" << repeats << (morton ? " morton" : "") << "\n";
     int failures = 0;
@@ -83,6 +146,7 @@ int rebuild(const std::vector<std::string>& args, double width_factor, bool mort
             for (int t = 0; t < n; ++t) worst = std::max(worst, std::abs(volume(t) - first_volumes[t]) / first_volumes[t]);
             std::cout << "  max_relative_volume_difference_to_first_variant=" << worst << "\n";
         }
+        DeviceMemory::phase(variant, n);
     }
     return failures;
 }
@@ -140,7 +204,9 @@ int step(const std::vector<std::string>& args, bool verify, bool debug) {
     std::cout << "# backend=" << Exec::name() << " n=" << n << " distribution=" << kind
               << " displacement=" << displacement << " steps=" << steps << "\n";
 
-    const auto cells = cells_with_rings(x);
+    DeviceMemory::phase("positions", n, false);
+    auto cells = cells_with_rings(x);
+    DeviceMemory::phase("rebuild_with_rings", n);
     {
         tet_mesh::Mesh<Memory> mesh;
         int unresolved = 0;
@@ -165,7 +231,10 @@ int step(const std::vector<std::string>& args, bool verify, bool debug) {
                   << " invalid=" << failed << "\n";
     }
 
+    DeviceMemory::phase("bench_start_mesh_kernels", n, false);
     MovingMesh moving(x, cells);
+    cells = {};  // a simulation keeps only the persistent mesh
+    DeviceMemory::phase("tets_from_rings_and_prepare", n);
     const Flow flow;
     int failures = 0;
     for (int s = 1; s <= steps; ++s) {
@@ -227,6 +296,7 @@ int step(const std::vector<std::string>& args, bool verify, bool debug) {
                       << " reference_faces=" << exact.neighbours[worst_cell].size()
                       << " mesh_faces=" << neighbours[worst_cell].size() << "\n";
     }
+    DeviceMemory::phase("steps", n);
     return failures;
 }
 
@@ -234,12 +304,13 @@ int step(const std::vector<std::string>& args, bool verify, bool debug) {
 
 int main(int argc, char** argv) {
     Kokkos::ScopeGuard kokkos(argc, argv);
+    if (has_flag(argc, argv, "--memory")) DeviceMemory::start();
     const auto args = positional(argc, argv);
     if (args.size() >= 3 && args[0] == "rebuild")
         return rebuild(args, flag_value(argc, argv, "--width", 1.0), has_flag(argc, argv, "--morton")) != 0;
     if (args.size() >= 4 && args[0] == "step")
         return step(args, has_flag(argc, argv, "--verify"), has_flag(argc, argv, "--debug")) != 0;
-    std::cerr << "usage: voronoi_bench rebuild <n> <distribution> [variants] [repeats] [--width=f] [--morton]\n"
-                 "       voronoi_bench step <n> <distribution> <displacement> [steps] [--verify] [--debug]\n";
+    std::cerr << "usage: voronoi_bench rebuild <n> <distribution> [variants] [repeats] [--width=f] [--morton] [--memory]\n"
+                 "       voronoi_bench step <n> <distribution> <displacement> [steps] [--verify] [--debug] [--memory]\n";
     return 2;
 }
