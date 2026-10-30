@@ -515,7 +515,7 @@ Stats finish(const ExecSpace& exec, const tet_mesh::Mesh<typename ExecSpace::mem
                 const int pa = tet_mesh::position(m, u, a), pb = tet_mesh::position(m, u, b);
                 if (pa < 0 || pb < 0) continue;
                 const int bit = 1 << tet_mesh::edge_index(pa, pb);
-                edges(u) = u == lowest ? edges(u) | bit : edges(u) & ~bit;
+                edges(u) = static_cast<std::uint8_t>(u == lowest ? edges(u) | bit : edges(u) & ~bit);
             }
         }
     }
