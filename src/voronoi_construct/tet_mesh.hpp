@@ -120,8 +120,8 @@ KOKKOS_INLINE_FUNCTION int next_around_edge(const M& m, int current, int before,
 }
 
 // Tetrahedra around edge i-j from t, in order and t first, written to
-// ring[0, max_ring_length] unless it is null. Returns the number of steps (the ring
-// length when it closes).
+// ring[0, max_ring_length] unless it is null. Returns the number of steps
+// (the ring length when it closes), at most max_ring_length + 1.
 template <class M>
 KOKKOS_INLINE_FUNCTION int walk_edge(const M& m, int t, int i, int j, int* ring = nullptr) {
     int current = t, before = -1, steps = 0;
@@ -355,7 +355,7 @@ int from_rings(const ExecSpace& exec, const shell_voronoi::Cells<typename ExecSp
                 const int first = g < 0 ? -1 : ring(ring_start(g));
                 if (first >= 0 && position(mesh, first, a) >= 0 && position(mesh, first, b) >= 0) continue;
                 int around[max_ring_length + 1];
-                const int length = Kokkos::min(walk_edge(mesh, e, a, b, around), max_ring_length + 1);
+                const int length = walk_edge(mesh, e, a, b, around);
                 int lowest = e;
                 for (int r = 0; r < length; ++r) lowest = Kokkos::min(lowest, around[r]);
                 if (lowest == e) Kokkos::atomic_or(&bits(e), 1 << k);

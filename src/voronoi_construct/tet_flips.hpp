@@ -18,12 +18,12 @@
 //
 // A shared triangle is locally Delaunay when the far vertex of either
 // tetrahedron lies outside the other's circumsphere. Failing triangles are
-// repaired by a 2->3 flip when the two tetrahedra form a convex pair, or by
-// a 3->2 flip when one edge of the triangle has exactly three tetrahedra
-// around it; otherwise the triangle waits until neighbouring flips change its
-// surroundings, and what still fails is rebuilt locally (Bowyer-Watson on the
-// particles around it). Every decision is an exact sign on the snapped
-// positions shared with the device, so a tie is the same tie everywhere.
+// repaired by the flips the device plans (tet_repair::detail::plan), applied
+// one at a time; a triangle no flip repairs waits until neighbouring flips
+// change its surroundings, and what still fails is rebuilt locally
+// (Bowyer-Watson on the particles around it). Every decision is an exact
+// sign on the snapped positions shared with the device, so a tie is the
+// same tie everywhere.
 namespace tet_flips {
 
 namespace ep = exact_predicates;
@@ -593,7 +593,7 @@ Stats finish(const ExecSpace& exec, tet_mesh::Mesh<typename ExecSpace::memory_sp
                     tet_mesh::edge_ends(k, ka, kb);
                     const int a = vertex(t, ka), b = vertex(t, kb);
                     int ring[tet_mesh::max_ring_length + 1];
-                    const int length = Kokkos::min(tet_mesh::walk_edge(dm, t, a, b, ring), tet_mesh::max_ring_length + 1);
+                    const int length = tet_mesh::walk_edge(dm, t, a, b, ring);
                     int lowest = t;
                     for (int r = 0; r < length; ++r) lowest = Kokkos::min(lowest, ring[r]);
                     for (int r = 0; r < length; ++r) {
