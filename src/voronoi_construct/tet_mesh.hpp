@@ -159,7 +159,6 @@ int from_rings(const ExecSpace& exec, const shell_voronoi::Cells<typename ExecSp
         faces);
     Kokkos::View<int*, Memory> owner("face_owner", faces), neighbour("face_neighbour", faces),
         length("face_length", faces);
-    Kokkos::View<long long*, Memory> particles("face_particles", faces);  // its ring's particles in cells.rings
     const auto rings = cells.rings;
     Kokkos::parallel_for(
         "tet_mesh::face_lengths", Range(exec, 0, n), KOKKOS_LAMBDA(int t) {
@@ -169,7 +168,6 @@ int from_rings(const ExecSpace& exec, const shell_voronoi::Cells<typename ExecSp
                 owner(g) = t;
                 neighbour(g) = rings(at);
                 length(g) = k;
-                particles(g) = at + 2;
                 at += 2 + k;
             }
         });
@@ -189,7 +187,19 @@ int from_rings(const ExecSpace& exec, const shell_voronoi::Cells<typename ExecSp
             if (last && g == faces - 1) ring_start(faces) = sum;
         },
         slots);
-    auto ring_of = KOKKOS_LAMBDA(int g, int m) { return rings(particles(g) + m % length(g)); };
+    // The rings' particles, contiguous per face in face order.
+    Kokkos::View<int*, Memory> particles(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("face_particles")),
+                                         slots);
+    Kokkos::parallel_for(
+        "tet_mesh::face_particles", Range(exec, 0, n), KOKKOS_LAMBDA(int t) {
+            long long at = cells.ring_start(t);
+            for (int f = 0; f < cells.owned_count(t); ++f) {
+                const int g = face_start(t) + f, k = length(g);
+                for (int m = 0; m < k; ++m) particles(ring_start(g) + m) = rings(at + 2 + m);
+                at += 2 + k;
+            }
+        });
+    auto ring_of = KOKKOS_LAMBDA(int g, int m) { return particles(ring_start(g) + m % length(g)); };
     // A face emits the slots whose tetrahedron has the face's particles as its two smallest.
     auto emits = KOKKOS_LAMBDA(int g, int m) {
         const int j = neighbour(g);
