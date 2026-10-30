@@ -377,8 +377,8 @@ struct MovingMesh {
         unresolved = tet_mesh::from_rings(exec, cells, mesh);
         cells = {};
         const int tets = static_cast<int>(mesh.vertex.extent(0));
-        const int faces = static_cast<int>(mesh.owner.extent(0)) * 9 / 8;
-        const int entries = static_cast<int>(mesh.ring.extent(0)) * 9 / 8;
+        const int start_faces = static_cast<int>(mesh.owner.extent(0)), start_entries = static_cast<int>(mesh.ring.extent(0));
+        const int faces = start_faces + start_faces / 8, entries = start_entries + start_entries / 8;
         // The first step walks every face, so the starting faces are not kept.
         mesh.owner = mesh.neighbour = mesh.ring_start = mesh.ring = {};
         state = tet_repair::prepare(exec, x, mesh, tets + tets / 8, n / 4 + 1024);
