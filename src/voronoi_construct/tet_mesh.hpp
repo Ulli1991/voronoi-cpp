@@ -295,20 +295,24 @@ int from_rings(const ExecSpace& exec, const shell_voronoi::Cells<typename ExecSp
             }
         },
         open);
-    // Each face's first ring tetrahedron represents its edge.
+    // Each face's first ring tetrahedron represents its edge (bits gathered
+    // with 32-bit atomics, then narrowed to bytes).
+    Kokkos::View<int*, Memory> bits("tet_edge_bits", tets);
+    Kokkos::parallel_for(
+        "tet_mesh::represent", Range(exec, 0, faces), KOKKOS_LAMBDA(int g) {
+            const int e = ring(ring_start(g));
+            if (e < 0) return;
+            int a = -1, b = -1;
+            for (int k = 0; k < 4; ++k) {
+                if (vertex(e, k) == owner(g)) a = k;
+                if (vertex(e, k) == neighbour(g)) b = k;
+            }
+            if (a >= 0 && b >= 0) Kokkos::atomic_or(&bits(e), 1 << edge_index(a, b));
+        });
     const auto edges = mesh.edges;
     Kokkos::parallel_for(
-        "tet_mesh::represent", Range(exec, 0, tets), KOKKOS_LAMBDA(int e) {
-            int bits = 0;
-            for (int k = 0; k < 6; ++k) {
-                int a, b;
-                edge_ends(k, a, b);
-                const int i = Kokkos::min(vertex(e, a), vertex(e, b)), j = Kokkos::max(vertex(e, a), vertex(e, b));
-                const int h = face_of(i, j);
-                if (h >= 0 && ring(ring_start(h)) == e) bits |= 1 << k;
-            }
-            edges(e) = static_cast<std::uint8_t>(bits);
-        });
+        "tet_mesh::edge_bytes", Range(exec, 0, tets),
+        KOKKOS_LAMBDA(int e) { edges(e) = static_cast<std::uint8_t>(bits(e)); });
     return unresolved + open;
 }
 
