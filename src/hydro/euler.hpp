@@ -9,17 +9,46 @@
 // W = (rho, vx, vy, vz, P), conserved U = (rho, rho vx, rho vy, rho vz, E)
 // per unit volume. Line references (LUNA file:line, AREPO file:line) are in
 // research_notes/hydro_stage1_2026-10-31.md.
+//
+// Precision study (research_notes/precision_2026-11-02.md): the half step,
+// the face states and the Riemann solvers are templates on the real type,
+// double everywhere except the study's float variants. Every literal is
+// written R(...) so a float instantiation does no double arithmetic.
 namespace hydro {
 
-using State = Kokkos::Array<double, 5>;
+template <class Real>
+using StateT = Kokkos::Array<Real, 5>;
+using State = StateT<double>;
 
-struct Vec3 {
-    double x, y, z;
+template <class Real>
+struct Vec3T {
+    Real x, y, z;
 };
-KOKKOS_INLINE_FUNCTION Vec3 operator+(Vec3 a, Vec3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
-KOKKOS_INLINE_FUNCTION Vec3 operator-(Vec3 a, Vec3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
-KOKKOS_INLINE_FUNCTION Vec3 operator*(Vec3 a, double s) { return {a.x * s, a.y * s, a.z * s}; }
-KOKKOS_INLINE_FUNCTION double dot(Vec3 a, Vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+using Vec3 = Vec3T<double>;
+template <class R>
+KOKKOS_INLINE_FUNCTION Vec3T<R> operator+(Vec3T<R> a, Vec3T<R> b) {
+    return {a.x + b.x, a.y + b.y, a.z + b.z};
+}
+template <class R>
+KOKKOS_INLINE_FUNCTION Vec3T<R> operator-(Vec3T<R> a, Vec3T<R> b) {
+    return {a.x - b.x, a.y - b.y, a.z - b.z};
+}
+template <class R>
+KOKKOS_INLINE_FUNCTION Vec3T<R> operator*(Vec3T<R> a, R s) {
+    return {a.x * s, a.y * s, a.z * s};
+}
+template <class R>
+KOKKOS_INLINE_FUNCTION R dot(Vec3T<R> a, Vec3T<R> b) {
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+template <class To, class From>
+KOKKOS_INLINE_FUNCTION Vec3T<To> cast(Vec3T<From> a) {
+    return {To(a.x), To(a.y), To(a.z)};
+}
+template <class To, class From>
+KOKKOS_INLINE_FUNCTION StateT<To> cast(const StateT<From>& a) {
+    return {To(a[0]), To(a[1]), To(a[2]), To(a[3]), To(a[4])};
+}
 
 // Ideal gas with LUNA's RAMSES floors (template_config.py:41-42): density
 // at least smallr, specific internal energy at least smallc^2 / (gamma
@@ -50,27 +79,30 @@ KOKKOS_INLINE_FUNCTION State conserved(const State& W, const Gas& gas) {
 KOKKOS_INLINE_FUNCTION double sound_speed(const State& W, const Gas& gas) { return Kokkos::sqrt(gas.gamma * W[4] / W[0]); }
 
 // Gradients of the primitives: g[v] = grad W[v].
-using Gradient = Kokkos::Array<Vec3, 5>;
+template <class Real>
+using GradientT = Kokkos::Array<Vec3T<Real>, 5>;
+using Gradient = GradientT<double>;
 
 // MUSCL-Hancock half step: W - dt/2 sum_d A_d(W) dW/dx_d, with the
 // primitive-variable Jacobians of jacobian.py:84-97 summed over x, y, z in
 // that order as muscl_hancock.py:105-116 does.
-KOKKOS_INLINE_FUNCTION State half_step(const State& W, const Gradient& g, double dt, const Gas& gas) {
-    const double rho = W[0], P = W[4], inv_rho = 1.0 / W[0], rho_c2 = gas.gamma * P;
-    State A{0, 0, 0, 0, 0};
+template <class R>
+KOKKOS_INLINE_FUNCTION StateT<R> half_step(const StateT<R>& W, const GradientT<R>& g, R dt, const Gas& gas) {
+    const R rho = W[0], P = W[4], inv_rho = R(1) / W[0], rho_c2 = R(gas.gamma) * P;
+    StateT<R> A{0, 0, 0, 0, 0};
     for (int d = 0; d < 3; ++d) {
-        auto component = [](const Vec3& v, int k) { return k == 0 ? v.x : k == 1 ? v.y : v.z; };
-        const double vn = W[1 + d];
+        auto component = [](const Vec3T<R>& v, int k) { return k == 0 ? v.x : k == 1 ? v.y : v.z; };
+        const R vn = W[1 + d];
         A[0] += vn * component(g[0], d) + rho * component(g[1 + d], d);
         for (int k = 0; k < 3; ++k) {
-            double row = vn * component(g[1 + k], d);
+            R row = vn * component(g[1 + k], d);
             if (k == d) row = row + inv_rho * component(g[4], d);
             A[1 + k] += row;
         }
         A[4] += rho_c2 * component(g[1 + d], d) + vn * component(g[4], d);
     }
-    State half;
-    for (int v = 0; v < 5; ++v) half[v] = W[v] - 0.5 * dt * A[v];
+    StateT<R> half;
+    for (int v = 0; v < 5; ++v) half[v] = W[v] - R(0.5) * dt * A[v];
     return half;
 }
 
@@ -92,20 +124,22 @@ KOKKOS_INLINE_FUNCTION State half_step(const State& W, const Gradient& g, double
 // checks both against LUNA's values and under random rotations.
 namespace detail {
 
+template <class R>
 struct Side {
-    Vec3 v;              // velocity relative to the face
-    double vn, c, E;     // normal velocity, sound speed (0 if c^2 <= 0), energy
-    State F, U;          // flux along n and conserved state
+    Vec3T<R> v;      // velocity relative to the face
+    R vn, c, E;      // normal velocity, sound speed (0 if c^2 <= 0), energy
+    StateT<R> F, U;  // flux along n and conserved state
 };
 
-KOKKOS_INLINE_FUNCTION Side side(const State& W, Vec3 n, Vec3 w, const Gas& gas) {
-    Side s;
-    s.v = Vec3{W[1], W[2], W[3]} - w;
+template <class R>
+KOKKOS_INLINE_FUNCTION Side<R> side(const StateT<R>& W, Vec3T<R> n, Vec3T<R> w, const Gas& gas) {
+    Side<R> s;
+    s.v = Vec3T<R>{W[1], W[2], W[3]} - w;
     s.vn = dot(s.v, n);
-    const double c2 = gas.gamma * W[4] / W[0];
-    s.c = c2 > 0 ? Kokkos::sqrt(c2) : 0.0;
-    s.E = W[4] / (gas.gamma - 1.0) + W[0] * (0.5 * dot(s.v, s.v));
-    const double m = W[0] * s.vn;
+    const R c2 = R(gas.gamma) * W[4] / W[0];
+    s.c = c2 > 0 ? Kokkos::sqrt(c2) : R(0);
+    s.E = W[4] / R(gas.gamma - 1.0) + W[0] * (R(0.5) * dot(s.v, s.v));
+    const R m = W[0] * s.vn;
     s.F = {m, m * s.v.x + W[4] * n.x, m * s.v.y + W[4] * n.y, m * s.v.z + W[4] * n.z, (s.E + W[4]) * s.vn};
     s.U = {W[0], W[0] * s.v.x, W[0] * s.v.y, W[0] * s.v.z, s.E};
     return s;
@@ -114,8 +148,9 @@ KOKKOS_INLINE_FUNCTION Side side(const State& W, Vec3 n, Vec3 w, const Gas& gas)
 // From the face frame to the lab frame, as AREPO next generation's
 // flux_convert_to_lab_frame (mesh_fluxes.cc:492-498): energy + w.F_momentum
 // + |w|^2 / 2 F_rho, momentum + w F_rho.
-KOKKOS_INLINE_FUNCTION State to_lab(State F, Vec3 w) {
-    F[4] += w.x * F[1] + w.y * F[2] + w.z * F[3] + 0.5 * dot(w, w) * F[0];
+template <class R>
+KOKKOS_INLINE_FUNCTION StateT<R> to_lab(StateT<R> F, Vec3T<R> w) {
+    F[4] += w.x * F[1] + w.y * F[2] + w.z * F[3] + R(0.5) * dot(w, w) * F[0];
     F[1] += w.x * F[0];
     F[2] += w.y * F[0];
     F[3] += w.z * F[0];
@@ -126,17 +161,19 @@ KOKKOS_INLINE_FUNCTION State to_lab(State F, Vec3 w) {
 
 // HLL, LUNA's _hll_core (fluxes.py:135-167).
 struct HLL {
-    KOKKOS_INLINE_FUNCTION static State flux(const State& L, const State& R, Vec3 n, Vec3 w, const Gas& gas) {
-        const detail::Side l = detail::side(L, n, w, gas), r = detail::side(R, n, w, gas);
-        const double SL = Kokkos::fmin(l.vn - l.c, r.vn - r.c);
-        const double SR = Kokkos::fmax(l.vn + l.c, r.vn + r.c);
-        State F;
-        if (SL >= 0.0) {
+    template <class T>
+    KOKKOS_INLINE_FUNCTION static StateT<T> flux(const StateT<T>& L, const StateT<T>& R, Vec3T<T> n, Vec3T<T> w,
+                                                 const Gas& gas) {
+        const detail::Side<T> l = detail::side(L, n, w, gas), r = detail::side(R, n, w, gas);
+        const T SL = Kokkos::fmin(l.vn - l.c, r.vn - r.c);
+        const T SR = Kokkos::fmax(l.vn + l.c, r.vn + r.c);
+        StateT<T> F;
+        if (SL >= 0) {
             F = l.F;
-        } else if (SR <= 0.0) {
+        } else if (SR <= 0) {
             F = r.F;
         } else {
-            const double inv_dS = 1.0 / (SR - SL);
+            const T inv_dS = T(1) / (SR - SL);
             for (int v = 0; v < 5; ++v) F[v] = (SR * l.F[v] - SL * r.F[v] + SL * SR * (r.U[v] - l.U[v])) * inv_dS;
         }
         return detail::to_lab(F, w);
@@ -147,34 +184,39 @@ struct HLL {
 // guards: c^2 < 0 on either side takes F_R (fluxes.py:62, 88-94),
 // divisions are kept off zero by 1e-20 (fluxes.py:71-72).
 struct HLLC {
-    KOKKOS_INLINE_FUNCTION static double nonzero(double d) {
-        constexpr double eps = 1e-20;
+    template <class T>
+    KOKKOS_INLINE_FUNCTION static T nonzero(T d) {
+        constexpr T eps = T(1e-20);
         return Kokkos::fabs(d) < eps ? (d < 0 ? -eps : eps) : d;
     }
-    KOKKOS_INLINE_FUNCTION static State flux(const State& L, const State& R, Vec3 n, Vec3 w, const Gas& gas) {
+    template <class T>
+    KOKKOS_INLINE_FUNCTION static StateT<T> flux(const StateT<T>& L, const StateT<T>& R, Vec3T<T> n, Vec3T<T> w,
+                                                 const Gas& gas) {
         // Wave speeds and the contact speed from the normal velocities and
         // sound speeds alone; the flux is then built for one side only.
-        const double vnL = dot(Vec3{L[1], L[2], L[3]} - w, n), vnR = dot(Vec3{R[1], R[2], R[3]} - w, n);
-        const double c2L = gas.gamma * L[4] / L[0], c2R = gas.gamma * R[4] / R[0];
+        const T gamma = T(gas.gamma);
+        const T vnL = dot(Vec3T<T>{L[1], L[2], L[3]} - w, n), vnR = dot(Vec3T<T>{R[1], R[2], R[3]} - w, n);
+        const T c2L = gamma * L[4] / L[0], c2R = gamma * R[4] / R[0];
         const bool ok = c2L >= 0 && c2R >= 0;
-        const double cL = c2L > 0 ? Kokkos::sqrt(c2L) : 0.0, cR = c2R > 0 ? Kokkos::sqrt(c2R) : 0.0;
-        const double SL = Kokkos::fmin(vnL - cL, vnR - cR);
-        const double SR = Kokkos::fmax(vnL + cL, vnR + cR);
-        const double denomL = L[0] * (SL - vnL), denomR = R[0] * (SR - vnR);
-        const double SM = (R[4] - L[4] + denomL * vnL - denomR * vnR) / nonzero(denomL - denomR);
+        const T cL = c2L > 0 ? Kokkos::sqrt(c2L) : T(0), cR = c2R > 0 ? Kokkos::sqrt(c2R) : T(0);
+        const T SL = Kokkos::fmin(vnL - cL, vnR - cR);
+        const T SR = Kokkos::fmax(vnL + cL, vnR + cR);
+        const T denomL = L[0] * (SL - vnL), denomR = R[0] * (SR - vnR);
+        const T SM = (R[4] - L[4] + denomL * vnL - denomR * vnR) / nonzero(denomL - denomR);
         // LUNA's branch order (fluxes.py:88-94): F_L, F*_L, F*_R, F_R.
         const bool left = ok && (SL >= 0 || SM >= 0);
         const bool star = ok && SL < 0 && (SM >= 0 || SR > 0);
-        const State& W = left ? L : R;
-        const detail::Side s = detail::side(W, n, w, gas);
+        const StateT<T>& W = left ? L : R;
+        const detail::Side<T> s = detail::side(W, n, w, gas);
         if (!star) return detail::to_lab(s.F, w);
         // The star state: rho*, rho* (v_t + S_M n), rho* E*.
-        const double S = left ? SL : SR, denom = left ? denomL : denomR;
-        const double rho_star = denom / nonzero(S - SM);
-        const double E_star = s.E * (1.0 / W[0]) + (SM - s.vn) * (SM + W[4] * (1.0 / nonzero(denom)));
-        const Vec3 v_star = s.v + n * (SM - s.vn);
-        const State U_star{rho_star, rho_star * v_star.x, rho_star * v_star.y, rho_star * v_star.z, rho_star * E_star};
-        State F;
+        const T S = left ? SL : SR, denom = left ? denomL : denomR;
+        const T rho_star = denom / nonzero(S - SM);
+        const T E_star = s.E * (T(1) / W[0]) + (SM - s.vn) * (SM + W[4] * (T(1) / nonzero(denom)));
+        const Vec3T<T> v_star = s.v + n * (SM - s.vn);
+        const StateT<T> U_star{rho_star, rho_star * v_star.x, rho_star * v_star.y, rho_star * v_star.z,
+                               rho_star * E_star};
+        StateT<T> F;
         for (int v = 0; v < 5; ++v) F[v] = s.F[v] + S * (U_star[v] - s.U[v]);
         return detail::to_lab(F, w);
     }

@@ -132,7 +132,72 @@ std::vector<std::string> positional(int argc, char** argv) {
     return args;
 }
 
-int rebuild(const std::vector<std::string>& args, const Box& box, double width_factor, bool check) {
+// Precision study: per cell its status, face count, owned count, a hash of
+// its sorted owned neighbours and its volume, for comparing two builds
+// (`compare <a> <b>`).
+struct DumpRow {
+    int status, faces, owned;
+    std::uint64_t hash;
+    double volume;
+};
+
+void write_dump(const shell_voronoi::Cells<Memory>& cells, int n, const std::string& file) {
+    const auto status = to_host(cells.status);
+    const auto faces = to_host(cells.face_count);
+    const auto owned = to_host(cells.owned_count);
+    const auto start = to_host(cells.face_start);
+    const auto neighbour = to_host(cells.neighbour);
+    const auto volume = to_host(cells.volume);
+    std::vector<DumpRow> rows(n);
+    std::vector<int> list;
+    for (int t = 0; t < n; ++t) {
+        list.clear();
+        if (status(t) == 0)
+            for (int k = 0; k < owned(t); ++k) list.push_back(neighbour(start(t) + k));
+        std::sort(list.begin(), list.end());
+        std::uint64_t h = 1469598103934665603ULL;  // FNV-1a over the sorted ids
+        for (const int id : list)
+            for (int b = 0; b < 4; ++b) h = (h ^ ((static_cast<std::uint32_t>(id) >> (8 * b)) & 255)) * 1099511628211ULL;
+        rows[t] = {status(t), faces(t), owned(t), h, volume(t)};
+    }
+    std::FILE* f = std::fopen(file.c_str(), "wb");
+    if (!f) throw std::runtime_error("cannot write " + file);
+    std::fwrite(rows.data(), sizeof(DumpRow), rows.size(), f);
+    std::fclose(f);
+}
+
+int compare_dumps(const std::string& a, const std::string& b) {
+    auto read = [](const std::string& file) {
+        std::vector<DumpRow> rows;
+        std::FILE* f = std::fopen(file.c_str(), "rb");
+        if (!f) throw std::runtime_error("cannot read " + file);
+        DumpRow r;
+        while (std::fread(&r, sizeof r, 1, f) == 1) rows.push_back(r);
+        std::fclose(f);
+        return rows;
+    };
+    const auto x = read(a), y = read(b);
+    if (x.size() != y.size()) {
+        std::cout << "compare: FAIL sizes " << x.size() << " " << y.size() << "\n";
+        return 1;
+    }
+    long long status = 0, counts = 0, neighbours = 0;
+    double worst = 0;
+    for (std::size_t t = 0; t < x.size(); ++t) {
+        status += x[t].status != y[t].status;
+        counts += x[t].faces != y[t].faces || x[t].owned != y[t].owned;
+        neighbours += x[t].hash != y[t].hash;
+        if (x[t].status == 0 && y[t].status == 0)
+            worst = std::max(worst, std::abs(x[t].volume - y[t].volume) / x[t].volume);
+    }
+    std::cout << "compare: cells=" << x.size() << " status_differ=" << status << " face_counts_differ=" << counts
+              << " neighbour_sets_differ=" << neighbours << " max_relative_volume_difference=" << worst << " "
+              << (status + counts + neighbours == 0 ? "IDENTICAL" : "DIFFER") << "\n";
+    return status + counts + neighbours != 0;
+}
+
+int rebuild(const std::vector<std::string>& args, const Box& box, double width_factor, bool check,
+            const std::string& dump) {
     const Exec exec;
     const int requested = std::stoi(args.at(1));
     const std::string& kind = args.at(2);
@@ -163,6 +228,7 @@ int rebuild(const std::vector<std::string>& args, const Box& box, double width_f
                   << " construct_Mcells_s=" << n / construct_ms / 1e3
                   << " pipeline_Mcells_s=" << n / (build_ms + construct_ms) / 1e3 << "\n";
         if (check) failures += check_cells(cells, x, std::cout, box);
+        if (!dump.empty() && variant == "warp") write_dump(cells, n, dump);
         const auto volume = to_host(cells.volume);
         if (first_volumes.empty()) {
             first_volumes.assign(volume.data(), volume.data() + n);
@@ -333,9 +399,14 @@ int main(int argc, char** argv) {
     Kokkos::ScopeGuard kokkos(argc, argv);
     if (has_flag(argc, argv, "--memory")) DeviceMemory::start();
     const auto args = positional(argc, argv);
-    if (args.size() >= 3 && args[0] == "rebuild")
+    if (args.size() >= 3 && args[0] == "compare") return compare_dumps(args[1], args[2]);
+    if (args.size() >= 3 && args[0] == "rebuild") {
+        std::string dump;
+        for (int i = 1; i < argc; ++i)
+            if (std::string(argv[i]).rfind("--dump=", 0) == 0) dump = std::string(argv[i]).substr(7);
         return rebuild(args, box_flag(argc, argv), flag_value(argc, argv, "--width", 1.0),
-                       !has_flag(argc, argv, "--no-check")) != 0;
+                       !has_flag(argc, argv, "--no-check"), dump) != 0;
+    }
     if (args.size() >= 4 && args[0] == "step")
         return step(args, box_flag(argc, argv), has_flag(argc, argv, "--verify"), has_flag(argc, argv, "--debug"),
                     has_flag(argc, argv, "--fallback=rebuild") ? voronoi::Fallback::rebuild

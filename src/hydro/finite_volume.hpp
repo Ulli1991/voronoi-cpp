@@ -1,6 +1,7 @@
 #pragma once
 
 #include "euler.hpp"
+#include "precision.hpp"
 #include "voronoi_mesh.hpp"
 
 #include <Kokkos_Core.hpp>
@@ -63,7 +64,7 @@ enum class Motion { static_mesh, moving };
 
 // Times of the phases of a step, in ms, summed over steps (fenced).
 struct Timings {
-    double velocities = 0, gradients = 0, fluxes = 0, update = 0, drift = 0, mesh = 0, cells = 0;
+    double velocities = 0, gradients = 0, fluxes = 0, update = 0, drift = 0, mesh = 0, cells = 0, pack = 0;
 };
 
 // What the mesh updates of a moving run did, summed over steps.
@@ -71,7 +72,8 @@ struct MeshStats {
     long long updates = 0, rebuilds = 0, stuck = 0, host_flips = 0, device_flips = 0;
 };
 
-template <class ExecSpace = Kokkos::DefaultExecutionSpace, class Riemann = HLLC>
+// P: the precision study's variant (precision.hpp); Main is main's code.
+template <class ExecSpace = Kokkos::DefaultExecutionSpace, class Riemann = HLLC, class P = Main>
 class FiniteVolume {
 public:
     using Memory = typename ExecSpace::memory_space;
@@ -95,6 +97,8 @@ public:
         : exec_(exec), mesh_(&mesh), gas_(gas), order_(order), update_(update), limiter_(limiter), motion_(motion),
           n_(mesh.particles()) {
         if (order != 0 && order != 1) throw std::invalid_argument("hydro::FiniteVolume: order 0 or 1");
+        if (P::packed && (order != 1 || update != Update::per_face))
+            throw std::invalid_argument("hydro::FiniteVolume: the precision variants need order 1, per-face loop");
         q_ = Cells("hydro_Q", n_);
         if (update == Update::per_cell) next_ = Cells(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("hydro_Q_next")), n_);
         if (motion == Motion::moving) {
@@ -168,6 +172,17 @@ public:
     void step(double dt, Timings* timings = nullptr) {
         timer_.reset();
         refresh();
+        if constexpr (P::packed) {
+            borrow_scratch_packed();
+            gradients_packed();
+            phase_end(timings, &Timings::gradients);
+            if (motion_ == Motion::moving)
+                advance_packed<true>(dt, timings);
+            else
+                advance_packed<false>(dt, timings);
+            if (motion_ == Motion::moving) move(dt, timings);
+            return;
+        }
         borrow_scratch();
         if (order_ == 1) gradients();
         phase_end(timings, &Timings::gradients);
@@ -249,6 +264,10 @@ public:
         faces_ = mesh.faces();
         geometry_ = {mesh.owner(),         mesh.neighbour(), mesh.cell_face_start(), mesh.cell_face(), mesh.area(),
                      mesh.face_centroid(), mesh.centroid(),  mesh.volume(),          mesh.positions(), mesh.sides()};
+        if constexpr (P::packed) {
+            if (stale_) pack_geometry();
+            stale_ = false;
+        }
     }
 
     // Gradients, then face fluxes, in the mesh's scratch memory.
@@ -320,7 +339,9 @@ public:
         phase_end(timings, &Timings::mesh);
         mesh_->update_cells();
         phase_end(timings, &Timings::cells);
+        stale_ = true;
         refresh();
+        phase_end(timings, &Timings::pack);
     }
 
     // Gradients of the primitives as AREPO's next generation computes them
@@ -545,6 +566,340 @@ public:
         phase_end(timings, &Timings::update);
     }
 
+    // ---- Precision study: the packed, reduced-precision kernels (P::packed).
+    using GeoReal = typename P::Geo;
+    using GradStorage = typename P::GradStorage;
+    using FluxReal = typename P::Flux;
+    // Per face: area (3), |area|, face centroid (3), 0; per cell: centroid (3), 0.
+    using FaceRows = Kokkos::View<GeoReal* [8], Kokkos::LayoutRight, Memory, Unmanaged>;
+    using CellRows = Kokkos::View<GeoReal* [4], Kokkos::LayoutRight, Memory, Unmanaged>;
+    // 15 gradient components (3 v + d) and a zero, per cell; f16: the three
+    // group exponents (int8 each) in a separate word.
+    using GradientRows = Kokkos::View<GradStorage* [16], Kokkos::LayoutRight, Memory, Unmanaged>;
+    using Exponents = Kokkos::View<std::uint32_t*, Memory, Unmanaged>;
+    using FaceFluxRows = Kokkos::View<FluxReal* [5], typename Cells::array_layout, Memory, Unmanaged>;
+
+    // Row loads and stores of 16-byte multiples in single vector accesses on CUDA.
+    template <class T, int N>
+    KOKKOS_INLINE_FUNCTION static void load_row(const T* p, T (&out)[N]) {
+#if defined(__CUDA_ARCH__)
+        static_assert(N * sizeof(T) % 16 == 0);
+        const uint4* v = reinterpret_cast<const uint4*>(p);
+        for (int k = 0; k < int(N * sizeof(T) / 16); ++k) {
+            const uint4 u = v[k];
+            memcpy(reinterpret_cast<char*>(out) + 16 * k, &u, 16);
+        }
+#else
+        for (int k = 0; k < N; ++k) out[k] = p[k];
+#endif
+    }
+    template <class T, int N>
+    KOKKOS_INLINE_FUNCTION static void store_row(T* p, const T (&in)[N]) {
+#if defined(__CUDA_ARCH__)
+        static_assert(N * sizeof(T) % 16 == 0);
+        uint4* v = reinterpret_cast<uint4*>(p);
+        for (int k = 0; k < int(N * sizeof(T) / 16); ++k) {
+            uint4 u;
+            memcpy(&u, reinterpret_cast<const char*>(in) + 16 * k, 16);
+            v[k] = u;
+        }
+#else
+        for (int k = 0; k < N; ++k) p[k] = in[k];
+#endif
+    }
+
+    // The packed geometry of the mesh's current faces and cells.
+    // They live in the mesh's scratch (the spare ring pool) ahead of the
+    // gradients and fluxes, so the study allocates nothing beside the mesh
+    // (scratch keeps its contents while its size is not exceeded; nothing
+    // else uses it until the next mesh update, after which this runs again).
+    void pack_geometry() {
+        borrow_scratch_packed();
+        const Geometry geo = geometry_;
+        const auto faces = face_rows_;
+        const auto cells = cell_rows_;
+        Kokkos::parallel_for(
+            "hydro::pack_faces", Kokkos::RangePolicy<ExecSpace>(exec_, 0, faces_), KOKKOS_LAMBDA(int f) {
+                const Vec3 a = geo.row(geo.area, f), c = geo.row(geo.face_centroid, f);
+                const GeoReal row[8] = {GeoReal(a.x), GeoReal(a.y), GeoReal(a.z), GeoReal(Kokkos::sqrt(dot(a, a))),
+                                        GeoReal(c.x), GeoReal(c.y), GeoReal(c.z), GeoReal(0)};
+                store_row(&faces(f, 0), row);
+            });
+        Kokkos::parallel_for(
+            "hydro::pack_cells", Kokkos::RangePolicy<ExecSpace>(exec_, 0, n_), KOKKOS_LAMBDA(int i) {
+                const Vec3 c = geo.row(geo.centroid, i);
+                const GeoReal row[4] = {GeoReal(c.x), GeoReal(c.y), GeoReal(c.z), GeoReal(0)};
+                store_row(&cells(i, 0), row);
+            });
+    }
+
+    // Gradients (rows, 256-byte aligned), exponents (f16), then face fluxes.
+    void borrow_scratch_packed() {
+        auto align = [](std::size_t b) { return (b + 255) / 256 * 256; };
+        const std::size_t gradient_bytes = align(sizeof(GradStorage) * 16 * std::size_t(n_));
+        const std::size_t exponent_bytes = P::store == Store::f16 ? align(sizeof(std::uint32_t) * std::size_t(n_)) : 0;
+        const std::size_t flux_bytes = sizeof(FluxReal) * 5 * std::size_t(faces_);
+        const std::size_t face_row_bytes = align(sizeof(GeoReal) * 8 * std::size_t(faces_));
+        const std::size_t cell_row_bytes = align(sizeof(GeoReal) * 4 * std::size_t(n_));
+        char* rows = mesh_->scratch(face_row_bytes + cell_row_bytes + gradient_bytes + exponent_bytes + flux_bytes).data();
+        face_rows_ = FaceRows(reinterpret_cast<GeoReal*>(rows), faces_);
+        cell_rows_ = CellRows(reinterpret_cast<GeoReal*>(rows + face_row_bytes), n_);
+        char* base = rows + face_row_bytes + cell_row_bytes;
+        gradient_rows_ = GradientRows(reinterpret_cast<GradStorage*>(base), n_);
+        if (P::store == Store::f16) exponents_ = Exponents(reinterpret_cast<std::uint32_t*>(base + gradient_bytes), n_);
+        flux_rows_ = FaceFluxRows(reinterpret_cast<FluxReal*>(base + gradient_bytes + exponent_bytes), faces_);
+    }
+
+    struct Packed {
+        Geometry geo;
+        FaceRows faces;
+        CellRows cells;
+        KOKKOS_INLINE_FUNCTION Vec3 centroid(int i) const {
+            GeoReal row[4];
+            load_row(&cells(i, 0), row);
+            return {double(row[0]), double(row[1]), double(row[2])};
+        }
+        // area, |area|, face centroid of face f.
+        KOKKOS_INLINE_FUNCTION void face(int f, Vec3& a, double& magnitude, Vec3& c) const {
+            GeoReal row[8];
+            load_row(&faces(f, 0), row);
+            a = {double(row[0]), double(row[1]), double(row[2])};
+            magnitude = double(row[3]);
+            c = {double(row[4]), double(row[5]), double(row[6])};
+        }
+        KOKKOS_INLINE_FUNCTION double magnitude(int f) const { return double(faces(f, 3)); }
+        // Face centroid c of face f relative to the centroid of cell i (a side of f).
+        KOKKOS_INLINE_FUNCTION Vec3 face_offset(int f, int i, Vec3 c) const {
+            const int o = geo.owner(f);
+            const Vec3 relative = o == i ? c : c + geo.separation(i, o);
+            return relative - centroid(i);
+        }
+    };
+
+    // As gradients(), in P::Grad: the differences W_j - W_i and the
+    // separations are formed in double and rounded once; the limiter keeps
+    // the extrapolated difference within the neighbours' differences.
+    void gradients_packed() {
+        using G = typename P::Grad;
+        const auto q = q_;
+        const auto g = gradient_rows_;
+        const auto exponents = exponents_;
+        const Packed pk{geometry_, face_rows_, cell_rows_};
+        const Gas gas = gas_;
+        const Limiter limiter = limiter_;
+        Kokkos::parallel_for(
+            "hydro::gradients_packed", Kokkos::RangePolicy<ExecSpace>(exec_, 0, n_), KOKKOS_LAMBDA(int i) {
+                const Geometry& geo = pk.geo;
+                (void)exponents;  // captured here, not first in an if constexpr (CUDA)
+                const State Wi = primitive(geo.per_volume(q, i), gas);
+                const Vec3 ci = pk.centroid(i);
+                G surface = 0;
+                for (int k = geo.start(i); k < geo.start(i + 1); ++k) surface += G(pk.magnitude(geo.face(k)));
+                const G tiny = G(1e-6) * surface;
+                G A[4][4] = {};
+                G b[5][4] = {};
+                G lo[5], hi[5];  // smallest and largest W_j - W_i
+                for (int v = 0; v < 5; ++v) {
+                    lo[v] = Kokkos::Experimental::finite_max_v<G>;
+                    hi[v] = -Kokkos::Experimental::finite_max_v<G>;
+                }
+                for (int k = geo.start(i); k < geo.start(i + 1); ++k) {
+                    const int f = geo.face(k), j = geo.other(f, i);
+                    const G w = G(pk.magnitude(f));
+                    const Vec3T<G> d = cast<G>(geo.separation(i, j) + pk.centroid(j) - ci);
+                    const G X[4] = {G(1), d.x, d.y, d.z};
+                    for (int p = 0; p < 4; ++p)
+                        for (int r = p; r < 4; ++r) A[p][r] += w * X[p] * X[r];
+                    const State Wj = primitive(geo.per_volume(q, j), gas);
+                    for (int v = 0; v < 5; ++v) {
+                        const G dW = G(Wj[v] - Wi[v]);
+                        for (int p = 0; p < 4; ++p) b[v][p] += w * X[p] * dW;
+                        if (w < tiny) continue;
+                        lo[v] = Kokkos::fmin(lo[v], dW);
+                        hi[v] = Kokkos::fmax(hi[v], dW);
+                    }
+                }
+                G L[4][4] = {};
+                for (int p = 0; p < 4; ++p) {
+                    for (int r = 0; r <= p; ++r) {
+                        G sum = A[r][p];
+                        for (int m = 0; m < r; ++m) sum -= L[p][m] * L[r][m];
+                        L[p][r] = p == r ? Kokkos::sqrt(sum) : sum / L[r][r];
+                    }
+                }
+                GradientT<G> grad;
+                for (int v = 0; v < 5; ++v) {
+                    G z[4], x[4];
+                    for (int p = 0; p < 4; ++p) {
+                        G sum = b[v][p];
+                        for (int m = 0; m < p; ++m) sum -= L[p][m] * z[m];
+                        z[p] = sum / L[p][p];
+                    }
+                    for (int p = 3; p >= 0; --p) {
+                        G sum = z[p];
+                        for (int m = p + 1; m < 4; ++m) sum -= L[m][p] * x[m];
+                        x[p] = sum / L[p][p];
+                    }
+                    grad[v] = Vec3T<G>{x[1], x[2], x[3]};
+                }
+                for (int k = geo.start(i); k < geo.start(i + 1); ++k) {
+                    if (limiter == Limiter::none) break;
+                    const int f = geo.face(k);
+                    Vec3 a, c;
+                    double magnitude;
+                    pk.face(f, a, magnitude, c);
+                    if (G(magnitude) < tiny) continue;
+                    const int j = geo.other(f, i);
+                    const Vec3T<G> r = cast<G>(limiter == Limiter::face_centroid
+                                                   ? pk.face_offset(f, i, c)
+                                                   : geo.separation(i, j) + pk.centroid(j) - ci);
+                    for (int v = 0; v < 5; ++v) {
+                        const G dp = dot(grad[v], r);
+                        if (dp > 0 && dp > hi[v])
+                            grad[v] = grad[v] * (hi[v] > 0 ? hi[v] / dp : G(0));
+                        else if (dp < 0 && dp < lo[v])
+                            grad[v] = grad[v] * (lo[v] < 0 ? lo[v] / dp : G(0));
+                    }
+                }
+                G value[16];
+                for (int v = 0; v < 5; ++v) {
+                    value[3 * v + 0] = grad[v].x;
+                    value[3 * v + 1] = grad[v].y;
+                    value[3 * v + 2] = grad[v].z;
+                }
+                value[15] = 0;
+                GradStorage row[16];
+                if constexpr (P::store == Store::f16) {
+                    float largest[3] = {0, 0, 0};
+                    for (int c = 0; c < 15; ++c)
+                        largest[gradient_group(c)] = Kokkos::fmax(largest[gradient_group(c)], Kokkos::fabs(float(value[c])));
+                    int k[3];
+                    float scale[3];
+                    for (int s = 0; s < 3; ++s) {
+                        k[s] = half::group_exponent(largest[s]);
+                        scale[s] = half::power_of_two(k[s]);
+                    }
+                    for (int c = 0; c < 16; ++c) row[c] = half::from_float(c < 15 ? float(value[c]) * scale[gradient_group(c)] : 0.0f);
+                    exponents(i) = std::uint32_t(std::uint8_t(std::int8_t(k[0]))) | std::uint32_t(std::uint8_t(std::int8_t(k[1]))) << 8 |
+                                   std::uint32_t(std::uint8_t(std::int8_t(k[2]))) << 16;
+                } else {
+                    for (int c = 0; c < 16; ++c) row[c] = GradStorage(value[c]);
+                }
+                store_row(&g(i, 0), row);
+            });
+    }
+
+    // The flux through face f, as FaceFlux, with the face states in
+    // P::Recon and the Riemann solve in P::Riemann.
+    template <bool Moving>
+    struct FaceFluxPacked {
+        using Rc = typename P::Recon;
+        using Rr = typename P::Riemann;
+        Cells q;
+        GradientRows g;
+        Exponents exponents;
+        Points w;
+        Packed pk;
+        Gas gas;
+        double dt;
+
+        KOKKOS_INLINE_FUNCTION GradientT<Rc> gradient(int i) const {
+            GradStorage row[16];
+            load_row(&g(i, 0), row);
+            Rc value[15];
+            if constexpr (P::store == Store::f16) {
+                const std::uint32_t e = exponents(i);
+                const float scale[3] = {half::power_of_two(-int(std::int8_t(e & 255))),
+                                        half::power_of_two(-int(std::int8_t((e >> 8) & 255))),
+                                        half::power_of_two(-int(std::int8_t((e >> 16) & 255)))};
+                for (int c = 0; c < 15; ++c) value[c] = Rc(half::to_float(row[c]) * scale[gradient_group(c)]);
+            } else {
+                for (int c = 0; c < 15; ++c) value[c] = Rc(row[c]);
+            }
+            GradientT<Rc> grad;
+            for (int v = 0; v < 5; ++v) grad[v] = Vec3T<Rc>{value[3 * v], value[3 * v + 1], value[3 * v + 2]};
+            return grad;
+        }
+        KOKKOS_INLINE_FUNCTION StateT<Rc> side(int i, Vec3 r, int& fallbacks) const {
+            const StateT<Rc> W = cast<Rc>(primitive(pk.geo.per_volume(q, i), gas));
+            const GradientT<Rc> grad = gradient(i);
+            StateT<Rc> Wf = half_step(W, grad, Rc(dt), gas);
+            const Vec3T<Rc> rr = cast<Rc>(r);
+            for (int v = 0; v < 5; ++v) Wf[v] += dot(grad[v], rr);
+            if (Wf[0] > 0 && Wf[4] > 0) return Wf;
+            ++fallbacks;
+            return W;
+        }
+        KOKKOS_INLINE_FUNCTION Vec3 face_velocity(int o, int j, Vec3 face_centroid) const {
+            const Vec3 wL{w(o, 0), w(o, 1), w(o, 2)}, wR{w(j, 0), w(j, 1), w(j, 2)};
+            const Vec3 d = pk.geo.separation(o, j);
+            const double dist = Kokkos::sqrt(dot(d, d));
+            const Vec3 c = face_centroid - d * 0.5;
+            double facv = dot(c, wL - wR) / dist;
+            const double cc = Kokkos::sqrt(dot(c, c));
+            if (cc > 0.9 * dist) facv *= 0.9 * dist / cc;
+            return (wL + wR) * 0.5 + d * (facv / dist);
+        }
+        KOKKOS_INLINE_FUNCTION State operator()(int f, int& fallbacks) const {
+            const int o = pk.geo.owner(f), j = pk.geo.neighbour(f);
+            Vec3 a, c;
+            double magnitude;
+            pk.face(f, a, magnitude, c);
+            Vec3 wf{0, 0, 0};
+            if constexpr (Moving) wf = face_velocity(o, j, c);
+            const Vec3 shift = wf * (0.5 * dt);
+            StateT<Rc> L = side(o, pk.face_offset(f, o, c) + shift, fallbacks);
+            StateT<Rc> R = side(j, pk.face_offset(f, j, c) + shift, fallbacks);
+            const Vec3 n = a * (1.0 / magnitude);
+            State F;
+            if constexpr (std::is_same_v<Rr, double>) {
+                F = Riemann::flux(cast<double>(L), cast<double>(R), n, wf, gas);
+            } else {
+                // In the face frame (velocities relative to w), then back to the lab frame in double.
+                const Vec3T<Rc> wr = cast<Rc>(wf);
+                L[1] -= wr.x;
+                L[2] -= wr.y;
+                L[3] -= wr.z;
+                R[1] -= wr.x;
+                R[2] -= wr.y;
+                R[3] -= wr.z;
+                const StateT<Rr> Fr = Riemann::flux(cast<Rr>(L), cast<Rr>(R), cast<Rr>(n), Vec3T<Rr>{0, 0, 0}, gas);
+                F = detail::to_lab(cast<double>(Fr), wf);
+            }
+            for (int v = 0; v < 5; ++v) F[v] *= magnitude;
+            return F;
+        }
+    };
+
+    template <bool Moving>
+    void advance_packed(double dt, Timings* timings) {
+        const FaceFluxPacked<Moving> flux{q_, gradient_rows_, exponents_, w_, Packed{geometry_, face_rows_, cell_rows_}, gas_, dt};
+        const Geometry geo = geometry_;
+        const auto F = flux_rows_;
+        Kokkos::parallel_reduce(
+            "hydro::fluxes_packed", Kokkos::RangePolicy<ExecSpace>(exec_, 0, faces_),
+            KOKKOS_LAMBDA(int f, long long& count) {
+                int fallbacks = 0;
+                const State value = flux(f, fallbacks);
+                count += fallbacks;
+                for (int v = 0; v < 5; ++v) F(f, v) = FluxReal(value[v]);
+            },
+            fallbacks_);
+        phase_end(timings, &Timings::fluxes);
+        const auto q = q_;
+        Kokkos::parallel_for(
+            "hydro::update_packed", Kokkos::RangePolicy<ExecSpace>(exec_, 0, n_), KOKKOS_LAMBDA(int i) {
+                State sum{0, 0, 0, 0, 0};
+                for (int k = geo.start(i); k < geo.start(i + 1); ++k) {
+                    const int f = geo.face(k);
+                    const double sign = geo.owner(f) == i ? 1.0 : -1.0;
+                    for (int v = 0; v < 5; ++v) sum[v] += sign * double(F(f, v));
+                }
+                for (int v = 0; v < 5; ++v) q(i, v) = q(i, v) - dt * sum[v];
+            });
+        phase_end(timings, &Timings::update);
+    }
+
 private:
     ExecSpace exec_;
     Mesh* mesh_;
@@ -562,6 +917,13 @@ private:
     FaceFluxes flux_;
     Geometry geometry_;
     MeshStats mesh_stats_;
+    // Precision study (P::packed).
+    bool stale_ = true;
+    FaceRows face_rows_;
+    CellRows cell_rows_;
+    GradientRows gradient_rows_;
+    Exponents exponents_;
+    FaceFluxRows flux_rows_;
 };
 
 }  // namespace hydro

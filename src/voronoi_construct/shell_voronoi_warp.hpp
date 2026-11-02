@@ -47,7 +47,19 @@ struct alignas(16) Polyhedron {
     float nx[max_planes], ny[max_planes], nz[max_planes];
     int neighbour[max_planes];
     double x[max_vertices], y[max_vertices], z[max_vertices];
+#if VORONOI_FLOAT_CUTS
+    // Precision study (research_notes/precision_2026-11-02.md): the vertices
+    // rounded to float decide the cuts, and each vertex's squared distance
+    // from the generator, in double, gives the radius.
+    // VORONOI_FLOAT_CUTS == 2: no stored r2, the kept radius from the double
+    // coordinates after a cut (256 bytes more than main instead of 768).
+    float xf[max_vertices], yf[max_vertices], zf[max_vertices];
+#if VORONOI_FLOAT_CUTS != 2
+    double r2[max_vertices];
+#endif
+#else
     double side[max_vertices];  // signed distance to the cutting plane
+#endif
     std::uint32_t corner[max_vertices];
     std::uint32_t adjacent[max_vertices];
     std::uint8_t free_slots[max_vertices];  // stack of the slots not in use
@@ -148,6 +160,15 @@ __device__ inline void start_cube(Polyhedron& c, double h, int& planes, std::uin
         c.x[l] = sx ? -h : h;
         c.y[l] = sy ? -h : h;
         c.z[l] = sz ? -h : h;
+#if VORONOI_FLOAT_CUTS
+        const double x = c.x[l], y = c.y[l], z = c.z[l];
+        c.xf[l] = static_cast<float>(x);
+        c.yf[l] = static_cast<float>(y);
+        c.zf[l] = static_cast<float>(z);
+#if VORONOI_FLOAT_CUTS != 2
+        c.r2[l] = x * x + y * y + z * z;
+#endif
+#endif
     }
     __syncwarp(all_lanes);
     if (l < 8) {
@@ -178,6 +199,50 @@ __device__ inline int clip(Polyhedron& c, int& planes, std::uint64_t& live, doub
     const double tolerance2 = scale * scale * dot(d, d) * radius2;
     bool out[per_lane] = {};
     double radius = 0;  // largest squared distance of a kept vertex, then of any
+#if VORONOI_FLOAT_CUTS
+    // The side of every vertex in float, from the vertex and d rounded to
+    // float: |side_float - side| <= 5 u (|d| |x| + offset) + O(u^2), u =
+    // 2^-24 (three input roundings per product, three fma roundings), and
+    // |x| <= R for every vertex in use (radius2 is their largest squared
+    // distance), so with bound = 16 u (|d| R + offset), side_float > bound
+    // means side > 11 u |d| R > 64 eps |d| R (the tolerance: cut off) and
+    // side_float < -bound means side < 0 (kept). Between the two (or NaN),
+    // the side is computed in double exactly as main does and decided as
+    // main decides; the cuts are main's.
+    const float dxf = static_cast<float>(d.x), dyf = static_cast<float>(d.y), dzf = static_cast<float>(d.z);
+    const float offset_f = static_cast<float>(offset);
+    float bound = 16.0f * 5.9604645e-8f *
+                  (__fsqrt_ru(static_cast<float>(dot(d, d) * radius2) * 1.000001f) + offset_f) * 1.000001f;
+    // Far from float's normal range (or NaN) every vertex is decided in double.
+    if (!(bound > 1e-30f && bound < 1e30f)) bound = __int_as_float(0x7f800000);
+    for (int k = 0; k < per_lane; ++k) {
+        const int w = l + k * lanes;
+        if (!(live >> w & 1)) continue;
+        const float side_f = __fmaf_rn(dxf, c.xf[w], __fmaf_rn(dyf, c.yf[w], __fmaf_rn(dzf, c.zf[w], -offset_f)));
+        if (side_f > bound) {
+            out[k] = true;
+        } else if (!(side_f < -bound)) {
+            const double x = c.x[w], y = c.y[w], z = c.z[w];
+            const double side = d.x * x + d.y * y + d.z * z - offset;
+            out[k] = side > 0 && side * side > tolerance2;
+        }
+    }
+    const std::uint64_t removed = vertex_ballot(out);
+    if (removed == 0) return ok;
+    if (planes == max_planes) return plane_overflow;
+    for (int k = 0; k < per_lane; ++k) {
+        const int w = l + k * lanes;
+#if VORONOI_FLOAT_CUTS == 2
+        if ((live >> w & 1) && !out[k]) {
+            const double x = c.x[w], y = c.y[w], z = c.z[w];
+            radius = Kokkos::max(radius, x * x + y * y + z * z);
+        }
+#else
+        if ((live >> w & 1) && !out[k]) radius = Kokkos::max(radius, c.r2[w]);
+#endif
+    }
+    __syncwarp(all_lanes);
+#else
     for (int k = 0; k < per_lane; ++k) {
         const int w = l + k * lanes;
         if (!(live >> w & 1)) continue;
@@ -191,6 +256,7 @@ __device__ inline int clip(Polyhedron& c, int& planes, std::uint64_t& live, doub
     if (removed == 0) return ok;
     if (planes == max_planes) return plane_overflow;
     __syncwarp(all_lanes);
+#endif
 
     // Each edge from a removed vertex to a kept one crosses the plane and
     // becomes a new vertex. One ballot per edge numbers them; lane j builds
@@ -234,6 +300,25 @@ __device__ inline int clip(Polyhedron& c, int& planes, std::uint64_t& live, doub
         const std::uint32_t edge = c.crossing[j];
         const int w = byte(edge, 0), u = byte(edge, 1);
         const int s = c.free_slots[free - 1 - j];
+#if VORONOI_FLOAT_CUTS
+        // The two sides in double, as main's plane test computes them.
+        const double xw = c.x[w], yw = c.y[w], zw = c.z[w], xu = c.x[u], yu = c.y[u], zu = c.z[u];
+        const double side_w = d.x * xw + d.y * yw + d.z * zw - offset;
+        const double side_u = d.x * xu + d.y * yu + d.z * zu - offset;
+        const double t = side_w / (side_w - side_u);
+        const double px = xw + (xu - xw) * t, py = yw + (yu - yw) * t, pz = zw + (zu - zw) * t;
+        c.x[s] = px;
+        c.y[s] = py;
+        c.z[s] = pz;
+        c.xf[s] = static_cast<float>(px);
+        c.yf[s] = static_cast<float>(py);
+        c.zf[s] = static_cast<float>(pz);
+        const double r2 = px * px + py * py + pz * pz;
+#if VORONOI_FLOAT_CUTS != 2
+        c.r2[s] = r2;
+#endif
+        radius = Kokkos::max(radius, r2);
+#else
         const double t = c.side[w] / (c.side[w] - c.side[u]);
         const double px = c.x[w] + (c.x[u] - c.x[w]) * t, py = c.y[w] + (c.y[u] - c.y[w]) * t,
                    pz = c.z[w] + (c.z[u] - c.z[w]) * t;
@@ -241,6 +326,7 @@ __device__ inline int clip(Polyhedron& c, int& planes, std::uint64_t& live, doub
         c.y[s] = py;
         c.z[s] = pz;
         radius = Kokkos::max(radius, px * px + py * py + pz * pz);
+#endif
         a[k] = byte(edge, 2);
         b[k] = byte(edge, 3);
         c.corner[s] = pack(a[k], b[k], plane);

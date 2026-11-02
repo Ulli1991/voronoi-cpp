@@ -199,6 +199,10 @@ int main(int argc, char** argv) {
                                    : limit == "cell" ? hydro::Limiter::cell_centroid
                                                      : hydro::Limiter::face_centroid;
     const std::string riemann = flag(argc, argv, "--riemann", "hllc");
+    const std::string precision_name = flag(argc, argv, "--precision", "main");
+    // Precision study: --no-blast leaves the uniform background (with --bulk:
+    // a free stream) and prints its largest deviation at the end.
+    const bool no_blast = flag(argc, argv, "--no-blast", "") == "1";
     const bool moving = flag(argc, argv, "--moving", "") == "1";
     const double bulk = std::stod(flag(argc, argv, "--bulk", "0"));  // km/s along x
     // CourantFac of AREPO next generation's Sedov examples
@@ -268,10 +272,12 @@ int main(int argc, char** argv) {
               << " deposit_radius_max=" << r[by_distance[deposit - 1]] << " p_inject=" << p_inject << "\n";
 
     // The run with Riemann solver R (the type of `solver`).
-    auto simulate = [&](auto solver) {
+    auto simulate = [&](auto solver, auto precision) {
         using R = decltype(solver);
+        using PV = decltype(precision);
         (void)solver;
-        hydro::FiniteVolume<Exec, R> fv(exec, mesh, gas, order, update, limiter,
+        (void)precision;
+        hydro::FiniteVolume<Exec, R, PV> fv(exec, mesh, gas, order, update, limiter,
                                         moving ? hydro::Motion::moving : hydro::Motion::static_mesh);
         {  // Q = U V: the background moving with the bulk velocity, the blast's pressure on top
             auto Q = Kokkos::create_mirror_view(fv.state());
@@ -280,7 +286,8 @@ int main(int argc, char** argv) {
                 const hydro::State u = hydro::conserved(W, gas);
                 for (int v = 0; v < 5; ++v) Q(i, v) = u[v] * volume(i);
             }
-            for (int k = 0; k < deposit; ++k) Q(by_distance[k], 4) += p_inject / (gas.gamma - 1.0) * volume(by_distance[k]);
+            if (!no_blast)
+                for (int k = 0; k < deposit; ++k) Q(by_distance[k], 4) += p_inject / (gas.gamma - 1.0) * volume(by_distance[k]);
             Kokkos::deep_copy(fv.state(), Q);
         }
         DeviceMemory::phase("hydro_setup", n);
@@ -326,7 +333,7 @@ int main(int argc, char** argv) {
 
         const Totals before = totals(fv);
         if (!out.empty()) write(0, 0.0);
-        std::vector<double> dt_ms, velocity_ms, gradient_ms, flux_ms, update_ms, drift_ms, mesh_ms, cells_ms;
+        std::vector<double> dt_ms, velocity_ms, gradient_ms, flux_ms, update_ms, drift_ms, mesh_ms, cells_ms, pack_ms;
         double t = 0, gpu_ms = 0;
         long long steps = 0, fallbacks = 0, most_fallbacks = 0, steps_with_fallbacks = 0;
         int next = 1;
@@ -351,8 +358,9 @@ int main(int argc, char** argv) {
             drift_ms.push_back(timings.drift);
             mesh_ms.push_back(timings.mesh);
             cells_ms.push_back(timings.cells);
+            pack_ms.push_back(timings.pack);
             gpu_ms += dt_ms.back() + timings.velocities + timings.gradients + timings.fluxes + timings.update + timings.drift +
-                      timings.mesh + timings.cells;
+                      timings.mesh + timings.cells + timings.pack;
             fallbacks = fv.fallbacks() < 0 ? -1 : fallbacks + fv.fallbacks();  // -1: not counted (per-cell loop)
             most_fallbacks = std::max(most_fallbacks, fv.fallbacks());
             steps_with_fallbacks += fv.fallbacks() > 0;
@@ -368,8 +376,23 @@ int main(int argc, char** argv) {
         if (t < sedov.t_end() && !out.empty()) write(next, t);  // stopped by --steps: the last state
         DeviceMemory::phase("steps", n);
         const Totals after = totals(fv);
+        if (no_blast) {  // largest deviation from the uniform state
+            const auto Q = to_host(fv.state());
+            const auto V = to_host(mesh.volume());
+            const double c0 = std::sqrt(gas.gamma * sedov.pressure() / sedov.rho());
+            double drho = 0, dv = 0, dP = 0;
+            for (long long i = 0; i < n; ++i) {
+                const hydro::State W = hydro::primitive(
+                    {Q(i, 0) / V(i), Q(i, 1) / V(i), Q(i, 2) / V(i), Q(i, 3) / V(i), Q(i, 4) / V(i)}, gas);
+                drho = std::max(drho, std::abs(W[0] / sedov.rho() - 1));
+                dP = std::max(dP, std::abs(W[4] / sedov.pressure() - 1));
+                dv = std::max(dv, std::sqrt((W[1] - bulk) * (W[1] - bulk) + W[2] * W[2] + W[3] * W[3]) / c0);
+            }
+            std::cout << "free_stream: steps=" << steps << " max_rel_rho=" << drho << " max_rel_P=" << dP
+                      << " max_dv_over_c=" << dv << "\n";
+        }
         const double step_ms = median(dt_ms) + median(velocity_ms) + median(gradient_ms) + median(flux_ms) + median(update_ms) +
-                               median(drift_ms) + median(mesh_ms) + median(cells_ms);
+                               median(drift_ms) + median(mesh_ms) + median(cells_ms) + median(pack_ms);
         std::cout << "run: order=" << order << " update=" << (update == hydro::Update::per_cell ? "cell" : "face") << " steps=" << steps
                   << " limiter=" << limit << " riemann=" << riemann << " mesh=" << (moving ? "moving" : "static") << " bulk=" << bulk
                   << " t=" << t << " wall_s=" << wall_s << " s_per_step=" << wall_s / steps << " gpu_s=" << gpu_ms * 1e-3 << "\n";
@@ -380,16 +403,45 @@ int main(int argc, char** argv) {
                   << " host_flips=" << ms.host_flips << " device_flips=" << ms.device_flips << "\n";
         std::cout << "phases_ms_median: time_step=" << median(dt_ms) << " velocities=" << median(velocity_ms)
                   << " gradients=" << median(gradient_ms) << " fluxes=" << median(flux_ms) << " update=" << median(update_ms)
-                  << " drift=" << median(drift_ms) << " mesh=" << median(mesh_ms) << " cells=" << median(cells_ms) << " step=" << step_ms
+                  << " drift=" << median(drift_ms) << " mesh=" << median(mesh_ms) << " cells=" << median(cells_ms)
+                  << " pack=" << median(pack_ms) << " precision=" << precision_name << " step=" << step_ms
                   << " cell_updates_per_s=" << n / (step_ms * 1e-3) << "\n";
         std::cout << "conservation: mass=" << (after.mass - before.mass) / before.mass
                   << " energy=" << (after.energy - before.energy) / before.energy << " momentum=(" << after.px - before.px << ","
                   << after.py - before.py << "," << after.pz - before.pz << ") momentum_scale=" << before.mass * std::sqrt(2 * before.energy / before.mass)
                   << "\n";
     };
-    if (riemann == "hll")
-        simulate(hydro::HLL{});
-    else
-        simulate(hydro::HLLC{});
+    // The precision study's variants (src/hydro/precision.hpp), HLLC only:
+    // Mixed<gradients, gradient storage, face states, Riemann, geometry, stored fluxes>.
+    using hydro::Mixed;
+    using hydro::Store;
+    if (precision_name == "main") {
+        if (riemann == "hll")
+            simulate(hydro::HLL{}, hydro::Main{});
+        else
+            simulate(hydro::HLLC{}, hydro::Main{});
+    } else if (riemann != "hllc") {
+        std::cerr << "--precision: HLLC only\n";
+        return 2;
+    } else if (precision_name == "d64") {
+        simulate(hydro::HLLC{}, Mixed<double, Store::f64, double, double, double, double>{});
+    } else if (precision_name == "geo32") {
+        simulate(hydro::HLLC{}, Mixed<double, Store::f64, double, double, float, double>{});
+    } else if (precision_name == "g32") {
+        simulate(hydro::HLLC{}, Mixed<float, Store::f32, double, double, double, double>{});
+    } else if (precision_name == "r32") {
+        simulate(hydro::HLLC{}, Mixed<float, Store::f32, float, double, float, double>{});
+    } else if (precision_name == "r32s") {
+        simulate(hydro::HLLC{}, Mixed<float, Store::f32, float, float, float, double>{});
+    } else if (precision_name == "h16") {
+        simulate(hydro::HLLC{}, Mixed<float, Store::f16, float, double, float, double>{});
+    } else if (precision_name == "h16s") {
+        simulate(hydro::HLLC{}, Mixed<float, Store::f16, float, float, float, double>{});
+    } else if (precision_name == "h16sf") {
+        simulate(hydro::HLLC{}, Mixed<float, Store::f16, float, float, float, float>{});
+    } else {
+        std::cerr << "--precision: main d64 geo32 g32 r32 r32s h16 h16s h16sf\n";
+        return 2;
+    }
     return 0;
 }

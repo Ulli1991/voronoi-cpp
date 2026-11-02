@@ -12,6 +12,14 @@ find_package(Kokkos CONFIG REQUIRED)
 add_library(voronoi_library INTERFACE)
 target_link_libraries(voronoi_library INTERFACE Kokkos::kokkos)
 target_compile_features(voronoi_library INTERFACE cxx_std_17)
+# Precision study (research_notes/precision_2026-11-02.md): the warp kernel
+# decides its cuts in float, double where float is unsure.
+option(VORONOI_FLOAT_CUTS "Warp clipping: cut decisions in float with a double fallback" OFF)
+if(VORONOI_FLOAT_CUTS)
+    # 1: per-vertex squared radius stored in double; 2: not stored.
+    set(VORONOI_FLOAT_CUTS_LEVEL 1 CACHE STRING "1 or 2")
+    target_compile_definitions(voronoi_library INTERFACE VORONOI_FLOAT_CUTS=${VORONOI_FLOAT_CUTS_LEVEL})
+endif()
 target_include_directories(voronoi_library INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/neighbour_search
     ${CMAKE_CURRENT_SOURCE_DIR}/src/voronoi_construct)
