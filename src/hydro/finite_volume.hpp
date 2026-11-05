@@ -213,6 +213,7 @@ public:
     // Switches, both off by default: see Flattening, and the two-pass integrator (step_two_pass).
     Flattening flat{};
     bool two_pass = false;
+    bool regularise = true;  // diagnosis: off, points move with the fluid alone
 
     // Face sides of the last step whose extrapolated state was not
     // physical and which took the cell's state instead.
@@ -400,6 +401,7 @@ public:
         Geometry geo;
         Gas gas;
         Limiter limiter;
+        bool regularise = true;
 
         KOKKOS_INLINE_FUNCTION void operator()(int i) const {
             constexpr bool exact = std::is_same_v<G, double>;
@@ -473,7 +475,7 @@ public:
                 Vec wi = velocity(Wi);
                 const Vec c = centroid;  // centroid - generator = -dx of AREPO
                 const double cd = Kokkos::sqrt(dot(c, c));
-                if (cd > 0 && fraction > 0) wi = wi + c * (fraction * prim(i, V) / cd);
+                if (cd > 0 && fraction > 0 && regularise) wi = wi + c * (fraction * prim(i, V) / cd);
                 for (int a = 0; a < D; ++a) w(i, a) = wi[a];
             }
             if constexpr (Grad) {
@@ -632,7 +634,7 @@ public:
         const Kokkos::RangePolicy<ExecSpace> cells(exec_, 0, n_);
         if constexpr (Moving || Order == 1)
             Kokkos::parallel_for("hydro::sweep", cells,
-                                 Sweep<Moving, Order == 1>{prims_, w_, gradients_, exponents_, geometry_, gas_, limiter_});
+                                 Sweep<Moving, Order == 1>{prims_, w_, gradients_, exponents_, geometry_, gas_, limiter_, regularise});
         if constexpr (Order == 1 && std::is_same_v<GStore, double>) {
             if (flat.z > 0) flatten_gradients();
         }

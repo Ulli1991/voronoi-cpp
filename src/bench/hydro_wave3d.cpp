@@ -109,6 +109,7 @@ int main(int argc, char** argv) {
     FV fv(exec, mesh, gas, 1, hydro::Update::per_face, has(argc, argv, "--limiter=none") ? hydro::Limiter::none : hydro::Limiter::face_centroid,
           moving ? hydro::Motion::moving : hydro::Motion::static_mesh);
     fv.two_pass = has(argc, argv, "--two-pass");
+    fv.regularise = !has(argc, argv, "--no-regularise");
     fv.flat.z = std::stod(flag(argc, argv, "--flatten", "0"));
     fv.flat.wide = has(argc, argv, "--wide");
     {
