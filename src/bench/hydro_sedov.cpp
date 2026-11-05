@@ -459,6 +459,9 @@ int main(int argc, char** argv) {
     o.riemann = flag(argc, argv, "--riemann", "hllc");
     o.precision = flag(argc, argv, "--precision", "default");
     o.moving = flag(argc, argv, "--moving", "") == "1";
+    o.two_pass = flag(argc, argv, "--two-pass", "") == "1";
+    o.flat.z = std::stod(flag(argc, argv, "--flatten", "0"));
+    o.flat.wide = flag(argc, argv, "--wide", "") == "1";
     o.blast = flag(argc, argv, "--no-blast", "") != "1";
     o.bulk = std::stod(flag(argc, argv, "--bulk", "0"));  // km/s along x
     o.out = flag(argc, argv, "--out", "");
