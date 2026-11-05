@@ -6,7 +6,7 @@ export BIN3=$CB/hydro_wave3d OUT=/raven/u/uli/voronoi-cpp/build-1ddiag/runs9
 Ns=${NS:-32 64 128 256}
 tp=""
 [[ "$1" == two ]] && tp="--two-pass"
-for j in 0.1 0; do
+for j in 0.1 1e-5; do
   for m in "--moving" ""; do
     echo "== vortex limiter none jitter=$j $m $tp"
     bash $D/exp3d.sh vortex "$Ns" --limiter=none --jitter=$j $m $tp
