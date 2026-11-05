@@ -67,6 +67,11 @@ struct Walls {
 // the frame of the moving point).
 enum class TimeStep { arepo, luna };
 
+// Diagnosis switches (branch dim-1d-diag), all off by default.
+struct Diag {
+    bool mesh_half = false;  // points and faces move with the half-step velocity, not v^n
+};
+
 template <class ExecSpace, class Riemann>
 class FiniteVolume<1, ExecSpace, Riemann, Precision<>> {
 public:
@@ -97,6 +102,7 @@ public:
         }
     }
 
+    Diag diag{};
     Cells state() const { return q_; }
     Points positions() const { return x_; }
     int order() const { return order_; }
@@ -113,6 +119,7 @@ public:
         Walls walls;
         Limiter limiter;
         bool regularise;
+        Diag diag;
 
         // A cell of a stencil: its primitives, its centroid relative to the
         // generator; real = false for a ghost behind a wall.
@@ -398,8 +405,17 @@ public:
                 if (!Inner && !cell[k].real) continue;
                 if constexpr (Order == 1)
                     for (int v = 0; v < V; ++v) grad[k][v] = st.gradient(cell + k, gap[k - 1], gap[k], v);
-                if constexpr (Moving)
-                    point[k] = cell[k].W[1] + st.drift(cell[k].W, grad[k][0], cell[k].c, 0.5 * (gap[k - 1] + gap[k]));
+                if constexpr (Moving) {
+                    double v = cell[k].W[1];
+                    if constexpr (Order == 1) {
+                        if (st.diag.mesh_half) {
+                            Gradient<1> pg;
+                            for (int w = 0; w < V; ++w) pg[w][0] = grad[k][w];
+                            v = half_step(cell[k].W, pg, dt, st.gas)[1];
+                        }
+                    }
+                    point[k] = v + st.drift(cell[k].W, grad[k][0], cell[k].c, 0.5 * (gap[k - 1] + gap[k]));
+                }
             }
             // The fluxes through the faces left (k = 1 | 2) and right (2 | 3)
             // of s, positive along +x.
@@ -504,7 +520,7 @@ public:
     }
 
 private:
-    Stencil stencil() const { return {mesh_->line(), q_, gas_, walls_, limiter_, regularise_}; }
+    Stencil stencil() const { return {mesh_->line(), q_, gas_, walls_, limiter_, regularise_, diag}; }
 
     ExecSpace exec_;
     Mesh* mesh_;

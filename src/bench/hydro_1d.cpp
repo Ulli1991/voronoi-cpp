@@ -100,6 +100,7 @@ struct Options {
     hydro::TimeStep rule = hydro::TimeStep::luna;
     long long max_steps = 0;
     double boost = 0;  // diagnosis: a bulk velocity added to the initial state
+    hydro::Diag diag{};
 };
 
 struct Result {
@@ -149,6 +150,7 @@ Result simulate(const Problem& pb, const Options& o, const std::string& out) {
         mesh.update(x);
     }
     hydro::FiniteVolume<1, Exec, Riemann> fv(exec, mesh, hydro::Gas{gamma_gas}, o.order, o.limiter, o.motion, pb.walls, o.regularise);
+    fv.diag = o.diag;
     {
         const auto x = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace{}, mesh.positions());
         const auto c = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace{}, mesh.centroid());
@@ -243,6 +245,7 @@ int main(int argc, char* argv[]) {
     hydro::problems_1d::diag_amp = std::stod(flag(argc, argv, "--amp", "0.1"));
     hydro::problems_1d::diag_mach = std::stod(flag(argc, argv, "--mach", "1.75"));
     o.boost = std::stod(flag(argc, argv, "--boost", "0"));
+    o.diag.mesh_half = has(argc, argv, "--mesh-half");
     Problem pb = problem(name);
     pb.t_end = std::stod(flag(argc, argv, "--t-end", std::to_string(pb.t_end).c_str()));
     Result best;
