@@ -70,6 +70,7 @@ enum class TimeStep { arepo, luna };
 // Diagnosis switches (branch dim-1d-diag), all off by default.
 struct Diag {
     bool mesh_half = false;  // points and faces move with the half-step velocity, not v^n
+    double flatten = 0;      // > 0: gradients fade to 0 in compressions with |dP| / min(P) over [flatten, 3 flatten]
 };
 
 template <class ExecSpace, class Riemann>
@@ -217,6 +218,12 @@ public:
             const double dL = -gapL + cell[-1].c - me.c, dR = gapR + cell[1].c - me.c;
             const double Wi = me.W[v], left = cell[-1].W[v], right = cell[1].W[v];
             double g = ((right - Wi) - (left - Wi)) / (dR - dL);
+            if (diag.flatten > 0 && cell[1].W[1] < cell[-1].W[1]) {
+                const double PL = cell[-1].W[2], PR = cell[1].W[2];
+                const double z = Kokkos::fabs(PR - PL) / Kokkos::fmin(PL, PR);
+                const double f = (z - diag.flatten) / (2 * diag.flatten);
+                g *= 1 - Kokkos::fmin(Kokkos::fmax(f, 0.0), 1.0);
+            }
             if (limiter == Limiter::none) return g;
             const bool faces = limiter == Limiter::face_centroid;
             const double r[2] = {faces ? -0.5 * gapL - me.c : dL, faces ? 0.5 * gapR - me.c : dR};
