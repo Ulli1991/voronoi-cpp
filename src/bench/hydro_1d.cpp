@@ -99,6 +99,7 @@ struct Options {
     bool fixed = false, phases = false, regularise = true, fused = true;
     hydro::TimeStep rule = hydro::TimeStep::luna;
     long long max_steps = 0;
+    double boost = 0;  // diagnosis: a bulk velocity added to the initial state
 };
 
 struct Result {
@@ -137,7 +138,7 @@ template <class Riemann>
 Result simulate(const Problem& pb, const Options& o, const std::string& out) {
     const Exec exec;
     const int n = o.n;
-    Mesh mesh(exec, pb.L, voronoi::Ends::walls);
+    Mesh mesh(exec, pb.L, pb.periodic ? voronoi::Ends::periodic : voronoi::Ends::walls);
     {
         Kokkos::View<double* [1], Memory> x("x", n);
         auto h = Kokkos::create_mirror_view(x);
@@ -157,6 +158,8 @@ Result simulate(const Problem& pb, const Options& o, const std::string& out) {
             const double a = x(i, 0) + c(i, 0) - 0.5 * V(i), b = a + V(i);
             const State u = pb.average(a + pb.origin, b + pb.origin);
             for (int v = 0; v < 3; ++v) q(i, v) = u[v] * V(i);
+            q(i, 2) += (u[1] * o.boost + 0.5 * u[0] * o.boost * o.boost) * V(i);
+            q(i, 1) += u[0] * o.boost * V(i);
         }
         Kokkos::deep_copy(fv.state(), q);
     }
@@ -237,7 +240,11 @@ int main(int argc, char* argv[]) {
                 : limit == "none" ? hydro::Limiter::none
                                   : hydro::Limiter::face_centroid;
     if (has(argc, argv, "--memory")) DeviceMemory::start();
-    const Problem pb = problem(name);
+    hydro::problems_1d::diag_amp = std::stod(flag(argc, argv, "--amp", "0.1"));
+    hydro::problems_1d::diag_mach = std::stod(flag(argc, argv, "--mach", "1.75"));
+    o.boost = std::stod(flag(argc, argv, "--boost", "0"));
+    Problem pb = problem(name);
+    pb.t_end = std::stod(flag(argc, argv, "--t-end", std::to_string(pb.t_end).c_str()));
     Result best;
     bool same = true;
     for (int run = 0; run < repeats; ++run) {
