@@ -22,3 +22,10 @@ Branch dim-1d-diag (from dim-1d-stage1 5e241b9). [M] measured, [I] inference. Sc
    s = 3.13 2.8e-5. Static sits at s ~ 1.6 at C = 0.8 for any Mach (M 1.66-3 measured); moving's s grows with M and Sod lands on 1.92.
 6. Flatten [M], exp8: gradients to 0 in compressions with dP/min P above z: z = 0.05: |dv| 1.1e-5 (22x less), z = 0.1: 3.3e-5.
    On the simple wave, z = 0.1, N >= 256: the same L1 to 5 digits; N = 64 worse (2.7e-3 against 4e-4).
+7. Frozen entropy [M], from runs at N = 4096 and 16384 (CPU job 31916632, ref_sod.py): between contact and shock on moving Sod C = 0.8,
+   std of ln(P / rho^gamma) 3.09e-4 and 3.07e-4, high-pass rms 1.41e-4 and 1.35e-4: no change with N. Static: 1.7e-5 and 6.7e-6.
+   L1 rho of that region 1.24e-5 and 1.19e-5. [D] rho * (ds / gamma) * 0.8 * width = 0.2656 * 2.2e-4 * 0.8 * 0.2 = 1.2e-5: this is the size of the stall.
+8. Wide flatten [M], lagr.cpp and the kernel agree (|dv| 4.09e-6, 4.10e-6 at M = 1.6556, C = 0.8, N = 4096): cost near the shock, v L1 1.04e-4 -> 1.6e-4.
+9. GCL [M]: uniform state, bulk 1.7, jitter 0.98 spacings, regulariser on: L1 1e-13 at N = 1024, 1.4e-12 at 4096 (rounding).
+10. Crossing [M]: Shu-Osher without regularisation: narrow, L1 rho 1.26-1.28, sorts 1-4. Wide (no grown cell in reach), sorts 0, L1 1.11e-3 at N = 4096, slightly
+    better than with it (1.13e-3). The crossing needs the grown end cell.
