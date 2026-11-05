@@ -55,3 +55,10 @@ Branch dim-1d-diag (from dim-1d-stage1 5e241b9). [M] measured, [I] inference. Sc
     Sound at jitter 0.25: the same floor in rho, v and P converge; regulariser off L1 3.6e-7, 7.0e-8 at nx 64, 128. 1D: rounding (note 9). So a uniform state is lost in 3D only through non-rigid mesh motion with start-of-step geometry.
 24. Vortex, regulariser off, limiter off [M]: one-pass 1.47e-3, 9.73e-4, 6.59e-4 (nx 64-256); two-pass 7.22e-4, 4.12e-4 (64, 128), Linf rho 0.2, twice the steps. The vortex needs both the two passes and the regulariser; shear alone also costs order on one pass.
 25. Matrix tables: research_notes/1d_moving_matrix_2026-11-05.txt, rows in 1d_moving_matrix_rows_2026-11-05.txt. Measures: Sod, WC, Shu-Osher field L1 of compare_1d (reconstructed); simple, steep, shock: cell means against exact cell averages.
+26. Rerun alone (job 31923553): 3D flatten 0.05 wide, same numbers as job 31919021 to all digits; note 20 stands. simple nx 128 3.59e-3 against 2.08e-4, vortex 2.96e-3 against 1.18e-3.
+27. Issue comments are in scripts/diag/issue_comments.sh; posting was refused by the permission system, not posted.
+
+## Summary
+
+Sod ringing: beat of time step and shock crossing, in the second-order step; not moving-specific. Sod rho stall, Shu-Osher second stall, part of WC: entropy noise frozen in Lagrangian cells. Shu-Osher 0.037: end cell.
+WC rest: the reference. 3D moving smooth flow: first order, from start-of-step geometry under non-rigid mesh motion; two passes fix most of it. Candidate settings: 1D flatten 0.33 wide; 3D two-pass, flatten off.
