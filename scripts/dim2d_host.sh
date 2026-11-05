@@ -4,7 +4,7 @@
 set -uo pipefail
 . /etc/profile.d/modules.sh
 module purge
-module load gcc/15 cmake hdf5-serial 2>/dev/null
+module load gcc/15 cmake
 repo="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 b="${BUILD:-/raven/u/uli/voronoi-cpp/build-2d}/omp"
 [[ -f $b/CMakeCache.txt ]] || cmake -S "$repo" -B "$b" -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=/u/uli/kokkos-gcc15 \

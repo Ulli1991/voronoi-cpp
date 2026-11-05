@@ -3,6 +3,7 @@
 #   sbatch --export=ALL,REPO=$PWD,BUILD=<build dir> -o <logs>/dim2d-%j.out scripts/dim2d_a100.sh <mode> [args]
 # Modes:
 #   build            configure if needed, build wide (18 CPUs), ctest
+#   kh <N> [...]     KH at N = each: LUNA (MC, HLLC, CFL 0.8, Pallas), ours static and moving (LUNA's rule 0.8)
 #   mesh             the mesh table: build and steps on every input, 2^20 and 2^24 cells
 #   run <command...> anything, with our modules, the binaries of $BIN (a copy of the build) on PATH
 # The clock and the node go into the log (nvidia-smi, one line per 5 s, into BUILD/runs/clock-<job>.csv).
@@ -30,6 +31,19 @@ use_ours() {
     module purge
     module load gcc/14 cuda/13.0 cmake hdf5-serial
 }
+luna_dir="${LUNA_DIR:-/raven/u/uli/LUNA}"
+luna_env="${LUNA_ENV:-$HOME/jax-env}"
+use_luna() {
+    module purge
+    module load gcc/13 cuda/12
+    export PYTHONDONTWRITEBYTECODE=1 XLA_PYTHON_CLIENT_PREALLOCATE=false LUNA_REFERENCE_SOLUTIONS=/raven/u/uli/luna-reference-solutions
+    export PYTHONPATH="$luna_dir/src"
+}
+luna() {  # luna <N> <out name> [key=value ...]
+    local n="$1" name="$2"
+    shift 2
+    (cd "$build/runs" && "$luna_env/bin/python" -u "$repo/scripts/luna_kh_run.py" "$n" "$build/runs/$name.npz" "$@" 2>&1 | grep -E "^luna|^run|Error|error")
+}
 case "$mode" in
 build)
     use_ours
@@ -37,6 +51,15 @@ build)
         -DCMAKE_PREFIX_PATH=/u/uli/kokkos-cuda -DCMAKE_CXX_COMPILER=/u/uli/kokkos-src/bin/nvcc_wrapper | tail -2
     cmake --build "$build/cuda" -j18 --target "${@:2}" 2>&1 | grep -E "warning|error|Error |Built target" | sort | uniq -c | sort -rn | head -30
     ctest --test-dir "$build/cuda" --output-on-failure -R "${TESTS:-mesh2d}" | tail -30
+    ;;
+kh)
+    for n in "${@:2}"; do
+        use_luna
+        luna "$n" "luna_$n"
+        use_ours
+        "$bin/hydro_kh2d" "$n" --memory --out="$build/runs/static_$n" | grep -E "^(ours|memory|phase)"
+        "$bin/hydro_kh2d" "$n" --moving --memory --out="$build/runs/moving_$n" | grep -E "^(ours|memory|phase)"
+    done
     ;;
 mesh)
     use_ours
