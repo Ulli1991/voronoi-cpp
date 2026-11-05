@@ -1,8 +1,9 @@
 // Diagnosis (branch dim-1d-diag): order of the 3D scheme on problems with an exact solution, default code paths only.
 //
-//   hydro_wave3d <simple|vortex|tube> <nx> [--moving] [--courant=c] [--jitter=spacings] [--amp=a] [--limiter=face|none]
+//   hydro_wave3d <sound|simple|vortex|tube> <nx> [--moving] [--courant=c] [--jitter=spacings] [--amp=a] [--limiter=face|none]
 //                [--out=file.npy] [--max-steps=m]
 //
+// sound: a linear wave as hydro_1d sound, --amp, box as simple, t = 1 (amp 0: a uniform state on the moving mesh).
 // simple: the exact isentropic simple wave of hydro_1d along x in [0, 1) x [0, 1/4)^2, nx * nx/4 * nx/4 cells, gamma 1.4, t = 0.2.
 // vortex: Yee's isentropic vortex (beta 5, gamma 1.4) in [-5, 5)^2 x [0, 2.5), nx * nx * nx/4 cells, t = 10.
 // tube: periodic Sod, left state in [0.5, 1.5) of [0, 2) x [0, 1/4)^2, 2 nx * nx/4 * nx/4 cells, t = 0.25.
@@ -45,6 +46,10 @@ State initial(const std::string& p, double x, double y, double amp) {
         const double c = 1 + amp * std::sin(two_pi * x), rho = std::pow(c, 5.0);
         return {rho, 5 * (c - 1), 0, 0, std::pow(rho, G) / G};
     }
+    if (p == "sound") {  // right-going linear wave along x, c = 1, as hydro_1d
+        const double w = amp * std::sin(two_pi * x);
+        return {1 + w, w, 0, 0, (1 + G * w) / G};
+    }
     if (p == "vortex") {
         const double beta = 5, r2 = x * x + y * y, e = std::exp(1 - r2);
         const double T = 1 - (G - 1) * beta * beta / (8 * G * two_pi * two_pi / 4) * e;
@@ -68,7 +73,7 @@ int main(int argc, char** argv) {
     const std::string out = flag(argc, argv, "--out", "");
     std::array<int, 3> cells = {nx, nx / 4, nx / 4};
     std::array<double, 3> side = {1, 0.25, 0.25}, origin = {0, 0, 0};
-    double t_end = 0.2;
+    double t_end = problem == "sound" ? 1.0 : 0.2;
     if (problem == "vortex") {
         cells = {nx, nx, nx / 4};
         side = {10, 10, 2.5};

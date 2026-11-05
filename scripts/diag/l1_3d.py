@@ -18,7 +18,11 @@ d = np.load(path)
 x, y, V = d[:, 0], d[:, 1], d[:, 2]
 W = d[:, 3:7].T
 G = 1.4
-if problem == "simple":
+if problem == "sound":
+    t = float(a.get("t", 1.0))
+    q = amp * np.sin(2 * np.pi * (x - t))
+    err = np.stack([W[0] - 1 - q, W[1] - q, W[3] - (1 + G * q) / G])
+elif problem == "simple":
     t = float(a.get("t", 0.2))
     E = m["simple"](x, t, amp)
     err = np.stack([W[0] - E[0], W[1] - E[1], W[3] - E[2]])
