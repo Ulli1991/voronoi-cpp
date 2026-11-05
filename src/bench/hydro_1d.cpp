@@ -250,6 +250,9 @@ int main(int argc, char* argv[]) {
     o.diag.wide = has(argc, argv, "--wide");
     Problem pb = problem(name);
     pb.t_end = std::stod(flag(argc, argv, "--t-end", std::to_string(pb.t_end).c_str()));
+    const double pad = std::stod(flag(argc, argv, "--pad", "0"));  // diagnosis: the line longer to the left
+    pb.L += pad;
+    pb.origin -= pad;
     Result best;
     bool same = true;
     for (int run = 0; run < repeats; ++run) {
