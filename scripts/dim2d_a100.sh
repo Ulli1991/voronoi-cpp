@@ -45,6 +45,31 @@ luna() {  # luna <N> <out name> [key=value ...]
     shift 2
     (cd "$build/runs" && "$luna_env/bin/python" -u "$repo/scripts/luna_kh_run.py" "$n" "$build/runs/$name.npz" "$@" 2>&1 | grep -E "^luna|^run|Error|error")
 }
+do_lists() {  # the 2D step before and after the incremental lists, interleaved, one node
+    use_ours
+    for n in 1048576 16777216; do
+        for d in 0.03 0.1 0.3; do
+            for r in 1 2; do
+                echo "== before n=$n move=$d"
+                timeout 60 "$build/mesh2d_bench_full_lists" jittered "$n" --move="$d" | grep "step"
+                echo "== after n=$n move=$d"
+                timeout 60 "$bin/mesh2d_bench" jittered "$n" --move="$d" --unsorted | grep "step"
+            done
+        done
+    done
+}
+do_diag() {  # what limits the moving mesh on KH
+    use_ours
+    n=256
+    for c in 0.8 0.4 0.2 0.1; do "$bin/hydro_kh2d" $n --moving --courant=$c --out="$build/runs/diag_moving_c$c" | grep -E "^ours"; done
+    for c in 0.4 0.2 0.1; do "$bin/hydro_kh2d" $n --courant=$c --out="$build/runs/diag_static_c$c" | grep -E "^ours"; done
+    "$bin/hydro_kh2d" $n --moving --dt=arepo --out="$build/runs/diag_moving_arepo" | grep -E "^ours"
+    "$bin/hydro_kh2d" $n --jitter=0.2 --out="$build/runs/diag_static_j" | grep -E "^ours"
+    "$bin/hydro_kh2d" $n --moving --jitter=0.2 --out="$build/runs/diag_moving_j" | grep -E "^ours"
+    "$bin/hydro_kh2d" $n --moving --steps=500 --phases --memory | grep -E "^ours|^phase|^memory"
+    "$bin/hydro_kh2d" 1024 --moving --steps=500 --phases --memory | grep -E "^ours|^phase|^memory"
+    "$bin/hydro_kh2d" 1024 --steps=500 --phases --memory | grep -E "^ours|^phase|^memory"
+}
 do_mesh() {
     use_ours
     for n in 1048576 16777216; do
@@ -60,7 +85,9 @@ all)
     use_ours
     cmake --build "$build/cuda" -j18 --target "${@:2}" 2>&1 | grep -E "warning|error|Error |Built target" | sort | uniq -c | sort -rn | head -30
     ctest --test-dir "$build/cuda" --output-on-failure -R "${TESTS:-mesh2d|hydro2d}" | grep -E "FAIL|tests passed|Failed|Noh"
-    do_mesh
+    [[ -n "${LISTS:-}" ]] && do_lists
+    [[ -n "${DIAG:-}" ]] && do_diag
+    [[ -n "${MESH:-}" ]] && do_mesh
     ;;
 build)
     use_ours

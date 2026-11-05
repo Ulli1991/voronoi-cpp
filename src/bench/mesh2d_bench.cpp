@@ -1,13 +1,14 @@
 // The 2D mesh timed: a build from nothing and moving steps, on one device.
 //
 //   mesh2d_bench <jittered|random|clustered|lattice> <n> [--steps=<k>] [--move=<spacings per step>]
-//                [--repeats=<r>] [--box=<lx>x<ly>]
+//                [--repeats=<r>] [--box=<lx>x<ly>] [--unsorted]
 //
 // Prints M cells/s of the build (cell list, clipping, triangles, faces, cell
 // lists) and of the steps (repair, centres and faces, cell lists), flips,
 // rounds, the steps that fell back, and the peak of device allocations in
 // bytes per cell. --move: every step, points drift along a smooth flow, as
 // voronoi_bench's (a sum of sines), so that shear and compression both occur.
+// Particles are numbered along a Morton curve (--unsorted: as generated).
 
 #include "device_memory.hpp"
 #include "voronoi_mesh.hpp"
@@ -19,6 +20,8 @@
 #include <cstring>
 #include <random>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace {
 
@@ -35,7 +38,15 @@ std::string flag(int argc, char** argv, const char* name, const char* fallback) 
     return fallback;
 }
 
-X make_points(const std::string& kind, int n, const Box& box) {
+std::uint64_t spread(std::uint64_t v) {
+    v = (v | v << 16) & 0x0000ffff0000ffffull;
+    v = (v | v << 8) & 0x00ff00ff00ff00ffull;
+    v = (v | v << 4) & 0x0f0f0f0f0f0f0f0full;
+    v = (v | v << 2) & 0x3333333333333333ull;
+    return (v | v << 1) & 0x5555555555555555ull;
+}
+
+X make_points(const std::string& kind, int n, const Box& box, bool sorted) {
     X x("x", n);
     auto h = Kokkos::create_mirror_view(x);
     std::mt19937_64 rng(20261105);
@@ -66,6 +77,17 @@ X make_points(const std::string& kind, int n, const Box& box) {
         h(i, 0) = (px - std::floor(px)) * lx;
         h(i, 1) = (py - std::floor(py)) * ly;
     }
+    if (sorted) {
+        std::vector<std::pair<std::uint64_t, int>> keys(n);
+        for (int i = 0; i < n; ++i)
+            keys[i] = {spread(static_cast<std::uint64_t>(h(i, 0) / lx * 65536)) << 1 | spread(static_cast<std::uint64_t>(h(i, 1) / ly * 65536)), i};
+        std::sort(keys.begin(), keys.end());
+        auto sorted_points = Kokkos::create_mirror_view(x);
+        for (int i = 0; i < n; ++i)
+            for (int a = 0; a < 2; ++a) sorted_points(i, a) = h(keys[i].second, a);
+        Kokkos::deep_copy(x, sorted_points);
+        return x;
+    }
     Kokkos::deep_copy(x, h);
     return x;
 }
@@ -87,7 +109,9 @@ int main(int argc, char** argv) {
     std::sscanf(flag(argc, argv, "--box", "1x1").c_str(), "%lfx%lf", &lx, &ly);
     const Box box(lx, ly);
     Exec exec;
-    const X x0 = make_points(kind, n_wanted, box);
+    bool unsorted = false;
+    for (int a = 3; a < argc; ++a) unsorted = unsorted || std::strcmp(argv[a], "--unsorted") == 0;
+    const X x0 = make_points(kind, n_wanted, box, !unsorted);
     const int n = static_cast<int>(x0.extent(0));
     const double spacing = std::sqrt(box.volume() / n);
 
