@@ -98,7 +98,7 @@ public:
             mesh_ = tri_mesh::from_rings(exec_, rings);
         }
         const int triangles = mesh_.count(), faces = 3 * n_;
-        state_ = tri_repair::State<Memory>(n_, triangles, faces, n_ / 4 + 1024);
+        state_ = tri_repair::State<Memory>(triangles, n_ / 4 + 1024);
         lists_valid_ = false;
         using Areas = typename tet_mesh::Geometry<Memory, 2>::Areas;
         geometry_ = {Areas(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("face_area")), faces),
@@ -144,26 +144,20 @@ public:
     void update_cells(Timings* timings = nullptr) {
         if (cells_current_) return;
         Kokkos::Timer timer;
-        const int flips = state_.touched_count / 2;
+        // As Mesh<3>: from the last step's lists up to one triangle created per
+        // five cells (tet_mesh::finish_incremental). Face numbers stay, so the
+        // table is the identity, but for the faces that flipped: they have
+        // no old number, and each is a new face.
         const bool same_lists = lists_valid_ && updates_since_lists_ == 1 && !patched_;
-        if (same_lists && flips == 0) {
+        if (same_lists && state_.touched_count == 0) {
             tet_mesh::detail::sort_and_sum<2>(exec_, positions_, box_, geometry_, cells_, {}, {}, {}, owner(), neighbour(),
                                               View<int*>(), Kokkos::View<const char*, Memory, Kokkos::MemoryTraits<Kokkos::Unmanaged>>(),
                                               true, false);
-        } else if (same_lists && flips <= n_ / 8) {
-            if (spare_face_.extent(0) != cells_.face.extent(0)) {
-                spare_face_ = View<int*>(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("cell_face_spare")), cells_.face.extent(0));
-                spare_start_ = View<int*>(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("cell_face_start_spare")), n_ + 1);
-            }
-            std::swap(cells_.face, spare_face_);
-            std::swap(cells_.start, spare_start_);
-            const View<int*> other(reinterpret_cast<int*>(scratch(tet_mesh::cells_scratch_bytes(faces())).data()), 2 * faces());
-            tri_mesh::cells_after_flips(exec_, positions_, box_, owner(), neighbour(), geometry_, cells_, spare_start_, spare_face_, other,
-                                        tri_mesh::FlippedFaces<Memory>{state_.flipped, flips, state_.marked, state_.seen});
+        } else if (same_lists && state_.touched_count <= n_ / 5) {
+            incremental_lists();
         } else {
             tet_mesh::cells(exec_, positions_, box_, owner(), neighbour(), geometry_, cells_,
                             scratch(tet_mesh::cells_scratch_bytes(faces())).data());
-            Kokkos::deep_copy(exec_, state_.marked, char(0));
         }
         lists_valid_ = true;
         patched_ = false;
@@ -225,6 +219,38 @@ public:
                 }
             });
     }
+    void incremental_lists() {
+        using Range = Kokkos::RangePolicy<ExecSpace>;
+        if (renumber_.extent(0) == 0) {
+            renumber_ = View<int*>(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("face_renumber")), faces());
+            const auto table = renumber_;
+            Kokkos::parallel_for("voronoi2::identity", Range(exec_, 0, faces()), KOKKOS_LAMBDA(int f) { table(f) = f; });
+        }
+        const int count = state_.touched_count / 2, all = faces();
+        const auto lists = tet_mesh::detail::begin_incremental<ExecSpace, 2>(
+            exec_, reinterpret_cast<int*>(scratch(tet_mesh::incremental_scratch_bytes(n_, all, all)).data()), n_, all, all, cells_);
+        const auto table = renumber_;
+        const auto dirty = state_.flipped;  // ~f for the first entry of a face, f for the others
+        const auto touched = state_.touched;
+        const auto corners = mesh_.corners;
+        const auto marked = lists.marked;
+        Kokkos::parallel_for(
+            "voronoi2::flipped", Range(exec_, 0, count), KOKKOS_LAMBDA(int s) {
+                const int f = dirty(s);
+                dirty(s) = Kokkos::atomic_exchange(&table(f), -1) == f ? ~f : f;
+                for (int side = 0; side < 2; ++side) {
+                    const int t = touched(2 * s + side);
+                    for (int c = 0; c < 3; ++c) marked(corners(t, c)) = 1;
+                }
+            });
+        tet_mesh::detail::finish_incremental<2>(exec_, positions_, box_, owner(), neighbour(), geometry_, cells_, View<const int*>(table),
+                                                dirty, count, lists);
+        Kokkos::parallel_for(
+            "voronoi2::identity_again", Range(exec_, 0, count), KOKKOS_LAMBDA(int s) {
+                const int f = dirty(s) < 0 ? ~dirty(s) : dirty(s);
+                table(f) = f;
+            });
+    }
     View<const int*> slots_of(const View<const int*>& cells) {
         const int count = static_cast<int>(cells.extent(0));
         View<int*> slots("clip_slots", count), slot_of("clip_slot_of", n_);
@@ -270,7 +296,7 @@ private:
     bool lists_valid_ = false;     // cells_ holds the lists of the last update_cells()
     bool patched_ = false;         // the host fallback changed faces the flip list does not know
     int updates_since_lists_ = 0;  // more than one: the flip list covers only the last
-    View<int*> spare_face_, spare_start_;  // the other copy of the lists, for cells_after_flips
+    View<int*> renumber_;          // the identity between steps (incremental_lists)
     Positions positions_;
     ep::Points<Memory, 2> point_;
     neighbor_search::CellList<ExecSpace, 2> list_;
