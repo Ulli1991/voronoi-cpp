@@ -63,9 +63,10 @@ struct Grid {
     // Morton number of (x, y), at most 10 bits each.
     KOKKOS_INLINE_FUNCTION static std::uint32_t spread(std::uint32_t v) {
         v &= 0x3ff;
-        v = (v | v << 4) & 0x0f0fu;
-        v = (v | v << 2) & 0x3333u;
-        v = (v | v << 1) & 0x5555u;
+        v = (v | v << 8) & 0x00ff00ffu;
+        v = (v | v << 4) & 0x0f0f0f0fu;
+        v = (v | v << 2) & 0x33333333u;
+        v = (v | v << 1) & 0x55555555u;
         return v;
     }
     KOKKOS_INLINE_FUNCTION static std::uint32_t morton(std::uint32_t x, std::uint32_t y) { return spread(x) << 1 | spread(y); }

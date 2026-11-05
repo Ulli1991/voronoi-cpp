@@ -378,6 +378,21 @@ Bits bits_of(const Mesh& mesh) {
     return b;
 }
 
+// Large: deep levels of the cell list (10 bits per axis in Morton numbers).
+void test_large(Check& check) {
+    const Box box(1.0);
+    const int n = 1 << 20;
+    for (const char* kind : {"random", "lattice"}) {
+        Mesh mesh(Exec(), box);
+        const auto report = mesh.update(device(make_points(kind, n, box)));
+        mesh.update_cells();
+        const auto volume = host(mesh.volume());
+        double sum = 0;
+        for (int i = 0; i < mesh.particles(); ++i) sum += volume(i);
+        check.expect(report.flips == 0 && std::abs(sum - 1) < 1e-11, std::string(kind) + " 2^20: exact start, volumes sum to the box");
+    }
+}
+
 // clip(): the rings of a few cells are the mesh's neighbours in each list.
 void test_clip(Check& check) {
     const Box box(1.0);
@@ -471,6 +486,7 @@ int main(int argc, char** argv) {
     Check check;
     test_predicates(check);
     test_static(check);
+    test_large(check);
     test_clip(check);
     test_moving(check, voronoi::Fallback::host);
     test_moving(check, voronoi::Fallback::rebuild);

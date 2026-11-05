@@ -4,6 +4,7 @@
 # Modes:
 #   build            configure if needed, build wide (18 CPUs), ctest
 #   kh <N> [...]     KH at N = each: LUNA (MC, HLLC, CFL 0.8, Pallas), ours static and moving (LUNA's rule 0.8)
+#   all <targets>    build, the 2D tests, the mesh table
 #   mesh             the mesh table: build and steps on every input, 2^20 and 2^24 cells
 #   run <command...> anything, with our modules, the binaries of $BIN (a copy of the build) on PATH
 # The clock and the node go into the log (nvidia-smi, one line per 5 s, into BUILD/runs/clock-<job>.csv).
@@ -44,7 +45,23 @@ luna() {  # luna <N> <out name> [key=value ...]
     shift 2
     (cd "$build/runs" && "$luna_env/bin/python" -u "$repo/scripts/luna_kh_run.py" "$n" "$build/runs/$name.npz" "$@" 2>&1 | grep -E "^luna|^run|Error|error")
 }
+do_mesh() {
+    use_ours
+    for n in 1048576 16777216; do
+        for k in jittered random clustered lattice; do
+            timeout 100 "$bin/mesh2d_bench" "$k" "$n" --move=0.03
+        done
+        timeout 100 "$bin/mesh2d_bench" jittered "$n" --move=0.1
+        timeout 100 "$bin/mesh2d_bench" jittered "$n" --move=0.3
+    done
+}
 case "$mode" in
+all)
+    use_ours
+    cmake --build "$build/cuda" -j18 --target "${@:2}" 2>&1 | grep -E "warning|error|Error |Built target" | sort | uniq -c | sort -rn | head -30
+    ctest --test-dir "$build/cuda" --output-on-failure -R "${TESTS:-mesh2d|hydro2d}" | grep -E "FAIL|tests passed|Failed|Noh"
+    do_mesh
+    ;;
 build)
     use_ours
     [[ -f "$build/cuda/CMakeCache.txt" ]] || cmake -S "$repo" -B "$build/cuda" -DCMAKE_BUILD_TYPE=Release \
@@ -62,14 +79,7 @@ kh)
     done
     ;;
 mesh)
-    use_ours
-    for n in 1048576 16777216; do
-        for k in jittered random clustered lattice; do
-            "$bin/mesh2d_bench" "$k" "$n" --move=0.03
-        done
-        "$bin/mesh2d_bench" jittered "$n" --move=0.1
-        "$bin/mesh2d_bench" jittered "$n" --move=0.3
-    done
+    do_mesh
     ;;
 run)
     use_ours
