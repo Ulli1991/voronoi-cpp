@@ -73,8 +73,7 @@ enum class TimeStep { arepo, luna };
 #endif
 struct Diag {
     bool mesh_half = false;  // points and faces move with the half-step velocity, not v^n
-    double flatten = 0;      // > 0: gradients fade to 0 in compressions with |dP| / min(P) over [flatten, 3 flatten]
-    bool wide = false;       // the cell also takes the strongest flattening of its two neighbours (needs DIAG_RADIUS 3)
+    Flattening flat{};
 };
 
 template <class ExecSpace, class Riemann>
@@ -125,6 +124,7 @@ public:
         Limiter limiter;
         bool regularise;
         Diag diag;
+        bool moving = false;
 
         // A cell of a stencil: its primitives, its centroid relative to the
         // generator; real = false for a ghost behind a wall.
@@ -217,12 +217,23 @@ public:
 
         // The limited gradient of variable v of the cell at *cell (see the
         // head of this file), its neighbours at distances gapL and gapR.
-        // Diagnosis: the flattening of a cell from its neighbours at cell[-1], cell[1], 0 (no compression) .. 1.
+        // The flattening of a cell (see Flattening), 0 (none) .. 1, from cell[-1], cell[1]; steep also cell[-2], cell[2].
         KOKKOS_INLINE_FUNCTION double flattening(const Cell* cell) const {
             if (!cell[-1].real || !cell[1].real || cell[1].W[1] >= cell[-1].W[1]) return 0.0;
             const double PL = cell[-1].W[2], PR = cell[1].W[2];
             const double z = Kokkos::fabs(PR - PL) / Kokkos::fmin(PL, PR);
-            return Kokkos::fmin(Kokkos::fmax((z - diag.flatten) / (2 * diag.flatten), 0.0), 1.0);
+            if (!diag.flat.steep) return Kokkos::fmin(Kokkos::fmax((z - diag.flat.z) / (2 * diag.flat.z), 0.0), 1.0);
+            if (z < diag.flat.z || !cell[-2].real || !cell[2].real) return 0.0;  // Colella & Woodward 1984, (A.1)-(A.2)
+            const double wider = cell[2].W[2] - cell[-2].W[2];
+            const double S = wider != 0 ? (PR - PL) / wider : 0.0;
+            return Kokkos::fmin(Kokkos::fmax(10 * (S - 0.75), 0.0), 1.0);
+        }
+        // The flattening of the cell at flat[k], k in 1 .. 3, of flat[0 .. 4]: wide, the largest of the three; steep, CW's
+        // max(F_j, F_{j + s}), s towards the lower pressure (wide off) ; otherwise its own.
+        KOKKOS_INLINE_FUNCTION double blended(const double* flat, const Cell* cell, int k) const {
+            if (diag.flat.wide) return Kokkos::fmax(flat[k - 1], Kokkos::fmax(flat[k], flat[k + 1]));
+            if (diag.flat.steep) return Kokkos::fmax(flat[k], flat[cell[k + 1].W[2] < cell[k - 1].W[2] ? k + 1 : k - 1]);
+            return flat[k];
         }
         KOKKOS_INLINE_FUNCTION double gradient(const Cell* cell, double gapL, double gapR, int v, double flat = -1) const {
             const Cell& me = *cell;
@@ -331,6 +342,110 @@ public:
         }
     }
 
+    // The two-pass integrator of AREPO next generation (Pakmor et al. 2016), behind a switch, global steps:
+    // src/main/run.cc:284 fluxes at the start of the step, on the mesh of t^n, from W^n + g (x_f - c^n) (dtExtrapolation 0,
+    // mesh_fluxes.cc:620, 636; g of t^n, computed at the end of the last step, run.cc:219); half of them is applied
+    // (fac = 0.5 A dt, mesh_fluxes.cc:144); the points drift with w^n (kept for both passes); on the new mesh
+    // run.cc:165 fluxes again, from the same W^n and g, advanced by a whole step: W^n + dt DW/Dt + g (x_f^{n+1} - c^n - dt v^n)
+    // (mesh_fluxes.cc:640-712, with Grad.Center = c^n, mesh_gradients.cc:33), which is W^n - dt A(W^n, g) + g (x_f^{n+1} - c^n)
+    // here, half applied; primitives from the new volume (run.cc:210). One mesh update, one gradient sweep, two flux passes.
+    struct Saved {
+        // Per particle: W, g, the centroid relative to the generator, the point velocity.
+        using View = Kokkos::View<double* [8], Kokkos::LayoutRight, Memory>;
+    };
+    struct Prepare {
+        Stencil st;
+        typename Saved::View a;
+        int order;
+        static constexpr int R = DIAG_RADIUS;
+        KOKKOS_INLINE_FUNCTION void operator()(int s) const {
+            typename Stencil::Cell all[2 * R + 1];
+            double all_gaps[2 * R];
+            st.template load<R>(s, all, all_gaps);
+            const typename Stencil::Cell* cell = all + (R - 2);
+            const double* gap = all_gaps + (R - 2);
+            double flat[5] = {0, 0, 0, 0, 0};
+            const bool flattening = order == 1 && st.diag.flat.z > 0;
+            if (flattening)
+                for (int k = 3 - R > 0 ? 1 : 0; k < (3 - R > 0 ? 4 : 5); ++k) flat[k] = cell[k].real ? st.flattening(cell + k) : 0.0;
+            const double fl = flattening ? st.blended(flat, cell, 2) : -1.0;
+            const int i = st.line.order(s);
+            State g{0, 0, 0};
+            if (order == 1)
+                for (int v = 0; v < V; ++v) g[v] = st.gradient(cell + 2, gap[1], gap[2], v, fl);
+            for (int v = 0; v < V; ++v) {
+                a(i, v) = cell[2].W[v];
+                a(i, 3 + v) = g[v];
+            }
+            a(i, 6) = cell[2].c;
+            a(i, 7) = st.moving ? cell[2].W[1] + st.drift(cell[2].W, g[0], cell[2].c, 0.5 * (gap[1] + gap[2])) : 0.0;
+        }
+    };
+    template <bool Second>
+    struct Pass {
+        Stencil st;
+        Cells next;
+        typename Saved::View a;
+        double dt;
+        KOKKOS_INLINE_FUNCTION State row(int i) const { return {a(i, 0), a(i, 1), a(i, 2)}; }
+        // Slot t's state at the face at r from its generator.
+        KOKKOS_INLINE_FUNCTION State side(int t, double r) const {
+            const int i = st.line.order(t);
+            const State W = row(i);
+            const State g{a(i, 3), a(i, 4), a(i, 5)};
+            State Wf = W;
+            double d = r - a(i, 6);
+            if constexpr (Second) {
+                Gradient<1> grad;
+                for (int v = 0; v < V; ++v) grad[v][0] = g[v];
+                Wf = half_step(W, grad, 2 * dt, st.gas);
+                d += dt * a(i, 7);
+            }
+            for (int v = 0; v < V; ++v) Wf[v] += g[v] * d;
+            return Wf[0] > 0 && Wf[2] > 0 ? Wf : W;
+        }
+        KOKKOS_INLINE_FUNCTION void operator()(int s) const {
+            const Line& line = st.line;
+            State F[2];
+            for (int f = 0; f < 2; ++f) {
+                const int A = f == 0 ? line.slot(s, -1) : s, B = f == 0 ? s : line.slot(s, 1);
+                const double gap = st.length(A >= 0 ? A : -1);
+                const double w = A >= 0 && B >= 0 ? 0.5 * (a(line.order(A), 7) + a(line.order(B), 7)) : 0.0;
+                State L, R;
+                if (A >= 0) L = side(A, 0.5 * gap);
+                if (B >= 0) R = side(B, -0.5 * gap);
+                if (A < 0) L = st.ghost_face(R, row(line.order(B)), true);
+                if (B < 0) R = st.ghost_face(L, row(line.order(A)), false);
+                F[f] = Riemann::flux(L, R, Vec<1>{1.0}, Vec<1>{w}, st.gas);
+            }
+            const int i = line.order(s);
+            for (int v = 0; v < V; ++v) next(i, v) = st.q(i, v) - 0.5 * dt * (F[1][v] - F[0][v]);
+        }
+    };
+    void step_two_pass(double dt) {
+        if (saved_.extent(0) == 0) saved_ = typename Saved::View(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("hydro_saved")), n_);
+        const Kokkos::RangePolicy<ExecSpace> slots(exec_, 0, n_);
+        Kokkos::parallel_for("hydro1::prepare", slots, Prepare{stencil(), saved_, order_});
+        Kokkos::parallel_for("hydro1::first_pass", slots, Pass<false>{stencil(), next_, saved_, dt});
+        std::swap(q_, next_);
+        if (motion_ == Motion::moving) {
+            const auto x = x_;
+            const auto a = saved_;
+            const Line line = mesh_->line();
+            Kokkos::parallel_for(
+                "hydro1::drift", Kokkos::RangePolicy<ExecSpace>(exec_, 0, n_), KOKKOS_LAMBDA(int i) {
+                    const double side = line.side();
+                    const double y = x(i, 0) + dt * a(i, 7);
+                    x(i, 0) = line.periodic ? y - side * Kokkos::floor(y / side) : Kokkos::fmin(Kokkos::fmax(y, 0.0), side);
+                });
+            const voronoi::Report report = mesh_->order(x_);
+            mesh_stats_.updates += 1;
+            mesh_stats_.rebuilds += report.rebuilt;
+        }
+        Kokkos::parallel_for("hydro1::second_pass", slots, Pass<true>{stencil(), next_, saved_, dt});
+        std::swap(q_, next_);
+    }
+
     // One step of length dt in one launch (see the head of this file);
     // returns the time step of the next one by LUNA's rule at this Courant
     // number. Static: time_step(courant, luna) after step(dt), to rounding.
@@ -414,9 +529,13 @@ public:
             typename Stencil::Cell* cell = all + (R - 2);  // cell[0 .. 4]: slots s - 2 .. s + 2
             double* gap = all_gaps + (R - 2);
             double flat[5] = {0, 0, 0, 0, 0};
-            if constexpr (Order == 1 && R == 3) {
-                if (st.diag.flatten > 0 && st.diag.wide)
+            const bool flattening = Order == 1 && st.diag.flat.z > 0;
+            if constexpr (Order == 1 && R >= 3) {
+                if (flattening)
                     for (int k = 0; k < 5; ++k) flat[k] = cell[k].real ? st.flattening(cell + k) : 0.0;
+            } else if constexpr (Order == 1) {
+                if (flattening)
+                    for (int k = 1; k < 4; ++k) flat[k] = cell[k].real ? st.flattening(cell + k) : 0.0;
             }
             // Gradients of slots s - 1, s, s + 1 (k = 1, 2, 3) and their point velocities.
             State grad[5];
@@ -426,8 +545,7 @@ public:
                 if (!Inner && !cell[k].real) continue;
                 if constexpr (Order == 1)
                 {
-                    double fl = st.diag.flatten > 0 ? st.flattening(cell + k) : -1.0;
-                    if (st.diag.wide) fl = Kokkos::fmax(flat[k - 1], Kokkos::fmax(flat[k], flat[k + 1]));
+                    const double fl = flattening ? st.blended(flat, cell, k) : -1.0;
                     for (int v = 0; v < V; ++v) grad[k][v] = st.gradient(cell + k, gap[k - 1], gap[k], v, fl);
                 }
                 if constexpr (Moving) {
@@ -545,7 +663,7 @@ public:
     }
 
 private:
-    Stencil stencil() const { return {mesh_->line(), q_, gas_, walls_, limiter_, regularise_, diag}; }
+    Stencil stencil() const { return {mesh_->line(), q_, gas_, walls_, limiter_, regularise_, diag, motion_ == Motion::moving}; }
 
     ExecSpace exec_;
     Mesh* mesh_;
@@ -558,6 +676,7 @@ private:
     int n_;
     Cells q_, next_;
     Points x_, x_next_;
+    typename Saved::View saved_;
     MeshStats mesh_stats_;
     Kokkos::Timer timer_;
 };

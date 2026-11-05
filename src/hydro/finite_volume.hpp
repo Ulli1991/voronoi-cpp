@@ -79,6 +79,14 @@ enum class Limiter { face_centroid, cell_centroid, none };
 // A static mesh, or one whose points move with the flow.
 enum class Motion { static_mesh, moving };
 
+// Flattening near shocks, a switch, off by default (z = 0): gradients scaled by 1 - chi. chi rises from 0 at
+// |dP| / min(P) = z to 1 at 3 z in compressions; wide: the largest chi of the cell and its neighbours. steep (1D only):
+// Colella & Woodward 1984 (A.1)-(A.7), z their epsilon (0.33), with their steepness test.
+struct Flattening {
+    double z = 0;
+    bool wide = false, steep = false;
+};
+
 // Times of the phases of a step, in ms, summed over steps (fenced).
 // primitives and sweep (point velocities, time step and gradients): in
 // time_step(); fluxes: with the per-cell loop the fluxes and the update.
@@ -189,12 +197,22 @@ public:
             phase_end(timings, &Timings::sweep);
         }
         swept_ = false;
+        if constexpr (std::is_same_v<GStore, double> && std::is_same_v<FluxStore, double>) {
+            if (two_pass && order_ == 1) {
+                step_two_pass(dt, timings);
+                return;
+            }
+        }
         if (order_ == 1)
             advance<1>(dt, timings);
         else
             advance<0>(dt, timings);
         if (motion_ == Motion::moving) move(dt, timings);
     }
+
+    // Switches, both off by default: see Flattening, and the two-pass integrator (step_two_pass).
+    Flattening flat{};
+    bool two_pass = false;
 
     // Face sides of the last step whose extrapolated state was not
     // physical and which took the cell's state instead.
@@ -615,11 +633,151 @@ public:
         if constexpr (Moving || Order == 1)
             Kokkos::parallel_for("hydro::sweep", cells,
                                  Sweep<Moving, Order == 1>{prims_, w_, gradients_, exponents_, geometry_, gas_, limiter_});
+        if constexpr (Order == 1 && std::is_same_v<GStore, double>) {
+            if (flat.z > 0) flatten_gradients();
+        }
         double by_cell = 0, by_face = 0;
         Kokkos::parallel_reduce("hydro::cell_step", cells, CellStep<Moving>{prims_, w_, courant}, Kokkos::Min<double>(by_cell));
         Kokkos::parallel_reduce("hydro::face_step", Kokkos::RangePolicy<ExecSpace>(exec_, 0, faces_),
                                 FaceStep{prims_, geometry_, courant}, Kokkos::Min<double>(by_face));
         return Kokkos::min(by_cell, by_face);
+    }
+
+    // See Flattening. chi from the neighbours' pressures and the sign of div v (the sum of A.(v_j - v_i) over the faces).
+    void flatten_gradients() {
+        if (chi_.extent(0) == 0) {
+            chi_ = Kokkos::View<double*, Memory>(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("hydro_chi")), n_);
+        }
+        const auto chi = chi_;
+        const auto prim = prims_;
+        const auto g = gradients_;
+        const Geometry geo = geometry_;
+        const double z0 = flat.z;
+        const bool wide = flat.wide;
+        Kokkos::parallel_for(
+            "hydro::flatten_detect", Kokkos::RangePolicy<ExecSpace>(exec_, 0, n_), KOKKOS_LAMBDA(int i) {
+                constexpr int Pi = D + 1;
+                double lo = prim(i, Pi), hi = lo, divergence = 0;
+                const Vec vi = make_vec<D>([&](int a) { return prim(i, 1 + a); });
+                for (int k = geo.start(i); k < geo.start(i + 1); ++k) {
+                    const int f = geo.face(k), j = geo.other(f, i);
+                    lo = Kokkos::fmin(lo, prim(j, Pi));
+                    hi = Kokkos::fmax(hi, prim(j, Pi));
+                    const Vec dv = make_vec<D>([&](int a) { return prim(j, 1 + a); }) - vi;
+                    divergence += (geo.owner_of(f) == i ? 1.0 : -1.0) * dot(geo.area_of(f), dv);
+                }
+                const double z = (hi - lo) / lo;
+                chi(i) = divergence < 0 ? Kokkos::fmin(Kokkos::fmax((z - z0) / (2 * z0), 0.0), 1.0) : 0.0;
+            });
+        Kokkos::parallel_for(
+            "hydro::flatten_apply", Kokkos::RangePolicy<ExecSpace>(exec_, 0, n_), KOKKOS_LAMBDA(int i) {
+                double c = chi(i);
+                if (wide)
+                    for (int k = geo.start(i); k < geo.start(i + 1); ++k) c = Kokkos::fmax(c, chi(geo.other(geo.face(k), i)));
+                if (c > 0)
+                    for (int r = 0; r < gradient_width; ++r) g(i, r) *= 1 - c;
+            });
+    }
+
+    // The two-pass integrator of AREPO next generation, step(), default double arithmetic, per-face update:
+    // main/run.cc:284 the fluxes at the start of the step on the mesh of t^n, from W^n + g (x_f - c^n) (mesh_fluxes.cc:620,
+    // dtExtrapolation 0), half applied (fac, mesh_fluxes.cc:144); the points drift with w^n; run.cc:165 the fluxes on the new
+    // mesh, with the area, normal and face velocity of the new mesh and w^n (prepare_face_velocity, mesh_fluxes.cc:574),
+    // from the same W^n, g advanced a whole step (mesh_fluxes.cc:640-712), W^n - dt A + g (x_f^{n+1} - c^n), half applied; the
+    // primitives from the new volume and the gradients at the next time_step() (run.cc:210, 219). One mesh update.
+    static constexpr int keep_width = V + D * V + D;
+    using Kept = Kokkos::View<double* [keep_width], Kokkos::LayoutRight, Memory>;
+    template <bool Second, bool Moving>
+    struct TwoPassFlux {
+        Kept kept;
+        Points w;
+        Geometry geo;
+        Gas gas;
+        double dt;
+        KOKKOS_INLINE_FUNCTION State side(int i, Vec r) const {
+            const State W = make_state<D>([&](int v) { return kept(i, v); });
+            Gradient<D> grad;
+            for (int v = 0; v < V; ++v) grad[v] = make_vec<D>([&](int a) { return kept(i, V + D * v + a); });
+            State Wf = W;
+            Vec d = r;
+            if constexpr (Second) {
+                Wf = half_step(W, grad, 2 * dt, gas);
+                const Vec old_c = make_vec<D>([&](int a) { return kept(i, V + D * V + a); });
+                d = d + geo.row(geo.centroid, i) - old_c;
+                if constexpr (Moving) d = d + make_vec<D>([&](int a) { return w(i, a); }) * dt;
+            }
+            for (int v = 0; v < V; ++v) Wf[v] += dot(grad[v], d);
+            return Wf[0] > 0 && Wf[D + 1] > 0 ? Wf : W;
+        }
+        KOKKOS_INLINE_FUNCTION Vec face_velocity(int f, int o, int j) const {
+            const Vec wL = geo.row(w, o), wR = geo.row(w, j);
+            const Vec d = geo.separation(o, j);
+            const double dist = Kokkos::sqrt(dot(d, d));
+            const Vec c = geo.face_centroid_of(f) - d * 0.5;
+            double facv = dot(c, wL - wR) / dist;
+            const double cc = Kokkos::sqrt(dot(c, c));
+            if (cc > 0.9 * dist) facv *= 0.9 * dist / cc;
+            return (wL + wR) * 0.5 + d * (facv / dist);
+        }
+        KOKKOS_INLINE_FUNCTION State operator()(int f) const {
+            const int o = geo.owner_of(f), j = geo.neighbour_of(f);
+            const Vec a = geo.area_of(f);
+            const double magnitude = Kokkos::sqrt(dot(a, a));
+            Vec wf{};
+            if constexpr (Moving) wf = face_velocity(f, o, j);
+            const State L = side(o, geo.face_offset(f, o)), R = side(j, geo.face_offset(f, j));
+            State F = Riemann::flux(L, R, a * (1.0 / magnitude), wf, gas);
+            for (int v = 0; v < V; ++v) F[v] *= magnitude;
+            return F;
+        }
+    };
+    template <bool Second, bool Moving>
+    void half_update(double dt, Timings* timings) {
+        const TwoPassFlux<Second, Moving> flux{kept_, w_, geometry_, gas_, dt};
+        const auto F = flux_;
+        Kokkos::parallel_for(
+            "hydro::two_pass_fluxes", Kokkos::RangePolicy<ExecSpace>(exec_, 0, faces_), KOKKOS_LAMBDA(int f) {
+                const State value = flux(f);
+                for (int v = 0; v < V; ++v) F(f, v) = value[v];
+            });
+        phase_end(timings, &Timings::fluxes);
+        const Geometry geo = geometry_;
+        const auto q = q_;
+        const double half = 0.5 * dt;
+        Kokkos::parallel_for(
+            "hydro::two_pass_update", Kokkos::RangePolicy<ExecSpace>(exec_, 0, n_), KOKKOS_LAMBDA(int i) {
+                State sum{};
+                for (int k = geo.start(i); k < geo.start(i + 1); ++k) {
+                    const int f = geo.face(k);
+                    const double sign = geo.owner_of(f) == i ? 1.0 : -1.0;
+                    for (int v = 0; v < V; ++v) sum[v] += sign * F(f, v);
+                }
+                for (int v = 0; v < V; ++v) q(i, v) = q(i, v) - half * sum[v];
+            });
+        phase_end(timings, &Timings::update);
+    }
+    void step_two_pass(double dt, Timings* timings) {
+        if (kept_.extent(0) == 0) kept_ = Kept(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("hydro_kept")), n_);
+        const auto kept = kept_;
+        const auto prim = prims_;
+        const auto g = gradients_;
+        const Geometry geo = geometry_;
+        Kokkos::parallel_for(
+            "hydro::two_pass_keep", Kokkos::RangePolicy<ExecSpace>(exec_, 0, n_), KOKKOS_LAMBDA(int i) {
+                for (int v = 0; v < V; ++v) kept(i, v) = prim(i, v);
+                for (int r = 0; r < D * V; ++r) kept(i, V + r) = g(i, r);
+                const Vec c = geo.row(geo.centroid, i);
+                for (int a = 0; a < D; ++a) kept(i, V + D * V + a) = c[a];
+            });
+        if (motion_ == Motion::moving) {
+            half_update<false, true>(dt, timings);
+            move(dt, timings);
+            borrow_scratch();
+            half_update<true, true>(dt, timings);
+        } else {
+            half_update<false, false>(dt, timings);
+            half_update<true, false>(dt, timings);
+        }
     }
 
     // The points drift by dt * w and stay in the box; the mesh is updated.
@@ -844,6 +1002,8 @@ private:
     Gradients gradients_;
     Exponents exponents_;
     FaceFluxes flux_;
+    Kokkos::View<double*, Memory> chi_;
+    Kept kept_;
     Geometry geometry_;
     MeshStats mesh_stats_;
 };

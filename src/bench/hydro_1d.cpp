@@ -101,6 +101,7 @@ struct Options {
     long long max_steps = 0;
     double boost = 0;  // diagnosis: a bulk velocity added to the initial state
     hydro::Diag diag{};
+    bool two_pass = false;
 };
 
 struct Result {
@@ -170,13 +171,15 @@ Result simulate(const Problem& pb, const Options& o, const std::string& out) {
     hydro::Timings* timings = o.phases ? &r.timings : nullptr;
     Kokkos::Timer timer;
     double t = 0;
-    const bool fused = o.fused && !o.fixed && !o.phases && o.rule == hydro::TimeStep::luna;
+    const bool fused = o.fused && !o.fixed && !o.phases && o.rule == hydro::TimeStep::luna && !o.two_pass;
     double next = fused ? fv.time_step(o.courant, o.rule) : 0;
     while (t < pb.t_end * (1 - 1e-12) && (o.max_steps == 0 || r.steps < o.max_steps)) {
         double dt = fused ? next : o.fixed ? o.fixed_dt : fv.time_step(o.courant, o.rule, timings);
         dt = std::min(dt, pb.t_end - t);
         if (fused)
             next = fv.step_and_time_step(dt, o.courant);
+        else if (o.two_pass)
+            fv.step_two_pass(dt);
         else
             fv.step(dt, timings);
         t += dt;
@@ -246,8 +249,12 @@ int main(int argc, char* argv[]) {
     hydro::problems_1d::diag_mach = std::stod(flag(argc, argv, "--mach", "1.75"));
     o.boost = std::stod(flag(argc, argv, "--boost", "0"));
     o.diag.mesh_half = has(argc, argv, "--mesh-half");
-    o.diag.flatten = std::stod(flag(argc, argv, "--flatten", "0"));
-    o.diag.wide = has(argc, argv, "--wide");
+    o.diag.flat.z = std::stod(flag(argc, argv, "--flatten", "0"));
+    o.diag.flat.wide = has(argc, argv, "--wide");
+    o.diag.flat.steep = has(argc, argv, "--cw");
+    if (o.diag.flat.steep) o.diag.flat.z = std::stod(flag(argc, argv, "--flatten", "0.33"));
+    if ((o.diag.flat.wide && DIAG_RADIUS < 3) || (o.diag.flat.steep && DIAG_RADIUS < 4)) throw std::invalid_argument("hydro_1d: use hydro_1d_wide or hydro_1d_cw");
+    o.two_pass = has(argc, argv, "--two-pass");
     Problem pb = problem(name);
     pb.t_end = std::stod(flag(argc, argv, "--t-end", std::to_string(pb.t_end).c_str()));
     const double pad = std::stod(flag(argc, argv, "--pad", "0"));  // diagnosis: the line longer to the left

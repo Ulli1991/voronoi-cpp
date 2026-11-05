@@ -204,6 +204,8 @@ struct Options {
     bool moving = false, input_order = false, blast = true;
     double bulk = 0;
     long long max_steps = 0;
+    bool two_pass = false;       // diagnosis
+    hydro::Flattening flat{};    // diagnosis
     Box box{1.0};
 };
 
@@ -271,6 +273,8 @@ void run(const Options& o, Points points) {
               << " deposit_radius_max=" << (deposit > 0 ? r[by_distance[deposit - 1]] : 0.0) << " p_inject=" << p_inject << "\n";
 
     FV fv(exec, mesh, gas, o.order, o.update, o.limiter, o.moving ? hydro::Motion::moving : hydro::Motion::static_mesh);
+    fv.two_pass = o.two_pass;
+    fv.flat = o.flat;
     {  // Q = U V: the background moving with the bulk velocity, the blast's pressure on top
         auto Q = Kokkos::create_mirror_view(fv.state());
         for (long long i = 0; i < n; ++i) {

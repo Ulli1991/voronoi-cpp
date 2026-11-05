@@ -34,6 +34,9 @@ target_link_libraries(hydro_1d PRIVATE hydro_library)
 voronoi_program(hydro_1d_wide src/bench/hydro_1d.cpp)  # diagnosis: stencil radius 3 for --wide
 target_compile_definitions(hydro_1d_wide PRIVATE DIAG_RADIUS=3)
 target_link_libraries(hydro_1d_wide PRIVATE hydro_library)
+voronoi_program(hydro_1d_cw src/bench/hydro_1d.cpp)  # diagnosis: radius 4 for --cw
+target_compile_definitions(hydro_1d_cw PRIVATE DIAG_RADIUS=4)
+target_link_libraries(hydro_1d_cw PRIVATE hydro_library)
 voronoi_program(hydro_wave3d src/bench/hydro_wave3d.cpp)
 target_link_libraries(hydro_wave3d PRIVATE hydro_library)
 find_package(HDF5 COMPONENTS C)
