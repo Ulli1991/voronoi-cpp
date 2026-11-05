@@ -40,3 +40,5 @@ Branch dim-1d-diag (from dim-1d-stage1 5e241b9). [M] measured, [I] inference. Sc
 15. Woodward-Colella [M], job 31917618, scripts/diag/ref_cross.py: at N = 2^17 flatten and AREPO rule both sit at 3.5e-4 against LUNA 2^20, but differ from each other by 7.0e-5 in rho,
     and flatten 2^16 from 2^17 by 9.4e-5. So the remaining stall is the reference's error. Default at 0.8 has 6.1e-4: about 2.6e-4 above that is frozen entropy.
 16. dim-2d already has AREPO-ng's two flux computations (62bc77d, step_two_flux, 2D only); same structure as mine, written independently. 2D comparison belongs to that branch.
+17. Measurement bug of mine: exp3d.sh wrote w3_<problem>_<nx>.npy, shared by concurrent jobs (31919021, 31919359, 31919360 from about 03:55): vortex and simple L1 of those jobs can belong to another run. Identical lines
+    gave it away. Fixed (file per process); all vortex and simple numbers of those jobs are void and rerun.
