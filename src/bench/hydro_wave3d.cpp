@@ -138,6 +138,35 @@ int main(int argc, char** argv) {
     const hydro::MeshStats& ms = fv.mesh_stats();
     std::cout << "ours3d: problem=" << problem << " nx=" << nx << " n=" << n << " moving=" << moving << " courant=" << courant << " jitter=" << jitter
               << " steps=" << steps << " t=" << t << " rebuilds=" << ms.rebuilds << " wall_s=" << wall << " M_cell_updates_per_s=" << n * steps / wall / 1e6 << "\n";
+    const std::string out2 = flag(argc, argv, "--out2", "");
+    if (!out2.empty()) {  // generator xyz, centroid xyz, V, rho, vx, vy, vz, P, box coordinates plus the origin, id order
+        mesh.update_cells();
+        const auto x = to_host(mesh.positions());
+        const auto c = to_host(mesh.centroid());
+        const auto V = to_host(mesh.volume());
+        const auto Q = to_host(fv.state());
+        std::vector<std::array<double, 12>> rows(static_cast<std::size_t>(n));
+        for (long long i = 0; i < n; ++i) {
+            const State W = hydro::primitive(State{Q(i, 0) / V(i), Q(i, 1) / V(i), Q(i, 2) / V(i), Q(i, 3) / V(i), Q(i, 4) / V(i)}, gas);
+            auto& r = rows[static_cast<std::size_t>(i)];
+            for (int a = 0; a < 3; ++a) {
+                r[a] = x(i, a) + origin[a];
+                r[3 + a] = x(i, a) + c(i, a) + origin[a];
+            }
+            r[6] = V(i);
+            for (int v = 0; v < 5; ++v) r[7 + v] = W[v];
+        }
+        char header[128];
+        int length = std::snprintf(header, sizeof header, "{'descr': '<f8', 'fortran_order': False, 'shape': (%zu, 12), }", rows.size());
+        while ((10 + length + 1) % 64 != 0) header[length++] = ' ';
+        header[length++] = '\n';
+        std::ofstream file(out2, std::ios::binary);
+        file.write("\x93NUMPY\x01\x00", 8);
+        const unsigned short size = static_cast<unsigned short>(length);
+        file.write(reinterpret_cast<const char*>(&size), 2);
+        file.write(header, length);
+        file.write(reinterpret_cast<const char*>(rows.data()), static_cast<std::streamsize>(rows.size() * sizeof rows[0]));
+    }
     if (!out.empty()) {
         mesh.update_cells();
         const auto x = to_host(mesh.positions());
