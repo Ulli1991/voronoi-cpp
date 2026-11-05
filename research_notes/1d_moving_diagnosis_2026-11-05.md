@@ -36,3 +36,7 @@ Branch dim-1d-diag (from dim-1d-stage1 5e241b9). [M] measured, [I] inference. Sc
 12. 3D [M] (job 31917620, default code, Courant 0.3, jitter 0.1): vortex L1 rho nx = 32, 64, 128: moving 2.2e-3, 2.1e-3, 1.18e-3; static 3.6e-3, 5.5e-4, 7.7e-5.
     Simple wave moving 2.9e-3, 7.6e-4, 2.1e-4, 7.2e-5, static 5.6e-3, 1.4e-3, 3.3e-4, 7.9e-5. Order loss on moving 3D smooth flow is real.
 13. Two-pass in 1D [M]: order 2 on the simple wave, L1 2x worse than one pass (4.1e-5 against 2.2e-5, N = 256). Ring at M = 1.6556, C = 0.8: 1.9e-4 against 2.5e-4.
+14. Shu-Osher wide [M], job 31917619, L1 rho on [-5, 5]: N = 2^18 off 4.30e-4 (a second stall), wide flatten z = 0.05 2.66e-5; LUNA 3.43e-5 at the same N on the narrow norm.
+15. Woodward-Colella [M], job 31917618, scripts/diag/ref_cross.py: at N = 2^17 flatten and AREPO rule both sit at 3.5e-4 against LUNA 2^20, but differ from each other by 7.0e-5 in rho,
+    and flatten 2^16 from 2^17 by 9.4e-5. So the remaining stall is the reference's error. Default at 0.8 has 6.1e-4: about 2.6e-4 above that is frozen entropy.
+16. dim-2d already has AREPO-ng's two flux computations (62bc77d, step_two_flux, 2D only); same structure as mine, written independently. 2D comparison belongs to that branch.
