@@ -42,3 +42,12 @@ Branch dim-1d-diag (from dim-1d-stage1 5e241b9). [M] measured, [I] inference. Sc
 16. dim-2d already has AREPO-ng's two flux computations (62bc77d, step_two_flux, 2D only); same structure as mine, written independently. 2D comparison belongs to that branch.
 17. Measurement bug of mine: exp3d.sh wrote w3_<problem>_<nx>.npy, shared by concurrent jobs (31919021, 31919359, 31919360 from about 03:55): vortex and simple L1 of those jobs can belong to another run. Identical lines
     gave it away. Fixed (file per process); all vortex and simple numbers of those jobs are void and rerun.
+18. 3D measures [M] (jobs 31920446, 31920447, norm3d.py, jitter 0.1, Courant 0.3): the moving vortex's first order is not measurement. L1 rho at nx 64, 128, 256, limiter on:
+    against the exact value at the generator 2.17e-3, 1.19e-3, 5.87e-4; at the centroid 2.12e-3, 1.18e-3, 5.84e-4; against the exact average over the actual Voronoi cell 2.17e-3, 1.20e-3, 5.87e-4.
+    Static, same measure: 4.98e-4, 6.53e-5, 1.03e-5. l1_3d.py always used the centroid. Piecewise-constant floor with exact averages: 1.15e-3, 5.69e-4, 2.88e-4, as LUNA's control (1.14e-3, 5.69e-4, 2.83e-4).
+19. Limiter off, vortex, centroid measure [M] (jobs 31920546, 31920547): moving one-pass rho 2.16e-3, 1.18e-3, 5.84e-4 (nx 64-256), order 0.87, 1.02; two-pass 4.68e-4, 1.01e-4, 3.37e-5, order 2.2, 1.6;
+    static 5.31e-4, 7.61e-5, 1.25e-5. Near lattice (jitter 1e-5) nx >= 128: static NaN at step ~70, moving no output.
+20. 3D flatten thresholds [M]: 0.05 wide breaks smooth flow (simple 17x at nx 128 [job 31919021, shared file era, confirm], vortex); 0.33 wide equals off at nx 128, tube v 1.7x; 1 narrow: tube rho 1.08x, v 1.11x.
+    Sedov 128^3: 0.02-0.1 wide L1 rho 0.0894 against 0.0580, peak profile 2.65 against 2.84, max rho 3.30 against 4.02, R_s the same within a bin.
+21. Cost, Sedov 128^3 (job 31919023, same node): off 70.7 M cell updates/s, two-pass 55.1, flatten 63.4, both 50.5. hydro ms: 15.3, 23.7, 18.8, 27.3; mesh 7.9 in all.
+22. 1D CW84 as written (0.33, steepness, one-sided): no harm on smooth flow, but Sod rho 3.97e-5 at 2^16 against 1.70e-5 off, Shu-Osher rho 9.7e-4 against 4.4e-4: it does not fix the stall.

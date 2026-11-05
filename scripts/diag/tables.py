@@ -8,7 +8,7 @@ import sys
 import numpy as np
 
 rows = json.load(open(sys.argv[1] + "/matrix.json"))
-cfgs = sys.argv[2:] or ["static", "off", "z02", "z05", "z10", "z33", "n05", "cw33", "cw10", "tp", "tpz05", "c04", "c04z05", "c04tp", "aro", "aroz05", "arotp", "arotpz05"]
+cfgs = sys.argv[2:] or ["static", "off", "z02", "z05", "z10", "z33", "z100", "n05", "cw33", "cw10", "tp", "tpz05", "c04", "c04z05", "c04tp", "aro", "aroz05", "arotp", "arotpz05"]
 probs = sorted({r["problem"] for r in rows})
 idx = {(r["problem"], r["N"], r["config"]): r for r in rows}
 for p in probs:
