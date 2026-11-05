@@ -106,6 +106,20 @@ Sod's reference is the exact solution; Shu-Osher's and Woodward-Colella's a fine
 `compare_1d.py ref <problem> <run> <refs>`, checked against AthenaK PPMX 16384. Results and pass bars:
 research_notes/stage1_1d_2026-11-04.md.
 
+## The 2D tests (`mesh2d`, `hydro2d` in CTest; KH on the A100)
+
+`mesh2d`: predicates against an integer determinant; on six inputs in four boxes
+brute-force oracles (empty circumcircles in exact integers, signed areas summing to
+the box exactly, every cell clipped in long double against all particles); a repaired
+mesh equals a fresh build bit for bit, with both fallbacks. `hydro2d`: uniform states,
+conservation, two runs with the same bits, sound-wave order in cell averages over the
+actual polygons, Sod, Noh, a Galilean blast.
+
+KH: `scripts/dim2d_a100.sh kh <N...>` and `khbulk <u> <N...>`, one job per ladder, then
+`scripts/compare_kh.py <runs> <logs...>`: M(t) against the Pencil 4096^2 curve, field L1
+on block averages of the actual cells, GPU time to a target error. Moving-mesh M is
+summed at cell centroids, where a cell's state belongs.
+
 ## The 3D gate of a dimension stage
 
 `scripts/dim_gate_a100.sh` (MAIN and FIX: two CUDA build directories,

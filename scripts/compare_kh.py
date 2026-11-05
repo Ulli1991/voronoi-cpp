@@ -37,7 +37,7 @@ def errors(M, mref, t):
 def field_error(runs, key, n, blocks=128):
     """L1 of rho and V_y at t = 1.5 against AthenaK PPMX 4096^2 and LUNA MC 4096^2, on `blocks`^2 block averages.
 
-    Each block average integrates the actual cells: 8 x 8 sample points per block go to their Voronoi cell (nearest
+    Each block average integrates the actual cells: sub x sub sample points per block go to their Voronoi cell (nearest
     generator, periodic) and take its value extrapolated by nothing: a block is much larger than a cell for
     N >= 2 blocks, so the piecewise-constant field's O(h) point error averages away and what remains is the state's
     own error. Coarser meshes than 2 blocks are not reported. Static lattices use the same path."""
@@ -51,7 +51,7 @@ def field_error(runs, key, n, blocks=128):
     if not os.path.exists(path) or n < 2 * blocks:
         return None
     d = np.fromfile(path).reshape(-1, 7)
-    sub = 8
+    sub = max(8, 2 * n // blocks)  # at least 2 x 2 samples per lattice cell: no aliasing with the lattice
     m = blocks * sub
     g = (np.arange(m) + 0.5) / m
     px, py = np.meshgrid(g, g, indexing="ij")

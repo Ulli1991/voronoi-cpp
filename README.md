@@ -7,7 +7,7 @@ moving-mesh finite-volume hydro solver on top. The solver hands over
 particle positions and gets back faces (owner, neighbour, area vector,
 centroid), cell volumes and centroids, and per-cell face lists; the mesh is
 kept exact as the particles move. The library is templated on the dimension
-(`voronoi::Mesh<D, Exec>`); the 3D mesh is complete, 1D and 2D are in
+(`voronoi::Mesh<D, Exec>`); the 3D and 2D meshes are complete, 1D is in
 progress (see "Roadmap").
 
 The hydro (`src/hydro/`): MUSCL-Hancock with HLLC or HLL, AREPO-style
