@@ -9,8 +9,9 @@
 //     and is measured about first order at these resolutions (order 1.2);
 //   - Sod along an axis against the exact solution (exact_riemann.hpp, the tube
 //     mirrored in a periodic box);
-//   - a blast carried by a bulk velocity matches the blast at rest on the
-//     moving mesh, and smears on the static one.
+//   - Noh's implosion against the exact solution;
+//   - a blast carried by a bulk velocity equals the blast at rest cell by cell
+//     on the moving mesh.
 
 #include "check.hpp"
 #include "exact_riemann.hpp"
@@ -235,6 +236,49 @@ void sod(Check& check) {
     }
 }
 
+// Noh's implosion in 2D, gamma 5/3: at time t the shock stands at r = t / 3, rho = 16
+// inside, 1 + t / r outside (Noh 1987). The periodic box is large enough for its seam
+// and the gas leaving the seam (rarefied from r > 1 - t) to stay out of r < 0.38.
+void noh(Check& check) {
+    const hydro::Gas gas{5.0 / 3.0};
+    const Box box(2.0);
+    const double t = 0.6;
+    for (auto motion : {hydro::Motion::static_mesh, hydro::Motion::moving}) {
+        Mesh mesh(Exec(), box);
+        mesh.update(lattice(256, 256, box, 0));
+        mesh.update_cells();
+        Fv fv(Exec(), mesh, gas, 1, hydro::Update::per_face, hydro::Limiter::face_centroid, motion);
+        fill(fv, mesh, gas, [&](double x, double y) {
+            const double dx = x - 1, dy = y - 1, r = std::hypot(dx, dy);
+            return State{1.0, r > 0 ? -dx / r : 0.0, r > 0 ? -dy / r : 0.0, 1e-6};
+        });
+        const Run run = advance(fv, t, 0.3);
+        const auto q = host(fv.state());
+        const auto volume = host(mesh.volume());
+        const auto centroid = host(mesh.centroid());
+        const auto positions = host(mesh.positions());
+        double inside = 0, inside_v = 0, outside = 0, outside_v = 0, swept = 0;
+        for (int i = 0; i < mesh.particles(); ++i) {
+            const double dx = positions(i, 0) + centroid(i, 0) - 1, dy = positions(i, 1) + centroid(i, 1) - 1, r = std::hypot(dx, dy);
+            const double V = volume(i), rho = q(i, 0) / V;
+            if (r > 0.06 && r < 0.17) {
+                inside += rho * V;
+                inside_v += V;
+            }
+            if (r > 0.25 && r < 0.38) {
+                outside += std::abs(rho - (1 + t / r)) * V;
+                outside_v += V;
+            }
+            if (rho > 8) swept += V;
+        }
+        const double shock = std::sqrt(swept / M_PI);
+        const std::string name = motion == hydro::Motion::moving ? "moving" : "static";
+        check.expect(std::abs(inside / inside_v / 16 - 1) < 0.15 && outside / outside_v < 0.05 && std::abs(shock - t / 3) < 0.02,
+                     name + ": Noh: rho inside " + sci(inside / inside_v) + " (16), L1 outside " + sci(outside / outside_v) +
+                         ", shock at " + sci(shock) + " (0.2), " + std::to_string(run.steps) + " steps");
+    }
+}
+
 void galilean(Check& check) {
     const hydro::Gas gas{5.0 / 3.0};
     const Box box(1.0);
@@ -274,6 +318,7 @@ int main(int argc, char** argv) {
     conservation(check);
     sound_wave(check);
     sod(check);
+    noh(check);
     galilean(check);
     return check.failed() != 0;
 }

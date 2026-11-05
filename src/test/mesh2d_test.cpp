@@ -378,6 +378,34 @@ Bits bits_of(const Mesh& mesh) {
     return b;
 }
 
+// clip(): the rings of a few cells are the mesh's neighbours in each list.
+void test_clip(Check& check) {
+    const Box box(1.0);
+    const Points p = make_points("random", 2000, box);
+    const X x = device(p);
+    Mesh mesh(Exec(), box);
+    mesh.update(x);
+    mesh.update_cells();
+    Kokkos::View<int*, Memory> cells("cells", 200);
+    auto h = Kokkos::create_mirror_view(cells);
+    for (int i = 0; i < 200; ++i) h(i) = 7 * i;
+    Kokkos::deep_copy(cells, h);
+    const auto rings = mesh.clip(x, cells);
+    const auto degree = host(rings.degree), start = host(rings.start), ring = host(rings.ring), status = host(rings.status);
+    const auto first = host(mesh.cell_face_start()), list = host(mesh.cell_face());
+    const auto owner = host(mesh.owner()), neighbour = host(mesh.neighbour());
+    long long different = 0;
+    for (int c = 0; c < 200; ++c) {
+        const int i = h(c);
+        std::vector<int> a, b;
+        for (int m = 0; m < degree(i); ++m) a.push_back(ring(start(i) + m));
+        for (int k = first(i); k < first(i + 1); ++k) b.push_back(owner(list(k)) == i ? neighbour(list(k)) : owner(list(k)));
+        std::sort(a.begin(), a.end());
+        different += a != b || status(i) != polygon_clip::ok;
+    }
+    check.expect(different == 0, "clip: the rings of listed cells are their Delaunay neighbours");
+}
+
 void test_static(Check& check) {
     const std::pair<const char*, Box> boxes[] = {{"1x1", Box(1.0)}, {"2x1", Box(2.0, 1.0)}, {"3x1", Box(3.0, 1.0)}, {"1x1/16", Box(1.0, 1.0 / 16)}};
     for (const char* kind : {"random", "jittered", "clustered", "lattice", "hexagonal", "wave"})
@@ -443,6 +471,7 @@ int main(int argc, char** argv) {
     Check check;
     test_predicates(check);
     test_static(check);
+    test_clip(check);
     test_moving(check, voronoi::Fallback::host);
     test_moving(check, voronoi::Fallback::rebuild);
     return check.failed() != 0;
