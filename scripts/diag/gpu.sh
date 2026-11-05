@@ -15,7 +15,7 @@ B=/raven/u/uli/voronoi-cpp/build-1ddiag
 hostname
 if [[ "$1" == build ]]; then
   [[ -f $B/cuda/CMakeCache.txt ]] || cmake -S $R -B $B/cuda -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=/u/uli/kokkos-cuda -DCMAKE_CXX_COMPILER=/u/uli/kokkos-src/bin/nvcc_wrapper | tail -2
-  make -C $B/cuda -j18 ${2:-hydro_1d} 2>&1 | tail -3
-  shift 2
+  make -C $B/cuda -j18 hydro_1d hydro_1d_wide hydro_wave3d 2>&1 | grep -E "error|Built target hydro"
+  shift 1
 fi
 [[ $# -gt 0 ]] && "$@"
