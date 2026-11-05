@@ -29,3 +29,10 @@ Branch dim-1d-diag (from dim-1d-stage1 5e241b9). [M] measured, [I] inference. Sc
 9. GCL [M]: uniform state, bulk 1.7, jitter 0.98 spacings, regulariser on: L1 1e-13 at N = 1024, 1.4e-12 at 4096 (rounding).
 10. Crossing [M]: Shu-Osher without regularisation: narrow, L1 rho 1.26-1.28, sorts 1-4. Wide (no grown cell in reach), sorts 0, L1 1.11e-3 at N = 4096, slightly
     better than with it (1.13e-3). The crossing needs the grown end cell.
+11. Sod by N [M] (job 31917617, ref_sod.py): rho L1 of contact..shock 1.24e-5, 1.19e-5, 1.08e-5, 1.01e-5 at N = 2^12, 14, 16, 18; std of entropy 3.09, 3.07, 3.02, 2.93e-4.
+    Wide flatten z = 0.05, 2^18: 2.32e-6 / 4.36e-6 / 1.67e-6 against 1.17e-5 / 2.05e-5 / 7.17e-6 off and static 6.90e-6 / 3.70e-6 / 1.46e-6.
+    Static at C = 0.63, resonance predicted from exp12: v 3.69e-5 against 1.40e-5 at C = 0.8, N = 65536: LUNA's scheme rings there too.
+    AREPO rule 0.3 = LUNA rule at 0.15 to 5 digits (same steps), so the fused path is not a factor.
+12. 3D [M] (job 31917620, default code, Courant 0.3, jitter 0.1): vortex L1 rho nx = 32, 64, 128: moving 2.2e-3, 2.1e-3, 1.18e-3; static 3.6e-3, 5.5e-4, 7.7e-5.
+    Simple wave moving 2.9e-3, 7.6e-4, 2.1e-4, 7.2e-5, static 5.6e-3, 1.4e-3, 3.3e-4, 7.9e-5. Order loss on moving 3D smooth flow is real.
+13. Two-pass in 1D [M]: order 2 on the simple wave, L1 2x worse than one pass (4.1e-5 against 2.2e-5, N = 256). Ring at M = 1.6556, C = 0.8: 1.9e-4 against 2.5e-4.
