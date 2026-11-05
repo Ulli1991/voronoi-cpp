@@ -12,3 +12,13 @@ Branch dim-1d-diag (from dim-1d-stage1 5e241b9). [M] measured, [I] inference. Sc
 2. Pure Mach 1.75 shock [M]: no ringing at 4096 or 16384. Mach 1.6556 (Sod's): rings. It is a function of Mach and Courant.
 3. Shu-Osher [M]: the same h on [-15, 5] instead of [-5, 5]: L1 rho on [-5, 5], N = 4096 per 10 length: 1.13e-3 moving against
    1.96e-3 static, and 3.74e-2 moving on the narrow domain. The floor is the end cell.
+4. Ringing is a beat of the shock with the time step [M], exp7 (hydro_1d, pure shock, N = 4096, s = steps per cell the shock
+   crosses, in the cells' unshocked spacing). M = 1.75 C = 0.8: s = 1.9988, |dv| 1.2e-8. M = 1.7: s = 1.959, 1.6e-4, lambda 63
+   cells. M = 1.6556 (Sod): s = 1.924, 2.5e-4, lambda 34. M = 1.8: s = 2.037, 1.7e-4, lambda 69. lambda * |s - 2| ~ 2.6.
+   Not it (same |dv| within 4 %): regularisation, fused, limiter at cell centroids. HLL: 1.7e-4. Order 0: 2e-8.
+   Half-step mesh velocity: 2.0e-4. Exactly Lagrangian faces (w = HLLC contact speed, lagr.cpp): 2.1e-4.
+   lagr.cpp with w = mean cell velocity, no Voronoi code: 2.493e-4 against 2.490e-4 in the real code.
+5. It is not a moving-mesh effect [M], exp12: static mesh, M = 1.6556: C = 0.8 s = 1.57 |dv| 2.7e-5; C = 0.6, s = 2.09, 2.3e-4; C = 0.4
+   s = 3.13 2.8e-5. Static sits at s ~ 1.6 at C = 0.8 for any Mach (M 1.66-3 measured); moving's s grows with M and Sod lands on 1.92.
+6. Flatten [M], exp8: gradients to 0 in compressions with dP/min P above z: z = 0.05: |dv| 1.1e-5 (22x less), z = 0.1: 3.3e-5.
+   On the simple wave, z = 0.1, N >= 256: the same L1 to 5 digits; N = 64 worse (2.7e-3 against 4e-4).
