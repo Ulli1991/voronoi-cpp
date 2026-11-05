@@ -42,4 +42,6 @@ else:
     out = np.stack(er.sample(WL, WR, G, (u - 0.5 + x0 - x0) / t)[:3])
     sign = np.sign(x - 1.0)
     err = np.stack([W[0] - out[0], W[1] - sign * out[1], W[3] - out[2]])
-print(" ".join(f"{e:.4e}" for e in (np.abs(err) * V).sum(axis=1) / V.sum()))
+l1 = (np.abs(err) * V).sum(axis=1) / V.sum()
+l2 = np.sqrt((err ** 2 * V).sum(axis=1) / V.sum())
+print(" ".join(f"{e:.4e}" for e in l1), " L2", " ".join(f"{e:.3e}" for e in l2), " Linf", " ".join(f"{e:.3e}" for e in np.abs(err).max(axis=1)))
