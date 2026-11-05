@@ -26,6 +26,8 @@ declare -A CFG=(
 )
 one() {  # one <config> <problem> <N> [extra] ; tag from problem and extra given as TAG
   local c=$1 p=$2 n=$3
+  [[ -n "$ONLY" && "$c" != "$ONLY" ]] && return
+  [[ $n -gt $NMAX ]] && return
   shift 3
   local set=(${CFG[$c]})
   local bin=${set[0]}
@@ -35,7 +37,9 @@ one() {  # one <config> <problem> <N> [extra] ; tag from problem and extra given
   echo "$c ${TAG:-$p} N=$n $line"
 }
 ALL="off static z02 z05 z10 z33 n05 cw33 cw10 tp tpz05"
+NMAX=${NMAX:-9999999}
 SLOWER="aro arotp aroz05 arotpz05 c04 c04z05 c04tp"
+[[ -n "$ONLY" ]] && ALL="$ONLY" SLOWER=""
 case "$1" in
 smooth)
   for n in 64 128 256 512 1024 2048 4096; do
