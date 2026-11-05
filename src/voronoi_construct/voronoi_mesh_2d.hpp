@@ -1,0 +1,237 @@
+#pragma once
+
+#include "tri_repair.hpp"
+
+// The 2D Voronoi mesh: Mesh<3>'s contract on the engine of tri_mesh.hpp and
+// tri_repair.hpp. Faces are numbered for good at the start: there are always
+// exactly 3n, and a flip gives its face new particles. volume() is current
+// after update_cells() only (no atomic sums in update()). Hidden: the cell
+// list, the rings, the triangles.
+namespace voronoi {
+
+template <class ExecSpace, class FaceReal, class Weight>
+class Mesh<2, ExecSpace, FaceReal, Weight> {
+public:
+    static_assert(std::is_same_v<FaceReal, double> || std::is_same_v<FaceReal, float>, "FaceReal: double or float");
+    static_assert(std::is_void_v<Weight> || std::is_same_v<Weight, double> || std::is_same_v<Weight, float>,
+                  "Weight: void, double or float");
+    static constexpr int dimensions = 2;
+    static constexpr bool float_rows = std::is_same_v<FaceReal, float>;
+    static constexpr bool with_weights = !std::is_void_v<Weight>;
+    using WeightReal = std::conditional_t<with_weights, Weight, float>;
+    using Memory = typename ExecSpace::memory_space;
+    template <class T>
+    using View = Kokkos::View<T, Memory>;
+    using Box = ep::BoxN<2>;
+    using Positions = tri_mesh::Rows2<Memory>;
+    using Rows = Kokkos::View<const double* [2], Kokkos::LayoutRight, Memory>;
+    using FaceRows = Kokkos::View<const float* [8], Kokkos::LayoutRight, Memory>;
+    using Weights = Kokkos::View<const WeightReal* [2], Kokkos::LayoutRight, Memory>;
+
+    Mesh(const ExecSpace& exec, const Box& box) : exec_(exec), box_(box), point_("point2", 0, box) {}
+    Mesh(const ExecSpace& exec, double side) : Mesh(exec, Box(side)) {}
+
+    // As Mesh<3>::update: new positions x(i, a) in [0, side[a]), repaired,
+    // or built on the first call or when the number of particles changed.
+    template <class X>
+    Report update(const X& x, const View<const int*>& active = {}, Timings* timings = nullptr) {
+        (void)active;
+        if (!built() || static_cast<int>(x.extent(0)) != n_) return rebuild(x, timings);
+        Report report;
+        Kokkos::Timer timer;
+        snap(x);
+        tri_repair::screen(exec_, point_, box_, mesh_, state_);
+        const tri_repair::Stats device = tri_repair::repair(exec_, point_, mesh_, state_);
+        report.flips = device.flips;
+        report.rounds = device.rounds;
+        report.stuck = device.stuck;
+        lap(timer, timings, &Timings::repair);
+        if (device.stuck > 0) {
+            Report rebuilt = rebuild(x, timings);
+            rebuilt.flips = report.flips;
+            rebuilt.rounds = report.rounds;
+            rebuilt.stuck = report.stuck;
+            return rebuilt;
+        }
+        report.faces = geometry(timings);
+        return report;
+    }
+
+    // The exact mesh of positions x from scratch: clipping, then the
+    // triangles of the rings (screened and repaired: nothing to do when the
+    // clipping is right; both are counted in the report).
+    template <class X>
+    Report rebuild(const X& x, Timings* timings = nullptr) {
+        Kokkos::Timer timer;
+        Report report;
+        report.rebuilt = true;
+        n_ = static_cast<int>(x.extent(0));
+        snap(x);
+        {
+            index();
+            if (stencil_.offsets.extent(0) == 0) stencil_ = polygon_clip::make_stencil(exec_);
+            const auto rings = polygon_clip::construct(exec_, polygon_clip::make_grid(list_), stencil_);
+            const long long uncertified = polygon_clip::count_status(exec_, rings, polygon_clip::uncertified);
+            if (uncertified > 0)
+                throw std::runtime_error("voronoi::Mesh<2>: " + std::to_string(uncertified) +
+                                         " cells reach too far to be certified in one periodic image (a cell's radius must "
+                                         "stay below about 3/16 of the shortest box side): too few particles across the box");
+            mesh_ = tri_mesh::from_rings(exec_, rings);
+        }
+        const int triangles = mesh_.count(), faces = 3 * n_;
+        state_ = tri_repair::State<Memory>(triangles, n_ / 4 + 1024);
+        using Areas = typename tet_mesh::Geometry<Memory, 2>::Areas;
+        geometry_ = {Areas(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("face_area")), faces),
+                     Areas(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("face_centroid")), faces),
+                     View<double*>("cell_volume", n_),
+                     tet_mesh::FaceRows<Memory>("face_rows", float_rows ? faces : 0)};
+        cells_ = {View<int*>("cell_face_start", n_ + 1), View<int*>("cell_face", 0), View<int*>("cell_face_cursor", n_),
+                  geometry_.volume, Areas("cell_centroid", n_)};
+        lap(timer, timings, &Timings::build);
+        tri_repair::screen(exec_, point_, box_, mesh_, state_);
+        const tri_repair::Stats device = tri_repair::repair(exec_, point_, mesh_, state_);
+        report.flips = device.flips;
+        report.rounds = device.rounds;
+        report.stuck = device.stuck;
+        if (device.stuck > 0) throw std::runtime_error("voronoi::Mesh<2>: inverted triangles after a build");
+        report.faces = geometry(timings);
+        return report;
+    }
+
+    // The clipped rings of the particles `cells` at positions x, independent
+    // of the persistent mesh; ring-status uncertified for the others.
+    template <class X>
+    polygon_clip::Rings<Memory> clip(const X& x, const View<const int*>& cells) {
+        n_ = n_ > 0 ? n_ : static_cast<int>(x.extent(0));
+        if (static_cast<int>(x.extent(0)) != n_) throw std::invalid_argument("voronoi::Mesh::clip: other particles");
+        snap(x);
+        index();
+        if (stencil_.offsets.extent(0) == 0) stencil_ = polygon_clip::make_stencil(exec_);
+        return polygon_clip::construct(exec_, polygon_clip::make_grid(list_), stencil_, slots_of(cells));
+    }
+
+    // Scratch memory the caller may use between updates, grown to `bytes`:
+    // valid until the next update_cells(), which uses it too.
+    using Scratch = Kokkos::View<char*, Memory, Kokkos::MemoryTraits<Kokkos::Unmanaged>>;
+    Scratch scratch(std::size_t bytes) {
+        if (scratch_.extent(0) < bytes)
+            scratch_ = View<char*>(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("mesh2_scratch")), bytes + bytes / 64);
+        return Scratch(scratch_.data(), bytes);
+    }
+
+    // The per-cell face lists, and volumes and centroids summed over them in
+    // fixed order (bit-reproducible); does nothing if they are current.
+    void update_cells(Timings* timings = nullptr) {
+        if (cells_current_) return;
+        Kokkos::Timer timer;
+        tet_mesh::cells(exec_, positions_, box_, owner(), neighbour(), geometry_, cells_,
+                        scratch(tet_mesh::cells_scratch_bytes(faces())).data());
+        if constexpr (with_weights) {
+            const std::size_t entries = 2 * static_cast<std::size_t>(faces());
+            if (weights_.extent(0) < entries)
+                weights_ = Kokkos::View<WeightReal* [2], Kokkos::LayoutRight, Memory>(
+                    Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("cell_face_weights")), entries);
+            tet_mesh::gradient_weights(exec_, positions_, box_, owner(), neighbour(), geometry_, cells_, weights_);
+        }
+        cells_current_ = true;
+        lap(timer, timings, &Timings::cells);
+    }
+
+    bool cells_current() const { return cells_current_; }
+    void set_fallback(Fallback f) { fallback_ = f; }
+
+    int particles() const { return n_; }
+    const Box& sides() const { return box_; }
+    double box() const {
+        if (!box_.cubic()) throw std::logic_error("voronoi::Mesh::box: the box is not a square; use sides()");
+        return box_.side[0];
+    }
+    int faces() const { return static_cast<int>(mesh_.owner.extent(0)); }
+    View<const int*> owner() const { return mesh_.owner; }
+    View<const int*> neighbour() const { return mesh_.neighbour; }
+    Rows area() const { return geometry_.area; }
+    Rows face_centroid() const { return geometry_.centroid; }
+    FaceRows face_rows() const { return geometry_.rows; }
+    View<const double*> volume() const { return geometry_.volume; }
+    Rows centroid() const { return cells_.centroid; }
+    View<const int*> cell_face_start() const { return cells_.start; }
+    View<const int*> cell_face() const { return cells_.face; }
+    Weights gradient_weights() const { return weights_; }
+    Positions positions() const { return positions_; }
+
+    // Internals, for tests and the benchmark.
+    const tri_mesh::Triangles<Memory>& triangles() const { return mesh_; }
+    const ep::Points<Memory, 2>& points() const { return point_; }
+
+    // Public only because CUDA device lambdas may not be defined in private
+    // member functions.
+    template <class X>
+    void snap(const X& x) {
+        if (static_cast<int>(positions_.extent(0)) != n_) {
+            positions_ = Positions(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("positions")), n_);
+            point_ = ep::Points<Memory, 2>("point2", n_, box_);
+        }
+        const auto positions = positions_;
+        const auto point = point_;
+        const Box box = box_;
+        Kokkos::parallel_for(
+            "voronoi2::snap", Kokkos::RangePolicy<ExecSpace>(exec_, 0, n_), KOKKOS_LAMBDA(int i) {
+                for (int a = 0; a < 2; ++a) {
+                    const int k = ep::snap(x(i, a), box, a);
+                    point(i, a) = k;
+                    positions(i, a) = k * box.step;
+                }
+            });
+    }
+    View<const int*> slots_of(const View<const int*>& cells) {
+        const int count = static_cast<int>(cells.extent(0));
+        View<int*> slots("clip_slots", count), slot_of("clip_slot_of", n_);
+        const auto order = list_.order;
+        Kokkos::parallel_for(
+            "voronoi2::slot_of", Kokkos::RangePolicy<ExecSpace>(exec_, 0, n_), KOKKOS_LAMBDA(int q) { slot_of(order(q)) = q; });
+        Kokkos::parallel_for(
+            "voronoi2::slots", Kokkos::RangePolicy<ExecSpace>(exec_, 0, count), KOKKOS_LAMBDA(int i) { slots(i) = slot_of(cells(i)); });
+        return slots;
+    }
+
+private:
+    bool built() const { return mesh_.corners.extent(0) > 0; }
+
+    void lap(Kokkos::Timer& timer, Timings* timings, double Timings::*field) const {
+        if (!timings) return;
+        exec_.fence();
+        timings->*field += timer.seconds() * 1e3;
+        timer.reset();
+    }
+    void index() {
+        if (list_.n != n_) neighbor_search::configure(list_, n_, box_, std::sqrt(box_.volume() / n_));
+        neighbor_search::build(exec_, list_, positions_);
+    }
+    // The centres of flipped triangles, then the faces.
+    int geometry(Timings* timings) {
+        Kokkos::Timer timer;
+        tri_repair::centres(exec_, point_, box_, mesh_, state_);
+        tri_mesh::faces(exec_, positions_, box_, mesh_, geometry_);
+        cells_current_ = false;
+        lap(timer, timings, &Timings::geometry);
+        return faces();
+    }
+
+    ExecSpace exec_;
+    Box box_;
+    int n_ = 0;
+    Fallback fallback_ = Fallback::cheapest;
+    bool cells_current_ = false;
+    Positions positions_;
+    ep::Points<Memory, 2> point_;
+    neighbor_search::CellList<ExecSpace, 2> list_;
+    shell_voronoi::Stencil<Memory> stencil_;
+    tri_mesh::Triangles<Memory> mesh_;
+    tri_repair::State<Memory> state_;
+    tet_mesh::Geometry<Memory, 2> geometry_;
+    tet_mesh::CellFaces<Memory, 2> cells_;
+    View<char*> scratch_;
+    Kokkos::View<WeightReal* [2], Kokkos::LayoutRight, Memory> weights_;
+};
+
+}  // namespace voronoi
