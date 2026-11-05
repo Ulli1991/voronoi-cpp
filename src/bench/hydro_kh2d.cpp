@@ -170,8 +170,11 @@ int run(const Options& o) {
             Kokkos::deep_copy(volume, mesh.volume());
             auto positions = Kokkos::create_mirror_view(mesh.positions());
             Kokkos::deep_copy(positions, mesh.positions());
+            auto centroids = Kokkos::create_mirror_view(mesh.centroid());
+            Kokkos::deep_copy(centroids, mesh.centroid());
             for (int i = 0; i < n; ++i) {
-                const double px = positions(i, 0), py = positions(i, 1);
+                const double wrapped = positions(i, 1) + centroids(i, 1);
+                const double px = positions(i, 0) + centroids(i, 0), py = wrapped - std::floor(wrapped);
                 const double rho = profile(py, 1.0, 2.0), vx = profile(py, 0.5, -0.5) + o.bulk;
                 const double vy = seed_amplitude * std::sin(4 * M_PI * px);
                 const double E = pressure / (gas_gamma - 1) + 0.5 * rho * (vx * vx + vy * vy), V = volume(i);

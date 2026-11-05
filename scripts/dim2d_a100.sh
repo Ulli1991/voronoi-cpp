@@ -5,6 +5,7 @@
 #   build            configure if needed, build wide (18 CPUs), ctest
 #   kh <N> [...]     KH at N = each: LUNA (MC, HLLC, CFL 0.8, Pallas), ours static and moving (LUNA's rule 0.8)
 #   all <targets>    build, the 2D tests, the mesh table
+#   khbulk <u> <N>.. KH with a bulk velocity u along x
 #   mesh             the mesh table: build and steps on every input, 2^20 and 2^24 cells
 #   run <command...> anything, with our modules, the binaries of $BIN (a copy of the build) on PATH
 # The clock and the node go into the log (nvidia-smi, one line per 5 s, into BUILD/runs/clock-<job>.csv).
@@ -103,6 +104,16 @@ kh)
         use_ours
         "$bin/hydro_kh2d" "$n" --memory --out="$build/runs/static_$n" | grep -E "^(ours|memory|phase)"
         "$bin/hydro_kh2d" "$n" --moving --memory --out="$build/runs/moving_$n" | grep -E "^(ours|memory|phase)"
+    done
+    ;;
+khbulk)  # khbulk <bulk> <N> [...]: as kh with a bulk velocity along x
+    u="$2"
+    for n in "${@:3}"; do
+        use_luna
+        luna "$n" "luna_bulk${u}_$n" bulk="$u"
+        use_ours
+        "$bin/hydro_kh2d" "$n" --bulk="$u" --memory --out="$build/runs/static_bulk${u}_$n" | grep -E "^(ours|memory|phase)"
+        "$bin/hydro_kh2d" "$n" --moving --bulk="$u" --memory --out="$build/runs/moving_bulk${u}_$n" | grep -E "^(ours|memory|phase)"
     done
     ;;
 mesh)
