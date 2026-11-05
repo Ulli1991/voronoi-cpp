@@ -394,19 +394,20 @@ void test_static(Check& check) {
         }
 }
 
-void test_moving(Check& check) {
+void test_moving(Check& check, voronoi::Fallback fallback) {
     const Box box(2.0, 1.0);
     std::mt19937_64 rng(11);
     std::normal_distribution<double> normal;
     for (const char* kind : {"random", "jittered", "clustered", "lattice", "hexagonal"})
         for (double amount : {0.03, 0.3, 1.0}) {
-            const std::string name = std::string(kind) + " moved " + std::to_string(amount);
+            const std::string name = std::string(kind) + " moved " + std::to_string(amount) + (fallback == voronoi::Fallback::host ? " host" : " rebuild");
             Points p = make_points(kind, 4000, box);
             const double spacing = std::sqrt(box.volume() / p.size());
             Mesh mesh(Exec(), box);
+            mesh.set_fallback(fallback);
             mesh.update(device(p));
             mesh.update_cells();
-            long long flips = 0, stuck = 0;
+            long long flips = 0, stuck = 0, patches = 0, rebuilt = 0;
             bool same = true;
             for (int step = 0; step < 10; ++step) {
                 for (std::size_t i = 0; i < p.size(); ++i) {
@@ -420,13 +421,16 @@ void test_moving(Check& check) {
                 mesh.update_cells();
                 flips += report.flips;
                 stuck += report.stuck;
+                patches += report.host_rebuilds;
+                rebuilt += report.rebuilt;
                 Mesh fresh(Exec(), box);
                 fresh.update(x);
                 fresh.update_cells();
                 same = same && bits_of(mesh).values == bits_of(fresh).values;
             }
             check.expect(same, name + ": equal to a build from nothing, bit for bit (" + std::to_string(flips) + " flips, " +
-                                   std::to_string(stuck) + " stuck)");
+                                   std::to_string(stuck) + " stuck, " + std::to_string(patches) + " patches, " +
+                                   std::to_string(rebuilt) + " rebuilds)");
             check_triangles(check, mesh, box, name);
         }
 }
@@ -439,6 +443,7 @@ int main(int argc, char** argv) {
     Check check;
     test_predicates(check);
     test_static(check);
-    test_moving(check);
+    test_moving(check, voronoi::Fallback::host);
+    test_moving(check, voronoi::Fallback::rebuild);
     return check.failed() != 0;
 }

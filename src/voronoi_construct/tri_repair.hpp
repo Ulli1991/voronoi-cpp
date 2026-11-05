@@ -31,8 +31,8 @@
 // outer edges; losers stay listed.
 //
 // What can remain are inversions no flip of this kind removes (stuck): a
-// point moved past more than its neighbouring triangle. finish() then
-// re-triangulates a patch around them on the host, or voronoi::Mesh rebuilds.
+// point moved past more than its neighbouring triangle. tri_finish::finish()
+// then replaces a patch around them on the host, or voronoi::Mesh rebuilds.
 namespace tri_repair {
 
 namespace ep = exact_predicates;
@@ -213,7 +213,7 @@ template <class Memory>
 struct Apply {
     Kokkos::View<int* [6], Kokkos::LayoutRight, Memory> corners, links;
     Kokkos::View<int*, Memory> owner, neighbour;
-    Kokkos::View<const unsigned long long*, Memory> lock;
+    Kokkos::View<unsigned long long*, Memory> lock;
     Kokkos::View<const int*, Memory> list;
     Kokkos::View<int*, Memory> next, touched;
     Kokkos::View<int[2], Memory> used;
@@ -249,8 +249,9 @@ struct Apply {
         const int t = e >> 2, k = e & 3;
         const unsigned long long key = token | detail::hash(static_cast<unsigned>(e) ^ static_cast<unsigned>(token >> 29));
         // A flip writes a row only with its lock, so while the locks read so
-        // far are ours, the rows they guard are the ones planned from.
-        bool won = lock(t) == key;
+        // far are ours, the rows they guard are the ones planned from. The
+        // first lock is taken for good: an edge may be listed twice.
+        bool won = Kokkos::atomic_compare_exchange(&lock(t), key, token) == key;
         int u = -1, j = 0;
         if (won) {
             u = links(t, k);
@@ -336,7 +337,10 @@ Stats repair(const ExecSpace& exec, const ep::Points<typename ExecSpace::memory_
         std::swap(state.list, state.next);
     }
     state.entries = 0;
-    if (state.inverted) stats.stuck = count_inverted(exec, point, mesh);
+    if (state.inverted) {
+        stats.stuck = count_inverted(exec, point, mesh);
+        state.inverted = stats.stuck > 0;
+    }
     return stats;
 }
 

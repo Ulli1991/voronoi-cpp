@@ -1,5 +1,6 @@
 #pragma once
 
+#include "tri_finish.hpp"
 #include "tri_repair.hpp"
 
 // The 2D Voronoi mesh: Mesh<3>'s contract on the engine of tri_mesh.hpp and
@@ -46,11 +47,28 @@ public:
         report.rounds = device.rounds;
         report.stuck = device.stuck;
         lap(timer, timings, &Timings::repair);
-        if (device.stuck > 0) {
+        int stuck = device.stuck;
+        if (stuck > 0 && fallback_ != Fallback::rebuild &&
+            (fallback_ == Fallback::host || static_cast<long long>(stuck) * host_limit <= n_)) {
+            for (int pass = 0; pass < 4 && stuck > 0; ++pass) {
+                const tri_finish::Stats host = tri_finish::finish(exec_, point_, mesh_, state_);
+                report.host_flips += host.triangles;
+                report.host_rebuilds += host.patches;
+                if (!host.done && host.patches == 0) break;
+                const tri_repair::Stats again = tri_repair::repair(exec_, point_, mesh_, state_);
+                report.flips += again.flips;
+                report.rounds += again.rounds;
+                stuck = again.stuck;
+            }
+            lap(timer, timings, &Timings::fallback);
+        }
+        if (stuck > 0) {
             Report rebuilt = rebuild(x, timings);
             rebuilt.flips = report.flips;
             rebuilt.rounds = report.rounds;
             rebuilt.stuck = report.stuck;
+            rebuilt.host_flips = report.host_flips;
+            rebuilt.host_rebuilds = report.host_rebuilds;
             return rebuilt;
         }
         report.faces = geometry(timings);
@@ -216,6 +234,8 @@ private:
         lap(timer, timings, &Timings::geometry);
         return faces();
     }
+
+    static constexpr long long host_limit = 4000;  // cheapest: on the host up to n / host_limit stuck triangles
 
     ExecSpace exec_;
     Box box_;

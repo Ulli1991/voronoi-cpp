@@ -9,6 +9,7 @@
 // bytes per cell. --move: every step, points drift along a smooth flow, as
 // voronoi_bench's (a sum of sines), so that shear and compression both occur.
 
+#include "device_memory.hpp"
 #include "voronoi_mesh.hpp"
 
 #include <algorithm>
@@ -16,7 +17,6 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
-#include <map>
 #include <random>
 #include <string>
 
@@ -27,31 +27,6 @@ using Memory = Exec::memory_space;
 using Mesh = voronoi::Mesh<2, Exec>;
 using Box = exact_predicates::BoxN<2>;
 using X = Kokkos::View<double* [2], Memory>;
-
-// Peak of the device allocations, through the Kokkos Tools callbacks.
-struct DeviceMemory {
-    static inline std::map<const void*, std::uint64_t> live;
-    static inline std::uint64_t current = 0, peak = 0;
-
-    static bool device(const Kokkos_Profiling_SpaceHandle& h) { return std::strcmp(h.name, Memory::name()) == 0; }
-    static void allocate(Kokkos_Profiling_SpaceHandle h, const char*, const void* ptr, std::uint64_t size) {
-        if (!device(h)) return;
-        live[ptr] = size;
-        current += size;
-        peak = std::max(peak, current);
-    }
-    static void deallocate(Kokkos_Profiling_SpaceHandle h, const char*, const void* ptr, std::uint64_t) {
-        if (!device(h)) return;
-        const auto it = live.find(ptr);
-        if (it == live.end()) return;
-        current -= it->second;
-        live.erase(it);
-    }
-    static void start() {
-        Kokkos::Tools::Experimental::set_allocate_data_callback(allocate);
-        Kokkos::Tools::Experimental::set_deallocate_data_callback(deallocate);
-    }
-};
 
 std::string flag(int argc, char** argv, const char* name, const char* fallback) {
     const std::size_t length = std::strlen(name);
@@ -103,7 +78,7 @@ int main(int argc, char** argv) {
         std::puts("usage: mesh2d_bench <jittered|random|clustered|lattice> <n> [--steps=k] [--move=s] [--repeats=r] [--box=LxxLy]");
         return 2;
     }
-    DeviceMemory::start();
+    DeviceMemory<Memory>::start();
     const std::string kind = argv[1];
     const int n_wanted = std::atoi(argv[2]);
     const int steps = std::stoi(flag(argc, argv, "--steps", "20")), repeats = std::stoi(flag(argc, argv, "--repeats", "3"));
@@ -187,6 +162,6 @@ int main(int argc, char** argv) {
                 kind.c_str(), n, move, n * steps / best * 1e-6, best * 1e3 * per, phases.repair * per, phases.geometry * per,
                 phases.cells * per, phases.build * per, double(flips_best) * per, 100.0 * flips_best / (3.0 * n * steps),
                 double(rounds_best) * per, stuck_best, rebuilds_best);
-    std::printf("memory peak %.1f B/cell\n", double(DeviceMemory::peak) / n);
+    std::printf("memory peak %.1f B/cell\n", double(DeviceMemory<Memory>::peak) / n);
     return 0;
 }
