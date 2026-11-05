@@ -232,4 +232,98 @@ void faces(const ExecSpace& exec, const X& x, const ep::BoxN<2>& box,
         });
 }
 
+// What the flips since the last cell lists changed: the faces that flipped
+// (`faces`, possibly more than once) and the cells at their corners before
+// and after (`marked`).
+template <class MemorySpace>
+struct FlippedFaces {
+    Kokkos::View<const int*, MemorySpace> faces;
+    int count = 0;
+    Kokkos::View<char*, MemorySpace> marked;  // per particle, cleared here
+    Kokkos::View<char*, MemorySpace> seen;    // per face, all zero
+};
+
+// tet_mesh::cells after few flips: face numbers do not change, so an unmarked
+// cell's list is the old one, and a marked cell's the old one without
+// the faces that left it and with those that came, sorted again. Then the
+// sums in list order, the same bits as tet_mesh::cells. old_start and old_face:
+// the last lists, swapped out of `out` by the caller; `other`: room for the
+// sort keys of a marked cell's list (one int per list entry).
+template <class ExecSpace, class X>
+void cells_after_flips(const ExecSpace& exec, const X& x, const ep::BoxN<2>& box,
+                       const Kokkos::View<const int*, typename ExecSpace::memory_space>& owner,
+                       const Kokkos::View<const int*, typename ExecSpace::memory_space>& neighbour,
+                       const tet_mesh::Geometry<typename ExecSpace::memory_space, 2>& geometry,
+                       tet_mesh::CellFaces<typename ExecSpace::memory_space, 2>& out,
+                       const Kokkos::View<const int*, typename ExecSpace::memory_space>& old_start,
+                       const Kokkos::View<const int*, typename ExecSpace::memory_space>& old_face,
+                       const Kokkos::View<int*, typename ExecSpace::memory_space>& other,
+                       const FlippedFaces<typename ExecSpace::memory_space>& flips) {
+    using Memory = typename ExecSpace::memory_space;
+    using Range = Kokkos::RangePolicy<ExecSpace>;
+    const int n = static_cast<int>(out.volume.extent(0));
+    const auto start = out.start, cursor = out.cursor, face = out.face;
+    const auto marked = flips.marked, seen = flips.seen;
+    const auto flipped = flips.faces;
+
+    // Whether f is in the old list of i.
+    const auto listed = KOKKOS_LAMBDA(int i, int f) {
+        for (int k = old_start(i); k < old_start(i + 1); ++k)
+            if (old_face(k) == f) return true;
+        return false;
+    };
+    // cursor(i) = the new length: entries staying, then those that come.
+    Kokkos::parallel_for(
+        "tri_mesh::cells_kept", Range(exec, 0, n), KOKKOS_LAMBDA(int i) {
+            int kept = old_start(i + 1) - old_start(i);
+            if (marked(i))
+                for (int k = old_start(i); k < old_start(i + 1); ++k) {
+                    const int f = old_face(k);
+                    kept -= owner(f) != i && neighbour(f) != i;
+                }
+            cursor(i) = kept;
+        });
+    // Each face once.
+    Kokkos::parallel_for(
+        "tri_mesh::cells_come", Range(exec, 0, flips.count), KOKKOS_LAMBDA(int s) {
+            const int f = flipped(s);
+            if (Kokkos::atomic_exchange(&seen(f), char(1))) return;
+            const int o = owner(f), j = neighbour(f);
+            if (!listed(o, f)) Kokkos::atomic_inc(&cursor(o));
+            if (!listed(j, f)) Kokkos::atomic_inc(&cursor(j));
+        });
+    Kokkos::parallel_scan(
+        "tri_mesh::cells_start", Range(exec, 0, n + 1), KOKKOS_LAMBDA(int i, int& sum, bool final) {
+            const int count = i < n ? cursor(i) : 0;
+            if (final) start(i) = sum;
+            sum += count;
+        });
+    Kokkos::parallel_for(
+        "tri_mesh::cells_copy", Range(exec, 0, n), KOKKOS_LAMBDA(int i) {
+            int at = start(i);
+            const bool check = marked(i);
+            for (int k = old_start(i); k < old_start(i + 1); ++k) {
+                const int f = old_face(k);
+                if (!check || owner(f) == i || neighbour(f) == i) face(at++) = f;
+            }
+            cursor(i) = at;
+        });
+    Kokkos::parallel_for(
+        "tri_mesh::cells_add", Range(exec, 0, flips.count), KOKKOS_LAMBDA(int s) {
+            const int f = flipped(s);
+            if (!Kokkos::atomic_exchange(&seen(f), char(0))) return;  // the other entry of this face
+            const int o = owner(f), j = neighbour(f);
+            if (!listed(o, f)) face(Kokkos::atomic_fetch_inc(&cursor(o))) = f;
+            if (!listed(j, f)) face(Kokkos::atomic_fetch_inc(&cursor(j))) = f;
+        });
+    Kokkos::parallel_for(
+        "tri_mesh::cells_sort", Range(exec, 0, n), KOKKOS_LAMBDA(int i) {
+            if (!marked(i)) return;
+            tet_mesh::detail::sort_list(face, other, owner, neighbour, i, start(i), start(i + 1));
+            marked(i) = 0;
+        });
+    tet_mesh::detail::sort_and_sum<2>(exec, x, box, geometry, out, {}, {}, {}, owner, neighbour, other,
+                                      Kokkos::View<const char*, Memory, Kokkos::MemoryTraits<Kokkos::Unmanaged>>(), true, false);
+}
+
 }  // namespace tri_mesh

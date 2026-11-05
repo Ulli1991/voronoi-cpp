@@ -54,6 +54,7 @@ public:
                 const tri_finish::Stats host = tri_finish::finish(exec_, point_, mesh_, state_);
                 report.host_flips += host.triangles;
                 report.host_rebuilds += host.patches;
+                patched_ = true;
                 if (!host.done && host.patches == 0) break;
                 const tri_repair::Stats again = tri_repair::repair(exec_, point_, mesh_, state_);
                 report.flips += again.flips;
@@ -97,7 +98,8 @@ public:
             mesh_ = tri_mesh::from_rings(exec_, rings);
         }
         const int triangles = mesh_.count(), faces = 3 * n_;
-        state_ = tri_repair::State<Memory>(triangles, n_ / 4 + 1024);
+        state_ = tri_repair::State<Memory>(n_, triangles, faces, n_ / 4 + 1024);
+        lists_valid_ = false;
         using Areas = typename tet_mesh::Geometry<Memory, 2>::Areas;
         geometry_ = {Areas(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("face_area")), faces),
                      Areas(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("face_centroid")), faces),
@@ -142,8 +144,30 @@ public:
     void update_cells(Timings* timings = nullptr) {
         if (cells_current_) return;
         Kokkos::Timer timer;
-        tet_mesh::cells(exec_, positions_, box_, owner(), neighbour(), geometry_, cells_,
-                        scratch(tet_mesh::cells_scratch_bytes(faces())).data());
+        const int flips = state_.touched_count / 2;
+        const bool same_lists = lists_valid_ && updates_since_lists_ == 1 && !patched_;
+        if (same_lists && flips == 0) {
+            tet_mesh::detail::sort_and_sum<2>(exec_, positions_, box_, geometry_, cells_, {}, {}, {}, owner(), neighbour(),
+                                              View<int*>(), Kokkos::View<const char*, Memory, Kokkos::MemoryTraits<Kokkos::Unmanaged>>(),
+                                              true, false);
+        } else if (same_lists && flips <= n_ / 8) {
+            if (spare_face_.extent(0) != cells_.face.extent(0)) {
+                spare_face_ = View<int*>(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("cell_face_spare")), cells_.face.extent(0));
+                spare_start_ = View<int*>(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("cell_face_start_spare")), n_ + 1);
+            }
+            std::swap(cells_.face, spare_face_);
+            std::swap(cells_.start, spare_start_);
+            const View<int*> other(reinterpret_cast<int*>(scratch(tet_mesh::cells_scratch_bytes(faces())).data()), 2 * faces());
+            tri_mesh::cells_after_flips(exec_, positions_, box_, owner(), neighbour(), geometry_, cells_, spare_start_, spare_face_, other,
+                                        tri_mesh::FlippedFaces<Memory>{state_.flipped, flips, state_.marked, state_.seen});
+        } else {
+            tet_mesh::cells(exec_, positions_, box_, owner(), neighbour(), geometry_, cells_,
+                            scratch(tet_mesh::cells_scratch_bytes(faces())).data());
+            Kokkos::deep_copy(exec_, state_.marked, char(0));
+        }
+        lists_valid_ = true;
+        patched_ = false;
+        updates_since_lists_ = 0;
         if constexpr (with_weights) {
             const std::size_t entries = 2 * static_cast<std::size_t>(faces());
             if (weights_.extent(0) < entries)
@@ -231,6 +255,7 @@ private:
         tri_repair::centres(exec_, point_, box_, mesh_, state_);
         tri_mesh::faces(exec_, positions_, box_, mesh_, geometry_);
         cells_current_ = false;
+        ++updates_since_lists_;
         lap(timer, timings, &Timings::geometry);
         return faces();
     }
@@ -242,6 +267,10 @@ private:
     int n_ = 0;
     Fallback fallback_ = Fallback::cheapest;
     bool cells_current_ = false;
+    bool lists_valid_ = false;     // cells_ holds the lists of the last update_cells()
+    bool patched_ = false;         // the host fallback changed faces the flip list does not know
+    int updates_since_lists_ = 0;  // more than one: the flip list covers only the last
+    View<int*> spare_face_, spare_start_;  // the other copy of the lists, for cells_after_flips
     Positions positions_;
     ep::Points<Memory, 2> point_;
     neighbor_search::CellList<ExecSpace, 2> list_;

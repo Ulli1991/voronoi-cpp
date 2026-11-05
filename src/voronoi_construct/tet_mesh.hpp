@@ -1223,7 +1223,7 @@ void sort_and_sum(const ExecSpace& exec, const X& x, const exact_predicates::Box
                   const Kokkos::View<const int*, typename ExecSpace::memory_space>& renumber,
                   const Kokkos::View<const int*, typename ExecSpace::memory_space>& owner,
                   const Kokkos::View<const int*, typename ExecSpace::memory_space>& neighbour, const Others& other,
-                  const Marks& marked, bool all) {
+                  const Marks& marked, bool all, bool sort = true) {
     using Memory = typename ExecSpace::memory_space;
     using Const = Kokkos::View<const int*, Memory>;
     using Ints = Kokkos::View<int*, Memory>;
@@ -1237,9 +1237,10 @@ void sort_and_sum(const ExecSpace& exec, const X& x, const exact_predicates::Box
     if constexpr (std::is_same_v<ExecSpace, Kokkos::Cuda>) {
         using Sort = CellSortWarp<Ints, Others, Const, Marks>;
         using Sums = CellSumsWarp<Lists, D>;
-        Kokkos::parallel_for("tet_mesh::cell_sort",
-                             Kokkos::TeamPolicy<ExecSpace>(exec, (n + Sort::warps - 1) / Sort::warps, Sort::warps, 32),
-                             Sort{out.start, out.face, other, owner, neighbour, marked, n, all});
+        if (sort)
+            Kokkos::parallel_for("tet_mesh::cell_sort",
+                                 Kokkos::TeamPolicy<ExecSpace>(exec, (n + Sort::warps - 1) / Sort::warps, Sort::warps, 32),
+                                 Sort{out.start, out.face, other, owner, neighbour, marked, n, all});
         Kokkos::parallel_for("tet_mesh::cell_sums",
                              Kokkos::TeamPolicy<ExecSpace>(exec, (n + Sums::block - 1) / Sums::block, Sums::warps, 32),
                              Sums{lists});
@@ -1249,10 +1250,11 @@ void sort_and_sum(const ExecSpace& exec, const X& x, const exact_predicates::Box
     using Range = Kokkos::RangePolicy<ExecSpace>;
     const auto start = out.start;
     const auto face = out.face;
-    Kokkos::parallel_for(
-        "tet_mesh::cell_sort", Range(exec, 0, n), KOKKOS_LAMBDA(int i) {
-            if (all || marked(i) == 2) sort_list(face, other, owner, neighbour, i, start(i), start(i + 1));
-        });
+    if (sort)
+        Kokkos::parallel_for(
+            "tet_mesh::cell_sort", Range(exec, 0, n), KOKKOS_LAMBDA(int i) {
+                if (all || marked(i) == 2) sort_list(face, other, owner, neighbour, i, start(i), start(i + 1));
+            });
     Kokkos::parallel_for("tet_mesh::cell_sums", Range(exec, 0, n), KOKKOS_LAMBDA(int i) { lists.sum(i); });
 }
 

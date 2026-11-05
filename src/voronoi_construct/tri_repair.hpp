@@ -48,17 +48,23 @@ struct State {
     Kokkos::View<unsigned long long*, MemorySpace> lock;  // of a triangle
     Kokkos::View<int*, MemorySpace> list, next;           // edges to test: this round, the next
     Kokkos::View<int*, MemorySpace> touched;              // triangles that flipped, for their centres
+    Kokkos::View<int*, MemorySpace> flipped;              // faces that flipped; one for two touched entries
+    Kokkos::View<char*, MemorySpace> marked;              // cells at the corners of flips (tri_mesh::cells_after_flips)
+    Kokkos::View<char*, MemorySpace> seen;                // per face, scratch of the same
     Kokkos::View<int[2], MemorySpace> used;               // device counters: next, touched
     unsigned long long round = 0;
     int entries = 0, touched_count = 0;
     bool inverted = false;  // the screen or the repair saw an inverted or flat triangle
 
     State() = default;
-    State(int triangles, int capacity)
+    State(int particles, int triangles, int faces, int capacity)
         : lock("tri_lock", triangles),
           list(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("tri_list")), capacity),
           next(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("tri_next")), capacity),
           touched(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("tri_touched")), capacity),
+          flipped(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("tri_flipped")), capacity),
+          marked("tri_marked", particles),
+          seen("tri_seen", faces),
           used("tri_used") {}
 };
 
@@ -215,7 +221,8 @@ struct Apply {
     Kokkos::View<int*, Memory> owner, neighbour;
     Kokkos::View<unsigned long long*, Memory> lock;
     Kokkos::View<const int*, Memory> list;
-    Kokkos::View<int*, Memory> next, touched;
+    Kokkos::View<int*, Memory> next, touched, flipped;
+    Kokkos::View<char*, Memory> marked;
     Kokkos::View<int[2], Memory> used;
     unsigned long long token;
 
@@ -287,6 +294,11 @@ struct Apply {
         const int at = Kokkos::atomic_fetch_add(&used(1), 2);
         touched(at) = t;
         touched(at + 1) = u;
+        flipped(at / 2) = F;
+        marked(a) = 1;
+        marked(b) = 1;
+        marked(c) = 1;
+        marked(d) = 1;
     }
 };
 
@@ -325,11 +337,12 @@ Stats repair(const ExecSpace& exec, const ep::Points<typename ExecSpace::memory_
         if (wanted == 0) break;
         detail::reserve(state.next, static_cast<std::size_t>(4 * wanted), false);
         detail::reserve(state.touched, static_cast<std::size_t>(state.touched_count + 2 * wanted), true);
+        detail::reserve(state.flipped, state.touched.extent(0), true);
         Kokkos::deep_copy(exec, Kokkos::subview(state.used, 0), 0);
         long long flips = 0, entries = 0;
         Kokkos::parallel_reduce("tri_repair::apply", Range(exec, 0, state.entries),
                                 Apply<Memory>{mesh.corners, mesh.links, mesh.owner, mesh.neighbour, state.lock, state.list,
-                                              state.next, state.touched, state.used, token},
+                                              state.next, state.touched, state.flipped, state.marked, state.used, token},
                                 flips, entries);
         stats.flips += flips;
         state.touched_count += static_cast<int>(2 * flips);
