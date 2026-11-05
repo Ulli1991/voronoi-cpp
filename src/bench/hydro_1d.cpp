@@ -247,6 +247,7 @@ int main(int argc, char* argv[]) {
     o.boost = std::stod(flag(argc, argv, "--boost", "0"));
     o.diag.mesh_half = has(argc, argv, "--mesh-half");
     o.diag.flatten = std::stod(flag(argc, argv, "--flatten", "0"));
+    o.diag.wide = has(argc, argv, "--wide");
     Problem pb = problem(name);
     pb.t_end = std::stod(flag(argc, argv, "--t-end", std::to_string(pb.t_end).c_str()));
     Result best;

@@ -68,9 +68,13 @@ struct Walls {
 enum class TimeStep { arepo, luna };
 
 // Diagnosis switches (branch dim-1d-diag), all off by default.
+#ifndef DIAG_RADIUS
+#define DIAG_RADIUS 2  // the step's stencil: cells s - R .. s + R
+#endif
 struct Diag {
     bool mesh_half = false;  // points and faces move with the half-step velocity, not v^n
     double flatten = 0;      // > 0: gradients fade to 0 in compressions with |dP| / min(P) over [flatten, 3 flatten]
+    bool wide = false;       // the cell also takes the strongest flattening of its two neighbours (needs DIAG_RADIUS 3)
 };
 
 template <class ExecSpace, class Riemann>
@@ -213,17 +217,19 @@ public:
 
         // The limited gradient of variable v of the cell at *cell (see the
         // head of this file), its neighbours at distances gapL and gapR.
-        KOKKOS_INLINE_FUNCTION double gradient(const Cell* cell, double gapL, double gapR, int v) const {
+        // Diagnosis: the flattening of a cell from its neighbours at cell[-1], cell[1], 0 (no compression) .. 1.
+        KOKKOS_INLINE_FUNCTION double flattening(const Cell* cell) const {
+            if (!cell[-1].real || !cell[1].real || cell[1].W[1] >= cell[-1].W[1]) return 0.0;
+            const double PL = cell[-1].W[2], PR = cell[1].W[2];
+            const double z = Kokkos::fabs(PR - PL) / Kokkos::fmin(PL, PR);
+            return Kokkos::fmin(Kokkos::fmax((z - diag.flatten) / (2 * diag.flatten), 0.0), 1.0);
+        }
+        KOKKOS_INLINE_FUNCTION double gradient(const Cell* cell, double gapL, double gapR, int v, double flat = -1) const {
             const Cell& me = *cell;
             const double dL = -gapL + cell[-1].c - me.c, dR = gapR + cell[1].c - me.c;
             const double Wi = me.W[v], left = cell[-1].W[v], right = cell[1].W[v];
             double g = ((right - Wi) - (left - Wi)) / (dR - dL);
-            if (diag.flatten > 0 && cell[1].W[1] < cell[-1].W[1]) {
-                const double PL = cell[-1].W[2], PR = cell[1].W[2];
-                const double z = Kokkos::fabs(PR - PL) / Kokkos::fmin(PL, PR);
-                const double f = (z - diag.flatten) / (2 * diag.flatten);
-                g *= 1 - Kokkos::fmin(Kokkos::fmax(f, 0.0), 1.0);
-            }
+            if (flat >= 0) g *= 1 - flat;
             if (limiter == Limiter::none) return g;
             const bool faces = limiter == Limiter::face_centroid;
             const double r[2] = {faces ? -0.5 * gapL - me.c : dL, faces ? 0.5 * gapR - me.c : dR};
@@ -351,6 +357,7 @@ public:
     // next keys and a count of the slots out of order (moving).
     template <int Order, bool Moving, bool Fused>
     struct Kernel {
+        static constexpr int R = DIAG_RADIUS;
         Stencil st;
         Cells next;
         Points x, x_next;
@@ -381,7 +388,7 @@ public:
             (*this)(s, smallest, descents);
         }
         KOKKOS_INLINE_FUNCTION void operator()(int s, double& smallest, int& descents) const {
-            if (s >= 3 && s <= st.line.n - 4)
+            if (s >= R + 1 && s <= st.line.n - R - 2)
                 body<true>(s, smallest, descents);
             else
                 body<false>(s, smallest, descents);
@@ -398,12 +405,19 @@ public:
         template <bool Inner>
         KOKKOS_INLINE_FUNCTION void body(int s, double& smallest, int& descents) const {
             const Line& line = st.line;
-            typename Stencil::Cell cell[5];
-            double gap[4];
+            typename Stencil::Cell all[2 * R + 1];
+            double all_gaps[2 * R];
             if constexpr (Inner)
-                st.template load_inner<2>(s, cell, gap);
+                st.template load_inner<R>(s, all, all_gaps);
             else
-                st.template load<2>(s, cell, gap);
+                st.template load<R>(s, all, all_gaps);
+            typename Stencil::Cell* cell = all + (R - 2);  // cell[0 .. 4]: slots s - 2 .. s + 2
+            double* gap = all_gaps + (R - 2);
+            double flat[5] = {0, 0, 0, 0, 0};
+            if constexpr (Order == 1 && R == 3) {
+                if (st.diag.flatten > 0 && st.diag.wide)
+                    for (int k = 0; k < 5; ++k) flat[k] = cell[k].real ? st.flattening(cell + k) : 0.0;
+            }
             // Gradients of slots s - 1, s, s + 1 (k = 1, 2, 3) and their point velocities.
             State grad[5];
             double point[5] = {0, 0, 0, 0, 0};
@@ -411,7 +425,11 @@ public:
                 for (int v = 0; v < V; ++v) grad[k][v] = 0;
                 if (!Inner && !cell[k].real) continue;
                 if constexpr (Order == 1)
-                    for (int v = 0; v < V; ++v) grad[k][v] = st.gradient(cell + k, gap[k - 1], gap[k], v);
+                {
+                    double fl = st.diag.flatten > 0 ? st.flattening(cell + k) : -1.0;
+                    if (st.diag.wide) fl = Kokkos::fmax(flat[k - 1], Kokkos::fmax(flat[k], flat[k + 1]));
+                    for (int v = 0; v < V; ++v) grad[k][v] = st.gradient(cell + k, gap[k - 1], gap[k], v, fl);
+                }
                 if constexpr (Moving) {
                     double v = cell[k].W[1];
                     if constexpr (Order == 1) {

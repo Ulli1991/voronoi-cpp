@@ -1,7 +1,8 @@
 // Diagnosis: a serial 1D scheme with free face positions, to test what the Voronoi construction and the mesh velocity add.
 // MUSCL-Hancock as finite_volume_1d.hpp (gradients through the centroids, face limiter, half step, shift by dt/2 w), HLLC.
 //
-//   lagr <N> <mach> <courant> <mode> <out.npy> [flatten]
+//   lagr <N> <mach> <courant> <mode> <out.npy> [flatten] [wide]
+// flatten: as --flatten of hydro_1d; wide = 1: a cell also takes the strongest flattening of its two neighbours.
 // mode 0: w = mean of the two cell velocities (as the Voronoi mesh), mode 1: w = HLLC contact speed (exactly Lagrangian,
 // no mass flux), mode 2: mode 1 with the first-order states in the contact speed. Pure shock of hydro_1d, Courant by V / c.
 // Build: g++ -O2 -std=c++17 lagr.cpp -o lagr
@@ -44,11 +45,13 @@ static F3 flux(const W3& L, const W3& R, double* wp) {
     f.s = SM + w;
     return f;
 }
-int main(int, char** a) {
+int main(int argc, char** a) {
     const int n = atoi(a[1]);
     const double M = atof(a[2]), C = atof(a[3]);
     const int mode = atoi(a[4]);
-    const double flatten = a[6] ? atof(a[6]) : 0;
+    const double flatten = argc > 6 ? atof(a[6]) : 0;
+    const int wide = argc > 7 ? atoi(a[7]) : 0;
+    std::vector<double> chi(n, 0.0);
     const double m2 = M * M, c1 = std::sqrt(G), s = M * c1;
     const double rho2 = (G + 1) * m2 / ((G - 1) * m2 + 2), p2 = (2 * G * m2 - (G - 1)) / (G + 1), v2 = s * (1 - 1 / rho2);
     std::vector<double> xf(n + 1), m(n), mo(n), en(n), nm(n), nmo(n), ne(n), nx(n + 1), w(n + 1), g0(n), g1(n), g2(n);
@@ -72,16 +75,22 @@ int main(int, char** a) {
         dt = std::min(dt, tend - t);
         for (int i = 0; i < n; ++i) {
             const int l = std::max(i - 1, 0), r = std::min(i + 1, n - 1);
+            chi[i] = 0;
+            if (flatten > 0 && W[r].u < W[l].u) {
+                const double z = std::abs(W[r].p - W[l].p) / std::min(W[l].p, W[r].p);
+                chi[i] = std::clamp((z - flatten) / (2 * flatten), 0.0, 1.0);
+            }
+        }
+        for (int i = 0; i < n; ++i) {
+            const int l = std::max(i - 1, 0), r = std::min(i + 1, n - 1);
+            const double fl = wide ? std::max({chi[l], chi[i], chi[r]}) : chi[i];
             const double xc = 0.5 * (xf[i] + xf[i + 1]);
             const double xl = i ? 0.5 * (xf[l] + xf[l + 1]) : 2 * xf[0] - xc, xr = i < n - 1 ? 0.5 * (xf[r] + xf[r + 1]) : 2 * xf[n] - xc;
             double vals[3][3] = {{W[l].r, W[i].r, W[r].r}, {W[l].u, W[i].u, W[r].u}, {W[l].p, W[i].p, W[r].p}};
             double gr[3];
             for (int v = 0; v < 3; ++v) {
                 double gg = (vals[v][2] - vals[v][0]) / (xr - xl);
-                if (flatten > 0 && W[r].u < W[l].u) {
-                    const double z = std::abs(W[r].p - W[l].p) / std::min(W[l].p, W[r].p);
-                    gg *= 1 - std::clamp((z - flatten) / (2 * flatten), 0.0, 1.0);
-                }
+                gg *= 1 - fl;
                 const double lo = std::min(vals[v][0], vals[v][2]), hi = std::max(vals[v][0], vals[v][2]), wi = vals[v][1];
                 for (double dx : {xf[i] - xc, xf[i + 1] - xc}) {
                     const double dp = gg * dx;
