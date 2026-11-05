@@ -24,7 +24,8 @@
 // Every run is printed, the fastest gives the summary, in M cell updates/s =
 // N^2 * steps / stepping time; the final state hash must agree between runs.
 // --phases fences the phases and prints their rates. --out writes
-// <prefix>.txt (t M K) and <prefix>.bin (doubles: x y V rho rho_vy per cell).
+// <prefix>.txt (t M K) and <prefix>.bin (doubles per cell: generator x y, centroid
+// x y, V, rho, rho_vy).
 
 #include "device_memory.hpp"
 #include "finite_volume.hpp"
@@ -249,8 +250,8 @@ int run(const Options& o) {
             Kokkos::deep_copy(positions, mesh.positions());
             std::ofstream binary(o.out + ".bin", std::ios::binary);
             for (int i = 0; i < n; ++i) {
-                const double row[5] = {positions(i, 0) + centroid(i, 0), positions(i, 1) + centroid(i, 1), volume(i), q(i, 0) / volume(i),
-                                       q(i, 2) / volume(i)};
+                const double row[7] = {positions(i, 0), positions(i, 1), positions(i, 0) + centroid(i, 0), positions(i, 1) + centroid(i, 1),
+                                       volume(i), q(i, 0) / volume(i), q(i, 2) / volume(i)};
                 binary.write(reinterpret_cast<const char*>(row), sizeof(row));
             }
         }

@@ -1,4 +1,4 @@
-"""KH M(t) of LUNA and voronoi-cpp against the reference, and GPU time to a target error.
+"""KH M(t) of LUNA and voronoi-cpp against the reference, field errors, and GPU time to a target error.
 
     python compare_kh.py <runs dir> <log file> [...] [--eps=0.01,0.001] [--series=static,moving,...]
 
@@ -34,6 +34,39 @@ def errors(M, mref, t):
     return float(np.abs(e).max()), float(np.trapezoid(np.abs(e), t[:k]) / t[k - 1])
 
 
+def field_error(runs, key, n, blocks=128):
+    """L1 of rho and V_y at t = 1.5 against AthenaK PPMX 4096^2 and LUNA MC 4096^2, on `blocks`^2 block averages.
+
+    Each block average integrates the actual cells: 8 x 8 sample points per block go to their Voronoi cell (nearest
+    generator, periodic) and take its value extrapolated by nothing: a block is much larger than a cell for
+    N >= 2 blocks, so the piecewise-constant field's O(h) point error averages away and what remains is the state's
+    own error. Coarser meshes than 2 blocks are not reported. Static lattices use the same path."""
+    from scipy.spatial import cKDTree
+    path = f"{runs}/{key.replace('-', '_')}_{n}.bin"
+    ref = {}
+    with np.load(f"{REF}/athenak/mcnally_kh/a5_ppmx_rk4_4096.npz") as z:
+        ref["athenak"] = {"rho": np.asarray(z["N4096_rho"], np.float64), "my": np.asarray(z["N4096_my"], np.float64)}
+    with np.load(f"{REF}/luna/mcnally_kh/mcnally2012_luna_mc_ref.npz") as z:
+        ref["luna"] = {k: np.asarray(z[k], np.float64) for k in ("rho", "my")}
+    if not os.path.exists(path) or n < 2 * blocks:
+        return None
+    d = np.fromfile(path).reshape(-1, 7)
+    sub = 8
+    m = blocks * sub
+    g = (np.arange(m) + 0.5) / m
+    px, py = np.meshgrid(g, g, indexing="ij")
+    _, cell = cKDTree(np.mod(d[:, :2], 1.0), boxsize=1.0).query(np.c_[px.ravel(), py.ravel()], workers=8)
+    rho = d[cell, 5].reshape(m, m).reshape(blocks, sub, blocks, sub).mean(axis=(1, 3))
+    my = d[cell, 6].reshape(m, m).reshape(blocks, sub, blocks, sub).mean(axis=(1, 3))
+    out = {}
+    for name, r in ref.items():
+        c = r["rho"].shape[0] // blocks
+        rr = r["rho"].reshape(blocks, c, blocks, c).mean(axis=(1, 3))
+        mr = r["my"].reshape(blocks, c, blocks, c).mean(axis=(1, 3))
+        out[name] = (float(np.abs(rho - rr).mean()), float(np.abs(my / rho - mr / rr).mean()))
+    return out
+
+
 def timings(logs):
     out = {}
     for log in logs:
@@ -44,7 +77,7 @@ def timings(logs):
             d = dict(kv.split("=", 1) for kv in m.group(2).split() if "=" in kv)
             n = int(d["N"])
             if m.group(1) == "luna":
-                key = ("luna-bulk" + d["bulk"]) if float(d.get("bulk", 0)) != 0 else "luna"
+                key = f"luna-bulk{float(d['bulk']):g}" if float(d.get("bulk", 0)) != 0 else "luna"
             else:
                 key = d["mesh"] + ("-twoflux" if d.get("two_flux") == "1" else "") + ("-arepo" if d["dt"] == "arepo" else "") + (f"-jitter{d['jitter']}" if float(d["jitter"]) else "")
                 key += f"-bulk{d['bulk']}" if float(d["bulk"]) else ""
@@ -71,6 +104,10 @@ def main():
         if a.startswith("--eps="):
             eps = [float(v) for v in a[6:].split(",")]
     t, mref = reference()
+    with np.load(f"{REF}/athenak/mcnally_kh/a5_ppmx_rk4_4096.npz") as z:
+        print(f"the references against each other, max |M / M_Pencil - 1|: AthenaK PPMX 4096 {np.abs(z['N4096_M'] / mref - 1).max():.3g}", end="")
+    with np.load(f"{REF}/luna/mcnally_kh/mcnally2012_luna_mc_ref.npz") as z:
+        print(f", LUNA MC 4096 {np.abs(z['M'] / mref - 1).max():.3g}")
     times = timings(logs)
     keys = sorted({k for k, _ in times})
     print("| series | N | steps | T (s) | M cell updates/s | max |e| | mean |e| |")
@@ -86,6 +123,14 @@ def main():
             e = errors(M, mref, t)
             table.setdefault(key, []).append((n, wall, e[0], e[1]))
             print(f"| {key} | {n} | {steps} | {wall:.3g} | {rate:.1f} | {e[0]:.3g} | {e[1]:.3g} |")
+    print("\nL1 at t = 1.5 on 128^2 block averages (rho, V_y), against AthenaK PPMX 4096^2 and LUNA MC 4096^2:")
+    for key in keys:
+        if key.startswith("luna"):
+            continue
+        for n in sorted(n for k, n in times if k == key):
+            f = field_error(runs, key, n)
+            if f:
+                print(f"| {key} | {n} | " + " | ".join(f"{a:.3g} | {b:.3g}" for a, b in f.values()) + " |")
     print("\nGPU seconds to reach max |e| <= eps (interpolated between the bracketing runs of a series):")
     print("| series | " + " | ".join(f"{v:g}" for v in eps) + " |")
     print("|---|" + "---|" * len(eps))

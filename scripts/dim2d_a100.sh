@@ -104,6 +104,7 @@ kh)
         use_ours
         "$bin/hydro_kh2d" "$n" --memory --out="$build/runs/static_$n" | grep -E "^(ours|memory|phase)"
         "$bin/hydro_kh2d" "$n" --moving --memory --out="$build/runs/moving_$n" | grep -E "^(ours|memory|phase)"
+        "$bin/hydro_kh2d" "$n" --moving --two-flux --memory --out="$build/runs/moving_twoflux_$n" | grep -E "^(ours|memory|phase)"
     done
     ;;
 khbulk)  # khbulk <bulk> <N> [...]: as kh with a bulk velocity along x
@@ -114,6 +115,7 @@ khbulk)  # khbulk <bulk> <N> [...]: as kh with a bulk velocity along x
         use_ours
         "$bin/hydro_kh2d" "$n" --bulk="$u" --memory --out="$build/runs/static_bulk${u}_$n" | grep -E "^(ours|memory|phase)"
         "$bin/hydro_kh2d" "$n" --moving --bulk="$u" --memory --out="$build/runs/moving_bulk${u}_$n" | grep -E "^(ours|memory|phase)"
+        "$bin/hydro_kh2d" "$n" --moving --two-flux --bulk="$u" --memory --out="$build/runs/moving_twoflux_bulk${u}_$n" | grep -E "^(ours|memory|phase)"
     done
     ;;
 mesh)
