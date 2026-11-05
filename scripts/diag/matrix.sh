@@ -11,6 +11,7 @@ declare -A CFG=(
   [z05]="hydro_1d_wide --moving --flatten=0.05 --wide"
   [z10]="hydro_1d_wide --moving --flatten=0.1 --wide"
   [z33]="hydro_1d_wide --moving --flatten=0.33 --wide"
+  [z100]="hydro_1d_wide --moving --flatten=1 --wide"
   [n05]="hydro_1d --moving --flatten=0.05"
   [cw33]="hydro_1d_cw --moving --cw"
   [cw10]="hydro_1d_cw --moving --cw --flatten=0.1"
@@ -73,6 +74,14 @@ weak)
       for c in off static z02 z05 z10 z33 cw33 tp tpz05; do TAG=shock$m one $c shock $n --mach=$m; done
     done
   done
+  ;;
+extra)
+  for c in off z05 z33 cw33 tp tpz05 z100; do one $c woodward-colella 131072; done
+  for c in z33 z100; do one $c sod 262144; done
+  for n in 256 1024 4096 16384 65536; do one z100 sod $n; one z100 woodward-colella $n; one z100 shu-osher-wide $((2 * n)); done
+  one z33 shu-osher-wide 524288; one z100 shu-osher-wide 524288; one off shu-osher-wide 524288; one z05 shu-osher-wide 524288
+  for n in 64 128 256 512 1024; do TAG=simple one z100 simple $n --amp=0.1; TAG=simplej one z100 simple $n --amp=0.1 --jitter=0.5; TAG=steep one z100 simple $n --amp=0.1 --t-end=0.25; done
+  for m in 1.1 1.3; do for n in 256 1024 4096 16384; do TAG=shock$m one z100 shock $n --mach=$m; done; done
   ;;
 speed)
   # throughput, one job: whole step, M cell updates/s, Sod at 2^20, 2000 steps; ringing-free switch costs.
