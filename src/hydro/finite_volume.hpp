@@ -157,6 +157,16 @@ public:
     const Gas& gas() const { return gas_; }
     const MeshStats& mesh_stats() const { return mesh_stats_; }
     void set_step_rule(StepRule rule) { rule_ = rule; }
+    // Moving mesh: AREPO next generation's step instead of one flux on the
+    // mesh of the start of the step (see step_two_flux).
+    void set_two_flux(bool on) {
+        static_assert(D == 2 && std::is_same_v<G, double>, "two flux computations: 2D, double gradients");
+        two_flux_ = on;
+        if (on && old_.extent(0) == 0) {
+            old_ = OldRows(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("hydro_old")), n_);
+            before_ = Points(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("hydro_x_before")), n_);
+        }
+    }
 
     // The global time step: the smallest of AREPO next generation's cell
     // time steps (FORCE_EQUAL_TIMESTEPS, time_integration/timestep.cc:39-63)
@@ -196,6 +206,12 @@ public:
             phase_end(timings, &Timings::sweep);
         }
         swept_ = false;
+        if constexpr (D == 2 && std::is_same_v<G, double>) {
+            if (two_flux_) {
+                step_two_flux(dt, timings);
+                return;
+            }
+        }
         if (order_ == 1)
             advance<1>(dt, timings);
         else
@@ -802,6 +818,117 @@ public:
         }
     };
 
+    // AREPO next generation's step on a moving mesh (Pakmor et al. 2016;
+    // src/main/run.cc:165, 284; src/mesh/mesh_fluxes.cc:141, 601-740): half of
+    // dt with the fluxes on the mesh of the start of the step from W + grad.r
+    // (no time extrapolation); the points drift; half of dt with the fluxes on
+    // the new mesh from the same W and gradients, advanced by dt with the
+    // convective derivative, at the face seen from where the old centroid has
+    // gone with the gas, r - dt v. Order 1, per-face.
+    // The old values are kept per cell: W, gradients, centroid relative to the
+    // generator, between the two.
+    static constexpr int old_columns = V + D * V + D;
+    using OldRows = Kokkos::View<double* [old_columns], Kokkos::LayoutRight, Memory>;
+
+    struct SecondFlux {
+        FaceFlux<1, true> first;
+        OldRows old;
+        Points x;  // the generators at the start of the step, on the box
+
+        KOKKOS_INLINE_FUNCTION State side(int i, Vec face, double dt, int& fallbacks) const {
+            const Gas& gas = first.gas;
+            State W = make_state<D>([&](int v) { return old(i, v); });
+            Vec r = make_vec<D>([&](int a) { return face[a] - old(i, V + D * V + a) - dt * W[1 + a]; });
+            double divergence = 0;
+            for (int a = 0; a < D; ++a) divergence += old(i, V + D * (1 + a) + a);
+            State delta{};
+            delta[0] = -dt * W[0] * divergence;
+            for (int a = 0; a < D; ++a) delta[1 + a] = -dt / W[0] * old(i, V + D * (D + 1) + a);
+            delta[D + 1] = -dt * gas.gamma * W[D + 1] * divergence;
+            for (int v = 0; v < V; ++v) {
+                const hydro::Vec<D> g = make_vec<D>([&](int a) { return old(i, V + D * v + a); });
+                delta[v] += dot(g, r);
+            }
+            if (W[0] + delta[0] > 0 && W[D + 1] + delta[D + 1] > 0)
+                for (int v = 0; v < V; ++v) W[v] += delta[v];
+            else
+                ++fallbacks;
+            return W;
+        }
+        KOKKOS_INLINE_FUNCTION State operator()(int f, double dt, int& fallbacks) const {
+            const Geometry& geo = first.geo;
+            const int o = geo.owner_of(f), j = geo.neighbour_of(f);
+            const Vec a = geo.area_of(f);
+            const double magnitude = Kokkos::sqrt(dot(a, a));
+            if (magnitude == 0) return State{};
+            const Vec wf = first.face_velocity(f, o, j);
+            // The face centroid from the old generators: the new offset plus the move of the point.
+            auto from_old = [&](int i, Vec offset) {
+                return offset + make_vec<D>([&](int c) {
+                           return tet_mesh::wrap(geo.positions(i, c) - x(i, c), geo.box.side[c], geo.box.inverse[c]);
+                       });
+            };
+            const Vec c_o = geo.face_centroid_of(f), c_j = c_o + geo.separation(j, o);
+            const State L = side(o, from_old(o, c_o), dt, fallbacks), R = side(j, from_old(j, c_j), dt, fallbacks);
+            State F = FaceFlux<1, true>::solve(L, R, a * (1.0 / magnitude), wf, first.gas);
+            for (int v = 0; v < V; ++v) F[v] *= magnitude;
+            return F;
+        }
+    };
+
+    // Q -= dt / 2 sum of the flux, through the face fluxes.
+    template <class Flux>
+    void half_update(const Flux& flux, double dt) {
+        const auto F = flux_;
+        const Geometry geo = geometry_;
+        const auto q = q_;
+        Kokkos::parallel_reduce(
+            "hydro::two_flux", Kokkos::RangePolicy<ExecSpace>(exec_, 0, faces_),
+            KOKKOS_LAMBDA(int f, long long& count) {
+                int fallbacks = 0;
+                const State value = flux(f, fallbacks);
+                count += fallbacks;
+                for (int v = 0; v < V; ++v) F(f, v) = static_cast<FluxStore>(value[v]);
+            },
+            fallbacks_);
+        Kokkos::parallel_for(
+            "hydro::two_flux_update", Kokkos::RangePolicy<ExecSpace>(exec_, 0, n_), KOKKOS_LAMBDA(int i) {
+                State sum{};
+                for (int k = geo.start(i); k < geo.start(i + 1); ++k) {
+                    const int f = geo.face(k);
+                    const double sign = geo.owner_of(f) == i ? 1.0 : -1.0;
+                    for (int v = 0; v < V; ++v) sum[v] += sign * static_cast<double>(F(f, v));
+                }
+                for (int v = 0; v < V; ++v) q(i, v) = q(i, v) - 0.5 * dt * sum[v];
+            });
+    }
+
+    void step_two_flux(double dt, Timings* timings) {
+        const FaceFlux<1, true> flux{q_, prims_, gradients_, exponents_, w_, geometry_, gas_, 0.0};
+        half_update(KOKKOS_LAMBDA(int f, int& fallbacks) { return flux(f, fallbacks, fallbacks); }, dt);
+        phase_end(timings, &Timings::fluxes);
+        const auto old = old_;
+        const auto prim = prims_;
+        const auto g = gradients_;
+        const Geometry geo = geometry_;
+        const auto before = before_;
+        Kokkos::parallel_for(
+            "hydro::two_flux_keep", Kokkos::RangePolicy<ExecSpace>(exec_, 0, n_), KOKKOS_LAMBDA(int i) {
+                for (int v = 0; v < V; ++v) old(i, v) = prim(i, v);
+                for (int c = 0; c < D * V; ++c) old(i, V + c) = g(i, c);
+                for (int a = 0; a < D; ++a) {
+                    old(i, V + D * V + a) = geo.centroid(i, a);
+                    before(i, a) = geo.positions(i, a);
+                }
+            });
+        move(dt, timings);
+        borrow_scratch();
+        const FaceFlux<1, true> frame{q_, prims_, gradients_, exponents_, w_, geometry_, gas_, 0.0};
+        const SecondFlux second{frame, old_, before_};
+        half_update(KOKKOS_LAMBDA(int f, int& fallbacks) { return second(f, dt, fallbacks); }, dt);
+        phase_end(timings, &Timings::update);
+    }
+
     template <int Order>
     void advance(double dt, Timings* timings) {
         if (motion_ == Motion::moving)
@@ -875,11 +1002,13 @@ private:
     int n_, faces_ = 0;
     bool swept_ = false;
     StepRule rule_ = StepRule::arepo;
+    bool two_flux_ = false;
     long long fallbacks_ = 0;
     Kokkos::Timer timer_;
     Cells q_, next_;
+    Kokkos::View<double* [V + D * V + D], Kokkos::LayoutRight, Memory> old_;
     Prims prims_;
-    Points x_, w_;
+    Points x_, w_, before_;
     Gradients gradients_;
     Exponents exponents_;
     FaceFluxes flux_;

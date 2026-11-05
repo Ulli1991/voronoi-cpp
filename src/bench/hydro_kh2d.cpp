@@ -3,7 +3,7 @@
 //
 //   hydro_kh2d <N> [--moving] [--order=0|1] [--dt=luna|arepo|fixed] [--courant=<c>] [--fixed-dt=<dt>]
 //              [--riemann=hllc|hll] [--limiter=face|cell|none] [--update=face|cell] [--jitter=<spacings>]
-//              [--bulk=<u>] [--t-end=<t>] [--steps=<max>] [--repeats=<r>] [--phases] [--memory] [--out=<prefix>]
+//              [--two-flux] [--bulk=<u>] [--t-end=<t>] [--steps=<max>] [--repeats=<r>] [--phases] [--memory] [--out=<prefix>]
 //
 // The setup is LUNA's KH-McNally-2D (ic_generation/kh_mcnally.py): the unit
 // box, rho and V_x in two exponential shear layers (eqs. 1, 3; L = 0.025,
@@ -17,6 +17,9 @@
 // test_hydro_hard_mcnally_kh.py:52-61); K = max rho V_y^2 / 2. Observing is
 // not timed. --dt: LUNA's rule, default Courant 0.8; AREPO's, default 0.3; or a
 // constant. --steps stops after that many steps (throughput; no observations).
+//
+// --two-flux: AREPO next generation's two flux computations per step
+// (moving mesh, order 1, per-face; FiniteVolume::step_two_flux).
 //
 // Every run is printed, the fastest gives the summary, in M cell updates/s =
 // N^2 * steps / stepping time; the final state hash must agree between runs.
@@ -60,7 +63,7 @@ bool has(int argc, char** argv, const char* name) {
 struct Options {
     int n = 0, order = 1, steps = 0, repeats = 1;
     double jitter = 0, bulk = 0, courant = 0.8, fixed_dt = 0, t_end = 1.5;
-    bool moving = false, phases = false, memory = false, fixed = false;
+    bool moving = false, phases = false, memory = false, fixed = false, two_flux = false;
     hydro::StepRule rule = hydro::StepRule::luna;
     hydro::Limiter limiter = hydro::Limiter::face_centroid;
     hydro::Update update = hydro::Update::per_face;
@@ -160,6 +163,7 @@ int run(const Options& o) {
         Fv fv(exec, mesh, hydro::Gas{gas_gamma}, o.order, o.update, o.limiter,
               o.moving ? hydro::Motion::moving : hydro::Motion::static_mesh);
         if (o.rule == hydro::StepRule::luna) fv.set_step_rule(hydro::StepRule::luna);
+        if (o.two_flux) fv.set_two_flux(true);
         {
             auto q = Kokkos::create_mirror_view(fv.state());
             auto volume = Kokkos::create_mirror_view(mesh.volume());
@@ -249,10 +253,10 @@ int run(const Options& o) {
         }
     }
     const std::string mesh_kind = o.moving ? "moving" : "static";
-    std::printf("ours: N=%d mesh=%s order=%d solver=%s limiter=%s dt=%s courant=%g jitter=%g bulk=%g update=%s steps=%lld "
+    std::printf("ours: N=%d mesh=%s two_flux=%d order=%d solver=%s limiter=%s dt=%s courant=%g jitter=%g bulk=%g update=%s steps=%lld "
                 "wall_s=%.4f build_ms=%.2f M_cell_updates_per_s=%.1f same_hash=%d mesh_rebuilds=%lld stuck=%lld host_patches=%lld "
                 "device_flips=%lld M_final=%.8e\n",
-                o.n, mesh_kind.c_str(), o.order, o.riemann.c_str(),
+                o.n, mesh_kind.c_str(), o.two_flux ? 1 : 0, o.order, o.riemann.c_str(),
                 o.limiter == hydro::Limiter::face_centroid ? "face" : o.limiter == hydro::Limiter::cell_centroid ? "cell" : "none",
                 o.dt.c_str(), o.courant, o.jitter, o.bulk, o.update == hydro::Update::per_face ? "face" : "cell", steps_best, best,
                 build_ms, n * double(steps_best) / best * 1e-6, same ? 1 : 0, stats_best.rebuilds, stats_best.stuck,
@@ -285,6 +289,7 @@ int main(int argc, char** argv) {
     o.moving = has(argc, argv, "--moving");
     o.phases = has(argc, argv, "--phases");
     o.memory = has(argc, argv, "--memory");
+    o.two_flux = has(argc, argv, "--two-flux");
     o.order = std::stoi(flag(argc, argv, "--order", "1"));
     o.dt = flag(argc, argv, "--dt", "luna");
     o.courant = std::stod(flag(argc, argv, "--courant", o.dt == "arepo" ? "0.3" : "0.8"));

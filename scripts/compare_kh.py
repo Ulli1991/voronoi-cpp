@@ -46,7 +46,7 @@ def timings(logs):
             if m.group(1) == "luna":
                 key = ("luna-bulk" + d["bulk"]) if float(d.get("bulk", 0)) != 0 else "luna"
             else:
-                key = d["mesh"] + ("-arepo" if d["dt"] == "arepo" else "") + (f"-jitter{d['jitter']}" if float(d["jitter"]) else "")
+                key = d["mesh"] + ("-twoflux" if d.get("two_flux") == "1" else "") + ("-arepo" if d["dt"] == "arepo" else "") + (f"-jitter{d['jitter']}" if float(d["jitter"]) else "")
                 key += f"-bulk{d['bulk']}" if float(d["bulk"]) else ""
             out[(key, n)] = (float(d["wall_s"]), int(d["steps"]), float(d["M_cell_updates_per_s"]))
     return out
