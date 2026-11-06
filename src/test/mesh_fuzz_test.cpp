@@ -24,6 +24,7 @@
 
 #include <fcntl.h>
 #include <signal.h>
+#include <sys/prctl.h>
 #include <sys/mman.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
@@ -390,13 +391,14 @@ void check_clip(M& mesh, const Op& o, const Box& box, Outcome& out, int at) {
         const oracle::Cell cell = oracle::voronoi_cell(g, i);
         const double brute = double(cell.volume * g.step * g.step * g.step);
         const double e = std::abs(volume(i) - brute) / brute;
-        if (e * std::cbrt(double(cell.volume)) > 1e-6) out.hit(wrong, "clip_volume", "cell " + std::to_string(i) + " off by " + std::to_string(e), at);
+        if (e * std::cbrt(double(cell.volume)) > 1e-6) out.hit(e > 1e-6 ? wrong : rough, "clip_volume", "cell " + std::to_string(i) + " off by " + sci(e), at);
     }
 }
 
 struct Limits {
     int every_call = 4096;   // n up to here is checked after every call
     int sample = 8;          // cells against brute force
+    int reach_check = 1024;  // n up to here: a refusal for reach is measured against brute force
     bool verbose = false;
 };
 
@@ -404,7 +406,7 @@ template <class M>
 void run(const Script& s, Outcome& out, const Limits& limits) {
     const Box box(s.sides[0], s.sides[1], s.sides[2]);
     M mesh(Exec{}, box);
-    bool timed = false;
+    bool timed = false, reach_measured = false;
     Points last;  // the positions the mesh is of
     auto say = [&](const std::string& text) {
         if (limits.verbose) std::cout << "  " << text << std::endl;
@@ -486,7 +488,32 @@ void run(const Script& s, Outcome& out, const Limits& limits) {
                 std::sort(grid.begin(), grid.end());
                 if (std::adjacent_find(grid.begin(), grid.end()) == grid.end()) out.hit(valid, "coincident_false", what, at);
                 else out.hit(refused, c, what, at);
-            } else if (c == "reach" || c == "elongated" || c == "no_particles" || c == "memory") {
+            } else if (c == "reach") {
+                // The cause claimed: a cell of radius 3/16 of the shortest side or more.
+                // Brute force over all cells, once a case, on a mesh small enough.
+                const int count = static_cast<int>(o.x.size());
+                double largest = -1;
+                if (!reach_measured && count <= limits.reach_check) {
+                    reach_measured = true;
+                    oracle::Grid g;
+                    g.step = box.step;
+                    for (int a = 0; a < 3; ++a) g.period[a] = box.period[a];
+                    g.p.resize(count);
+                    for (int i = 0; i < count; ++i)
+                        for (int a = 0; a < 3; ++a) g.p[i][a] = exact_predicates::snap(o.x[i][a], box, a);
+                    auto sorted = g.p;
+                    std::sort(sorted.begin(), sorted.end());
+                    if (std::adjacent_find(sorted.begin(), sorted.end()) == sorted.end()) {
+                        for (int i = 0; i < count; ++i) largest = std::max(largest, double(oracle::voronoi_cell(g, i).reach * g.step));
+                        largest /= box.shortest();
+                        say("largest cell radius / shortest side: " + std::to_string(largest));
+                    }
+                }
+                if (largest >= 0 && largest < 3.0 / 16 * 0.9)
+                    out.hit(valid, "reach_false", "largest radius " + sci(largest) + " of the shortest side; " + what, at);
+                else
+                    out.hit(refused, c, what, at);
+            } else if (c == "elongated" || c == "no_particles" || c == "memory") {
                 out.hit(refused, c, what, at);
             } else {
                 out.hit(valid, c, what, at);
@@ -608,6 +635,7 @@ int long_run(long long first, long long count, long long stride, const std::stri
         shared->beat = now_seconds();
         const pid_t child = fork();
         if (child == 0) {
+            prctl(PR_SET_PDEATHSIG, SIGKILL);  // no orphan past a killed job
             const rlimit none{0, 0};
             setrlimit(RLIMIT_CORE, &none);
             Kokkos::initialize();

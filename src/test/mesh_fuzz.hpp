@@ -197,8 +197,8 @@ struct Profile {
 };
 inline Profile profile_of(std::uint64_t seed) {
     static const Profile profiles[] = {
-        {"small", 8, 150, 2000, 6},      // the long CPU runs
-        {"api", 16, 216, 1000, 16},      // long call sequences
+        {"small", 8, 600, 2000, 6},      // the long CPU runs
+        {"api", 16, 600, 1000, 16},      // long call sequences
         {"medium", 32, 2000, 32768, 4},  // long CPU runs and the A100
         {"large", 1000000, 32768, 262144, 3},
         {"huge", 1000000, 1000000, 4000000, 2},  // the A100
@@ -928,7 +928,7 @@ inline Script make_script(std::uint64_t seed) {
         s.ops.push_back(std::move(o));
     };
     const double extras = api ? 0.5 : 0.15;
-    if (rng.chance(0.2)) add(Op::fallback, rng.below(3));
+    if (rng.chance(0.2)) add(Op::fallback, rng.chance(0.1) ? 1 : 2 * rng.below(2));
     add_x(rng.chance(0.2) ? Op::rebuild : Op::update, x);
     Points before = x, now = x;
     s.label += " steps:";
@@ -936,7 +936,7 @@ inline Script make_script(std::uint64_t seed) {
     for (int t = 0; t < steps; ++t) {
         if (rng.chance(0.5)) add(Op::cells);
         if (rng.chance(extras)) add(Op::scribble, rng.chance(0.5) ? rng.range(1, 4096) : rng.range(4096, 1 << 22));
-        if (rng.chance(extras)) add(Op::fallback, rng.below(3));
+        if (rng.chance(extras)) add(Op::fallback, rng.chance(0.1) ? 1 : 2 * rng.below(2));
         if (rng.chance(extras / 3)) add(Op::rounds, rng.chance(0.5) ? rng.range(1, 4) : 1000);
         if (rng.chance(extras / 2)) add(Op::timed);
         if (rng.chance(extras / 2)) {
