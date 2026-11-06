@@ -545,6 +545,16 @@ void run(const Script& s, Outcome& out, const Limits& limits) {
                 " host=" + std::to_string(report.host_flips + report.host_rebuilds) + " rebuilt=" + std::to_string(report.rebuilt) +
                 (r.ok() ? " exact" : " NOT EXACT " + r.text()));
             if (!r.ok()) {
+                if (limits.verbose) {  // for arbitration by exact arithmetic outside this program
+                    const auto volume = support::to_host(mesh.volume());
+                    const auto g = mesh_check::grid_of(mesh);
+                    const int stride = std::max(1, n / limits.sample);
+                    for (int i = 0; i < n; i += stride) {
+                        char text[96];
+                        std::snprintf(text, sizeof text, "cell %d volume %.17g brute %.17g", i, volume(i), double(oracle::voronoi_cell(g, i).volume * g.step * g.step * g.step));
+                        say(text);
+                    }
+                }
                 // What failed, in the order a reader would look.
                 const auto& t = r.tets;
                 const char* what = t.ambiguous ? "ambiguous" : t.flat ? "flat" : t.inverted ? "inverted" : t.unpaired ? "unpaired"
