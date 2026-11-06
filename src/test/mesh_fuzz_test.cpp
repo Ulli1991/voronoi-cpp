@@ -38,6 +38,8 @@
 #include <iostream>
 #include <set>
 
+extern "C" void __gcov_dump() __attribute__((weak));  // in a coverage build
+
 namespace {
 
 using namespace mesh_fuzz;
@@ -657,6 +659,7 @@ int long_run(long long first, long long count, long long stride, const std::stri
             Kokkos::initialize();
             work(shared, results, last, stride, deadline);
             Kokkos::finalize();
+            if (__gcov_dump) __gcov_dump();  // _exit skips it
             _exit(0);
         }
         int status = 0;
