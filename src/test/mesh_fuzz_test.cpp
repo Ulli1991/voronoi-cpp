@@ -543,6 +543,11 @@ void run(const Script& s, Outcome& out, const Limits& limits) {
         out.rebuilt += report.rebuilt;
         last = o.x;
         hash_mesh(mesh, out);
+        if (limits.verbose) {  // to find the first call where two builds differ
+            char text[64];
+            std::snprintf(text, sizeof text, "hash %d %016" PRIx64, at, out.hash);
+            std::cout << "  " << text << std::endl;
+        }
         check_snap(mesh, o.x, out, at);
         check_faces(mesh, report, out, at);
         const int n = mesh.particles();

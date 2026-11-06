@@ -741,7 +741,7 @@ struct Field {
     Point velocity(const Point& q) const {  // q in fractions of the box
         constexpr double tau = 2 * M_PI;
         Point v{};
-        const double x = tau * q[0], y = tau * q[1], z = tau * q[2];
+        const double x = tau * q[0], y = tau * q[1];
         switch (kind) {
             case 0: v = {std::sin(y), 0, 0}; break;                               // shear
             case 1: v = {-std::sin(y) * std::cos(x), std::sin(x) * std::cos(y), 0}; break;  // vortex
