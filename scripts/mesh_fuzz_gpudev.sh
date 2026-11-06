@@ -25,6 +25,6 @@ for w in $(seq 0 $((workers - 1))); do
     # Seeds first, first + stride, ... : no two workers of any task share one.
     first=$((base + 1 + task * workers + w))
     "$build/mesh_fuzz_test" run --first="$first" --stride=$((workers * 64)) --count=100000000 \
-        --results="$out/results/t${task}_w${w}.txt" --seconds="$seconds" --timeout=120 &
+        --results="$out/results/t${task}_w${w}.txt" --seconds="$seconds" --timeout=30 &
 done
 wait

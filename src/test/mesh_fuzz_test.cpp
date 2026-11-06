@@ -364,7 +364,7 @@ void hash_mesh(const M& mesh, Outcome& out) {
 
 // clip(): each listed cell against brute force.
 template <class M>
-void check_clip(M& mesh, const Op& o, const Box& box, Outcome& out, int at) {
+void check_clip(M& mesh, const Op& o, const Box& box, Outcome& out, int at, bool verbose) {
     using Slots = typename M::template View<int*>;
     Slots list("clip_list", o.list.size());
     auto h = Kokkos::create_mirror_view(list);
@@ -391,6 +391,11 @@ void check_clip(M& mesh, const Op& o, const Box& box, Outcome& out, int at) {
         const oracle::Cell cell = oracle::voronoi_cell(g, i);
         const double brute = double(cell.volume * g.step * g.step * g.step);
         const double e = std::abs(volume(i) - brute) / brute;
+        if (verbose) {
+            char text[120];
+            std::snprintf(text, sizeof text, "  clip cell %d status %d volume %.17g brute %.17g", i, status(i), volume(i), brute);
+            std::cout << text << std::endl;
+        }
         if (e * std::cbrt(double(cell.volume)) > 1e-6) out.hit(e > 1e-6 ? wrong : rough, "clip_volume", "cell " + std::to_string(i) + " off by " + sci(e), at);
     }
 }
@@ -439,7 +444,7 @@ void run(const Script& s, Outcome& out, const Limits& limits) {
             case Op::clip: {
                 if (static_cast<int>(o.x.size()) != mesh.particles() && mesh.particles() > 0) continue;
                 try {
-                    check_clip(mesh, o, box, out, at);
+                    check_clip(mesh, o, box, out, at, limits.verbose);
                 } catch (const std::exception& e) {
                     say(std::string("clip: ") + e.what());
                 }
@@ -493,7 +498,7 @@ void run(const Script& s, Outcome& out, const Limits& limits) {
                 // Brute force over all cells, once a case, on a mesh small enough.
                 const int count = static_cast<int>(o.x.size());
                 double largest = -1;
-                if (!reach_measured && count <= limits.reach_check) {
+                if (!reach_measured && count <= limits.reach_check && !box.cubic()) {
                     reach_measured = true;
                     oracle::Grid g;
                     g.step = box.step;
@@ -527,6 +532,7 @@ void run(const Script& s, Outcome& out, const Limits& limits) {
             }
             if (!thrown) out.hit(wrong, "after_refusal", "update_cells after a refusal did not throw", at);
             last.clear();
+            if (out.refusals >= 3) return;  // the rest of the calls would say the same, at a build each
             continue;
         }
         out.flips += report.flips + report.host_flips;

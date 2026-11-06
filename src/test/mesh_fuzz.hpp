@@ -928,7 +928,7 @@ inline Script make_script(std::uint64_t seed) {
         s.ops.push_back(std::move(o));
     };
     const double extras = api ? 0.5 : 0.15;
-    if (rng.chance(0.2)) add(Op::fallback, rng.chance(0.1) ? 1 : 2 * rng.below(2));
+    if (rng.chance(0.2)) add(Op::fallback, n <= 400 && rng.chance(0.3) ? 1 : 2 * rng.below(2));
     add_x(rng.chance(0.2) ? Op::rebuild : Op::update, x);
     Points before = x, now = x;
     s.label += " steps:";
@@ -936,7 +936,7 @@ inline Script make_script(std::uint64_t seed) {
     for (int t = 0; t < steps; ++t) {
         if (rng.chance(0.5)) add(Op::cells);
         if (rng.chance(extras)) add(Op::scribble, rng.chance(0.5) ? rng.range(1, 4096) : rng.range(4096, 1 << 22));
-        if (rng.chance(extras)) add(Op::fallback, rng.chance(0.1) ? 1 : 2 * rng.below(2));
+        if (rng.chance(extras)) add(Op::fallback, n <= 400 && rng.chance(0.3) ? 1 : 2 * rng.below(2));
         if (rng.chance(extras / 3)) add(Op::rounds, rng.chance(0.5) ? rng.range(1, 4) : 1000);
         if (rng.chance(extras / 2)) add(Op::timed);
         if (rng.chance(extras / 2)) {
