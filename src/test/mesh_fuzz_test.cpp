@@ -592,6 +592,280 @@ void run_script(const Script& s, Outcome& out, const Limits& limits) {
     }
 }
 
+// --------------------------------------------------------------- 1D and 2D
+
+// Seeds of profile digits 5 (1D) and 6 (2D) have no Script: they reproduce
+// from the seed and are not shrunk.
+int dimension_of(std::uint64_t seed) {
+    const std::uint64_t digit = seed / 1000000000000ULL;
+    return digit == 5 ? 1 : digit == 6 ? 2 : 3;
+}
+
+void run_1d(std::uint64_t seed, Outcome& out, std::string& label, bool verbose) {
+    using Mesh1 = voronoi::Mesh<1, Exec>;
+    using X1 = Kokkos::View<double* [1], Memory>;
+    Rng rng(seed);
+    const bool periodic = rng.chance(0.6);
+    const double side = rng.chance(0.5) ? 1.0 : rng.between(1, 10) * std::pow(10.0, rng.range(-9, 9));
+    const int n = static_cast<int>(rng.log_between(3, 20000));
+    label = std::string(periodic ? "periodic" : "walls") + " n=" + std::to_string(n);
+    const sorted_mesh::Grid grid(side);
+    std::vector<double> x(n);
+    const int kind = rng.below(5);
+    for (int i = 0; i < n; ++i) {
+        double u = rng.unit();
+        if (kind == 1) u = (i + 0.5) / n;                                               // a lattice
+        if (kind == 2) u = 0.5 + 1e-6 * (rng.unit() - 0.5);                             // a clump
+        if (kind == 3) u = rng.below(std::max(2, n / 4)) / double(std::max(2, n / 4));  // doubled points
+        if (kind == 4 && i % 2) u = rng.chance(0.5) ? 0 : std::nextafter(1.0, 0.0);     // at the ends
+        x[i] = std::min(u * side, std::nextafter(side, 0.0));
+    }
+    const auto ends = periodic ? voronoi::Ends::periodic : voronoi::Ends::walls;
+    Mesh1 mesh(Exec{}, side, ends);
+    auto to_view = [&](const std::vector<double>& v) {
+        X1 d("x", v.size());
+        auto h = Kokkos::create_mirror_view(d);
+        for (std::size_t i = 0; i < v.size(); ++i) h(i, 0) = v[i];
+        Kokkos::deep_copy(d, h);
+        return d;
+    };
+    const int steps = rng.range(1, 8);
+    for (int t = 0; t <= steps; ++t) {
+        ++out.calls;
+        mesh.update(to_view(x));
+        mesh.update_cells();
+        const long long P = sorted_mesh::Grid::period;
+        std::vector<std::pair<long long, int>> order(n);
+        for (int i = 0; i < n; ++i) {
+            const long long k = static_cast<long long>(std::floor(x[i] / grid.step));
+            order[i] = {periodic ? ((k % P) + P) % P : std::clamp(k, 0LL, P - 1), i};
+        }
+        std::sort(order.begin(), order.end());
+        const auto volume = support::to_host(mesh.volume());
+        long long differ = 0;
+        for (int s = 0; s < n; ++s) {
+            // Twice the cell, in grid steps, from the integers.
+            long long left, right;
+            if (periodic) {
+                left = s > 0 ? order[s].first - order[s - 1].first : order[0].first + P - order[n - 1].first;
+                right = s + 1 < n ? order[s + 1].first - order[s].first : order[0].first + P - order[n - 1].first;
+            } else {
+                left = s > 0 ? order[s].first - order[s - 1].first : 2 * order[0].first;
+                right = s + 1 < n ? order[s + 1].first - order[s].first : 2 * (P - order[n - 1].first);
+            }
+            differ += volume(order[s].second) != static_cast<double>(left + right) * (0.5 * grid.step);
+        }
+        if (differ > 0) {
+            double total = 0;
+            for (int i = 0; i < n; ++i) total += volume(i);
+            out.hit(wrong, "volume_1d", std::to_string(differ) + " cells, step " + std::to_string(t) + ", volumes sum to " + sci(total / side) + " of the line", t);
+            return;
+        }
+        Mesh1 fresh(Exec{}, side, ends);
+        fresh.update(to_view(x));
+        fresh.update_cells();
+        const auto again = support::to_host(fresh.volume());
+        for (int i = 0; i < n; ++i)
+            if (again(i) != volume(i)) {
+                out.hit(bits, "fresh_1d", "cell " + std::to_string(i), t);
+                break;
+            }
+        ++out.exact_calls;
+        const double d = rng.log_between(grid.step, side);
+        const bool all = rng.chance(0.5);
+        for (double& q : x) {
+            if (all || rng.chance(0.1)) q += rng.between(-d, d);
+            q = periodic ? q - side * std::floor(q / side) : std::clamp(q, 0.0, std::nextafter(side, 0.0));
+            if (q >= side) q = 0;
+        }
+    }
+    if (verbose) std::cout << label << std::endl;
+}
+
+// The cell of particle i in integer grid steps by half planes, long double, 25 images.
+long double area_2d(const std::vector<std::array<long long, 2>>& p, int i, const long long* period) {
+    using V = std::array<long double, 2>;
+    const long double h = 2.0L * (period[0] + period[1]);
+    std::vector<V> poly{{-h, -h}, {h, -h}, {h, h}, {-h, h}};
+    std::vector<std::array<long double, 3>> cuts;
+    for (std::size_t j = 0; j < p.size(); ++j)
+        for (int u = -2; u <= 2; ++u)
+            for (int v = -2; v <= 2; ++v) {
+                if (static_cast<int>(j) == i && u == 0 && v == 0) continue;
+                const long double dx = (long double)(p[j][0] - p[i][0] + u * period[0]);
+                const long double dy = (long double)(p[j][1] - p[i][1] + v * period[1]);
+                cuts.push_back({dx * dx + dy * dy, dx, dy});
+            }
+    std::sort(cuts.begin(), cuts.end());
+    long double reach = h * h * 4;
+    for (const auto& c : cuts) {
+        if (c[0] > 4 * reach) break;
+        std::vector<V> kept;
+        const std::size_t m = poly.size();
+        for (std::size_t k = 0; k < m; ++k) {
+            const V& a = poly[k];
+            const V& b = poly[(k + 1) % m];
+            const long double sa = a[0] * c[1] + a[1] * c[2] - c[0] / 2, sb = b[0] * c[1] + b[1] * c[2] - c[0] / 2;
+            if (sa <= 0) kept.push_back(a);
+            if ((sa < 0 && sb > 0) || (sa > 0 && sb < 0)) {
+                const long double t = sa / (sa - sb);
+                kept.push_back({a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])});
+            }
+        }
+        poly.swap(kept);
+        reach = 0;
+        for (const V& q : poly) reach = std::max(reach, q[0] * q[0] + q[1] * q[1]);
+    }
+    long double twice = 0;
+    for (std::size_t k = 0; k < poly.size(); ++k) {
+        const V& a = poly[k];
+        const V& b = poly[(k + 1) % poly.size()];
+        twice += a[0] * b[1] - a[1] * b[0];
+    }
+    return twice / 2;
+}
+
+void run_2d(std::uint64_t seed, Outcome& out, std::string& label, bool verbose) {
+    using Mesh2 = voronoi::Mesh<2, Exec>;
+    using Box2 = exact_predicates::BoxN<2>;
+    using X2 = Kokkos::View<double* [2], Memory>;
+    Rng rng(seed);
+    const double lx = rng.chance(0.5) ? 1.0 : rng.between(1, 10) * std::pow(10.0, rng.range(-9, 9));
+    const double ratio = rng.chance(0.6) ? 1.0 : rng.chance(0.5) ? 0.5 : rng.between(0.2, 1);
+    const Box2 box(lx, lx * ratio);
+    const int n = static_cast<int>(rng.log_between(rng.chance(0.1) ? 4 : 200, 4000));
+    const int kind = rng.below(7);
+    label = "2d kind" + std::to_string(kind) + " n=" + std::to_string(n) + " ratio=" + sci(ratio);
+    using P2 = std::array<double, 2>;
+    std::vector<P2> x(n);
+    const int rows = std::max(2, static_cast<int>(std::sqrt(double(n))));
+    for (int i = 0; i < n; ++i) {
+        double u = rng.unit(), v = rng.unit();
+        switch (kind) {
+            case 1:  // a lattice
+                u = ((i % rows) + 0.5) / rows;
+                v = (((i / rows) % rows) + 0.5) / rows;
+                break;
+            case 2:  // hexagonal
+                u = frac(((i % rows) + ((i / rows) & 1) * 0.5) / rows);
+                v = (((i / rows) % rows) + 0.5) / rows;
+                break;
+            case 3:  // a clump
+                if (i % 2) {
+                    u = 0.5 + 1e-5 * rng.normal();
+                    v = 0.3 + 1e-5 * rng.normal();
+                }
+                break;
+            case 4:  // a circle
+                if (i % 3 == 0) {
+                    const double a = i * 2 * M_PI / n;
+                    u = 0.5 + 0.2 * std::cos(a);
+                    v = 0.5 + 0.2 * std::sin(a);
+                }
+                break;
+            case 5:  // on the edges
+                if (i % 2) u = rng.chance(0.5) ? 0 : 1 - 1e-9;
+                break;
+            case 6:  // near pairs
+                if (i > 0 && i % 4 == 0) {
+                    u = x[i - 1][0] / box.side[0] + rng.range(-3, 3) * box.step / box.side[0];
+                    v = x[i - 1][1] / box.side[1];
+                }
+                break;
+            default: break;
+        }
+        x[i] = {frac(u) * box.side[0], frac(v) * box.side[1]};
+        for (int a = 0; a < 2; ++a) x[i][a] = std::min(x[i][a], std::nextafter(box.side[a], 0.0));
+    }
+    Mesh2 mesh(Exec{}, box);
+    if (rng.chance(0.2)) mesh.set_fallback(rng.chance(0.5) ? voronoi::Fallback::rebuild : voronoi::Fallback::cheapest);
+    auto to_view = [&](const std::vector<P2>& v) {
+        X2 d("x", v.size());
+        auto h = Kokkos::create_mirror_view(d);
+        for (std::size_t i = 0; i < v.size(); ++i)
+            for (int a = 0; a < 2; ++a) h(i, a) = v[i][a];
+        Kokkos::deep_copy(d, h);
+        return d;
+    };
+    const int steps = rng.range(1, 6);
+    for (int t = 0; t <= steps; ++t) {
+        ++out.calls;
+        voronoi::Report report;
+        try {
+            report = mesh.update(to_view(x));
+        } catch (const std::exception& e) {
+            ++out.refusals;
+            const std::string what = e.what(), c = category(what);
+            if (verbose) std::cout << "refused: " << what << std::endl;
+            out.hit(c == "unknown" ? valid : refused, c, what, t);
+            if (mesh.faces() != 0) out.hit(wrong, "after_refusal", "a refused update left a mesh", t);
+            if (out.refusals >= 3) return;
+        }
+        if (mesh.particles() > 0) {
+            mesh.update_cells();
+            const auto volume = support::to_host(mesh.volume());
+            const auto q = support::to_host(mesh.positions());
+            const long long period[2] = {box.period[0], box.period[1]};
+            std::vector<std::array<long long, 2>> g(n);
+            for (int i = 0; i < n; ++i) g[i] = {std::llround(q(i, 0) / box.step), std::llround(q(i, 1) / box.step)};
+            double total = 0, worst = 0;
+            for (int i = 0; i < n; ++i) {
+                total += volume(i);
+                if (!std::isfinite(volume(i)) || !(volume(i) > 0)) out.hit(wrong, "volume_2d", "cell " + std::to_string(i), t);
+            }
+            if (std::abs(total / (box.side[0] * box.side[1]) - 1) > 1e-10) out.hit(wrong, "total_2d", sci(total), t);
+            const int stride = std::max(1, n / 16);
+            for (int i = 0; i < n; i += stride) {
+                const double brute = double(area_2d(g, i, period) * box.step * box.step);
+                worst = std::max(worst, std::abs(volume(i) / brute - 1));
+            }
+            if (worst > 1e-6) out.hit(wrong, "brute_2d", "cell off by " + sci(worst), t);
+            else if (worst > 1e-9) out.hit(rough, "brute_2d", "cell off by " + sci(worst), t);
+            if (!report.rebuilt) {
+                Mesh2 fresh(Exec{}, box);
+                try {
+                    fresh.update(to_view(x));
+                    fresh.update_cells();
+                    const auto again = support::to_host(fresh.volume());
+                    for (int i = 0; i < n; ++i)
+                        if (again(i) != volume(i)) {
+                            out.hit(bits, "fresh_2d", "cell " + std::to_string(i), t);
+                            break;
+                        }
+                } catch (const std::exception&) {
+                }
+            }
+            if (out.kind >= wrong) return;
+            ++out.exact_calls;
+            out.flips += report.flips;
+        }
+        const double spacing = std::sqrt(box.side[0] * box.side[1] / n);
+        const double d = rng.chance(0.07) ? rng.between(0.2, 1.1) * box.shortest() : rng.log_between(box.step, 3 * spacing);
+        const int motion = rng.below(4);
+        for (auto& p : x) {
+            if (motion == 0 || (motion == 1 && rng.chance(0.1))) {
+                p[0] += rng.between(-d, d);
+                p[1] += rng.between(-d, d);
+            } else if (motion == 2) {
+                p[0] += d * std::sin(2 * M_PI * p[1] / box.side[1]);
+            }
+            for (int a = 0; a < 2; ++a) {
+                p[a] -= box.side[a] * std::floor(p[a] / box.side[a]);
+                if (p[a] >= box.side[a]) p[a] = 0;
+            }
+        }
+    }
+}
+
+void run_low(std::uint64_t seed, Outcome& out, std::string& label, bool verbose) {
+    try {
+        if (dimension_of(seed) == 1) run_1d(seed, out, label, verbose);
+        else run_2d(seed, out, label, verbose);
+    } catch (const std::exception& e) {
+        out.hit(valid, category(e.what()), e.what(), 0);
+    }
+}
+
 // ------------------------------------------------------------------ long runs
 
 struct Shared {
@@ -620,6 +894,13 @@ void work(Shared* shared, const std::string& results, long long last, long long 
         shared->seed = seed;
         shared->beat = now_seconds();
         const double t0 = now_seconds();
+        if (dimension_of(static_cast<std::uint64_t>(seed)) != 3) {
+            Script s;
+            Outcome o;
+            run_low(static_cast<std::uint64_t>(seed), o, s.label, false);
+            line(f, seed, class_name[o.kind], &s, &o, now_seconds() - t0);
+            continue;
+        }
         const Script s = make_script(static_cast<std::uint64_t>(seed));
         Outcome o;
         run_script(s, o, limits);
@@ -894,6 +1175,13 @@ int main(int argc, char** argv) {
     Kokkos::ScopeGuard guard;
     if (mode == "one" || mode == "case") {
         if (argc < 3) return 2;
+        if (mode == "one" && dimension_of(std::stoull(argv[2])) != 3) {
+            Outcome o;
+            std::string label;
+            run_low(std::stoull(argv[2]), o, label, true);
+            std::cout << "label " << label << "\noutcome " << o.signature << "\ndetail " << o.detail << std::endl;
+            return 0;
+        }
         const Script s = mode == "one" ? make_script(std::stoull(argv[2])) : load(argv[2]);
         const std::string dump = option(argc, argv, "dump", "");
         if (!dump.empty()) save(s, dump);
