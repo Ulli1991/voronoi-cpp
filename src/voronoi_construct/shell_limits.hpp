@@ -52,6 +52,8 @@ enum : int {
     rounds_r8,        // rounds if only those cells were read
     clips_p1,         // clips whose particle lies in a vertex ball of the cell at its turn
     clips_r8,         // clips the bounding box of the cell at their turn does not rule out
+    side_tests,       // vertex side tests of the clips
+    side_fallbacks,   // of those, decided in double because the float filter was unsure
     count
 };
 }  // namespace measure
