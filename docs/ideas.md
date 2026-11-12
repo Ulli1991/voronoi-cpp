@@ -89,6 +89,7 @@ Status: **done** (in the code), **next** (first in line), **open** (a real candi
 | J2, J3 | Regularisation aware of hydro error and of mesh cost | accuracy per GPU second | see luna-cpp's ideas | research |
 | J4, O2 | Differentiable moving mesh; space-time cells | adjoints, exact time-centring | see luna-cpp's ideas | research |
 | R19 | Recompute only what changed: track which geometry, reconstructions and fluxes a step invalidates | less work per step | the share of quantities unchanged between steps, as an upper bound | research |
+| A1 | LAMMPS `compute voronoi/atom/kk`: the mesh as a GPU replacement for voro++ in the atomistic code (the CPC paper's MD application) | per-atom Voronoi analysis 4 to 15 times faster than a 72-rank CPU node, face counts equal to voro++ | done as a scout: research_notes/lammps_voronoi_2026-11-12.md; first version is glue only (periodic orthogonal, one GPU), then changing box, face rings, gather over ranks | research |
 
 ## Benchmark discipline
 
