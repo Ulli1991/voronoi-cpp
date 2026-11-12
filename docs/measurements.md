@@ -121,6 +121,44 @@ With the R8 box in use the work falls as counted (job 32222999: particles read 7
 
 Rigour of the variants: a bound skipped a grid cell or particle only with a margin above rounding (the cell widened by 64 ε of the longest side; the ball box widened by 2^-14 R, above the rounding of 64 later cuts, which stay in the hull of the current vertices); a cut whose new vertex lies past its kept end (that end within the tolerance outside) would send a cell that skipped anything to the thread kernel. None of this is in the library: the branch keeps the counters only, and the plain build's kernel is the same SASS as main's.
 
+### Cheaper clipping arithmetic: float side filter, lean double cut, 32-slot cells (2026-11-12)
+
+Branch `clip-arith`; the prototypes are in commit `e2966b1` (`VORONOI_CLIP_VARIANT`, one binary for all), the branch head keeps main's library. One A100, 2,097,152 cells, `construct_ms` median of 2 × 5 rebuilds with main in the same job. Jobs 32235501 and 32235644 ran on a `gpudev` node that held 1095 MHz under load (main there: 32.5 M cells/s jittered against 38.7 at 1305 MHz), job 32235777 on `gpu1` at 1305 MHz; the changes are against main in the same job. Script `scripts/clip_arith_a100.sh`, tables by `scripts/clip_arith_*.py`; logs in `jobs/` of the `voronoi-cpp-arith` worktree on Raven.
+
+**Where a clip's instructions go** (Nsight Compute source counters on main, job 32235393, warp instructions per cell; `scripts/clip_arith_by_region.py`). Jittered: 9611 per cell, 21.9 clips and 16.0 cuts; uniform: 15128, 48.0 clips and 17.9 cuts. The clip itself, without the walk, sort and faces, is about 240 instructions a clip on jittered input: the side test 37 a clip, and per cut the new vertices 93 (25 of them the double division), the crossing edges 79 and the adjacency and slots 34, plus ballots, reductions and maxima in the helpers. By kind over the whole kernel: double arithmetic (DFMA, DMUL, DADD, DSETP) 13 % of the instructions on jittered input, branches and reconvergence 16 to 18 %, integer bookkeeping and moves (IMAD, LOP3, SHF, PRMT, POPC, ISETP, IADD3, SEL) about half. Stall samples: fixed-latency waits 35 % (jittered) and 29 % (uniform), instruction fetch 13 and 35 %, issue 24 and 16 %; shared memory 10 to 14 %, global memory 5 to 6 %. The clip is bookkeeping and latency, not double arithmetic.
+
+**Variants**, all with the same decisions, vertex bits and slots as main, so the same rings and the same mesh:
+
+- *Lean double* (1): no side array; a new vertex's lane recomputes the two sides of its edge with main's expression, and the radius comes from a stored r2 per vertex (in the side array's place), only when the plane cuts.
+- *Float filter* (2): the lean cut, with the side test in float on float copies of the vertices (in units of the tile width, 768 B more a cell): |float − double side| ≤ 2^-18 (|d|₁ R + |d|²/2) + 2^-120, R bounding every vertex coordinate, and the tolerance 64 ε |d| R widened by 2^-16 either way; a vertex the bound cannot place is tested in double as in main.
+- *32-slot cells* (3, the hybrid of idea C): while every live slot is below 32, one slot per lane, one ballot and no second loop; a cut that would make more than 32 vertices is redone the general way.
+- Occupancy probes: main's clip with 3 KB more scratch a block (4), and with 6 blocks per SM, 80 registers (6).
+
+| M cells/s (change against main) | jittered | uniform | clustered | halo | lattice | wave |
+|---|---|---|---|---|---|---|
+| main, 1095 MHz | 32.5 | 16.1 | 12.6 | 11.6 | 40.9 | 31.2 |
+| lean double (1) | 31.6 (−3 %) | 15.7 (−3 %) | 12.1 (−4 %) | 11.2 (−3 %) | 40.4 (−1 %) | 30.5 (−2 %) |
+| float filter (2), with the lean cut | 26.1 (−20 %) | 11.9 (−26 %) | 9.4 (−25 %) | 8.8 (−24 %) | 31.5 (−23 %) | 24.4 (−22 %) |
+| 32-slot cells (3), with the lean cut | 30.7 (−6 %) | 13.9 (−14 %) | 11.2 (−12 %) | 10.3 (−11 %) | 39.2 (−4 %) | 29.6 (−5 %) |
+| main, 1305 MHz | 38.7 | 19.2 | 15.0 | 13.7 | 48.7 | 37.2 |
+| 3 KB more scratch (4) | 38.3 (−1 %) | 19.0 (−1 %) | 14.8 (−2 %) | 13.6 (−1 %) | 48.1 (−1 %) | 36.8 (−1 %) |
+| 6 blocks per SM, 80 registers (6) | 39.1 (+1 %) | 19.0 (−1 %) | 14.6 (−3 %) | 13.4 (−2 %) | 49.0 (+1 %) | 37.7 (+1 %) |
+
+Nsight Compute of the variants (jobs 32235393, 32235858, 1095 MHz), warp instructions per cell, kernel time per clip over the whole GPU, and the instruction-fetch share of stalls:
+
+| variant | jittered: instructions, ns per clip, fetch | uniform: instructions, ns per clip, fetch |
+|---|---|---|
+| main | 9611, 1.40, 13 % | 15128, 1.26, 35 % |
+| lean double (1) | 9846, 1.44, 13 % | 15089, 1.30, 36 % |
+| float filter (2) | 11432, 1.74, 18 % | 18578, 1.72, 42 % |
+| 32-slot cells (3) | 9369, 1.48, 18 % | 14671, 1.47, 45 % |
+
+**Fallback rate of the float filter** (measurement build, job 32235645), side tests decided in double per side test: jittered 1.7 × 10⁻⁵ (0.006 of 351 a cell), uniform 8 × 10⁻⁶, clustered 2.4 × 10⁻⁵, halo 4.4 × 10⁻⁵, lattice 15 % (32 of 208: the cospherical ties), wave 8.8 %. The filter almost never falls back, and still costs: its test takes about 5 instructions more than main's double test (DMUL, two DFMA, DADD, two compares), and the double pipe was never the limit (FP64 busy 28 to 34 %). The 3 KB of float copies cost only 1 % (variant 4), so the loss is the filter's own instructions and code.
+
+**Mesh.** The lean and float-filter variants give the same `geometry_checksum`, `faces_checksum` and `lists_checksum` as main after the build and two steps at 0.1 spacings, and the same bad tetrahedra and patched cells, on all six inputs at 128³ (job 32235502). The step's `cells_checksum` follows the face numbering and differs between runs of main too.
+
+**What it says.** Fewer double operations or float arithmetic do not make a clip cheaper on the A100: the 32-slot path removes 2.5 to 3 % of the instructions and is still 4 to 14 % slower, because its second copy of the cut raises the instruction-fetch stalls by 5 to 10 points; the lean cut moves work onto the cut's dependent path. The kernel is bound by the latency of the cut's chain (ballots, shared loads, the division, the warp maximum) and by its code size, with 20 warps per SM. A clip that is several times cheaper needs a cut with far less bookkeeping in less code, or no clipping (D); with main's slots and vertex bits fixed by the mesh checks, there is little room inside today's representation. Topology templates (R16) would add code where code size already costs; branches and reconvergence are 16 to 18 % of the instructions, the most they could save, so R16 was not built.
+
 ### Step kernels at today's bytes (2026-11-12)
 
 Branch `step-kernels` against main 5d23b26 (with the re-sort, layout off, and the #48 fix), one A100 at 1305 MHz application clock, double, jittered input, median of steps 2 to 10 over two interleaved runs of each build (scripts `scripts/ab_step_a100.sh`, `scripts/ab_step_tables.py`; logs in `build-cuda/jobs` of the `voronoi-cpp-step` worktree on Raven). The target was the bandwidth ceiling of [measure_2026-11-12.md](measure_2026-11-12.md) at today's bytes: 434 M cells/s for the step at 0.03 spacings, 320 with `update_cells()`, 259 at 0.1. Nothing stored changed.

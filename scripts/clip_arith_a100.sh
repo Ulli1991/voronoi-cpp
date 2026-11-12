@@ -1,7 +1,8 @@
 #!/bin/bash
 # Cheaper clipping arithmetic (branch clip-arith) against main on one A100:
 #   sbatch --export=ALL,DESIGNS="ref new",KINDS=uniform -o jobs/%x-%j.out scripts/clip_arith_a100.sh <mode> [args]
-# Binaries in jobs/: voronoi_bench_ref (main) and voronoi_bench_<tag>; a design is <tag>[:variant] (VORONOI_CLIP_VARIANT).
+# Binaries in jobs/: voronoi_bench_ref (main) and voronoi_bench_<tag> built at e2966b1, whose VORONOI_CLIP_VARIANT picks
+# the prototype; a design is <tag>[:variant].
 #SBATCH -J clip_arith
 #SBATCH -p gpu1
 #SBATCH --gres=gpu:a100:1

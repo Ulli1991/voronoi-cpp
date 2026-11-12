@@ -26,12 +26,6 @@ constexpr int min_blocks_per_sm = 5;
 constexpr std::uint8_t none = 255;
 static_assert(max_planes <= max_vertices, "Polyhedron::crossing is the scratch of Polyhedron::first");
 
-// Float copies of the vertices in units of Kernel::unit, for the filtered side test (clip_lean<true>).
-// Used by: Kernel (scratch after the polyhedra), start_cube, clip_lean.
-struct alignas(16) Floats {
-    float x[max_vertices], y[max_vertices], z[max_vertices];
-};
-
 // One warp's polyhedron. Corners and adjacency hold three 8-bit indices each: corner k is a plane,
 // adjacency k the vertex across the edge from corner k to k + 1. A cut reuses free slots; a 64-bit
 // register mask marks the slots in use.
@@ -41,10 +35,7 @@ struct alignas(16) Polyhedron {
     float nx[max_planes], ny[max_planes], nz[max_planes];
     int neighbour[max_planes];
     double x[max_vertices], y[max_vertices], z[max_vertices];
-    union {
-        double side[max_vertices];  // signed distance to the cutting plane (clip)
-        double r2[max_vertices];    // squared distance from the generator (clip_lean)
-    };
+    double side[max_vertices];  // signed distance to the cutting plane
     std::uint32_t corner[max_vertices];
     std::uint32_t adjacent[max_vertices];
     std::uint8_t free_slots[max_vertices];  // stack of the slots not in use
@@ -132,7 +123,7 @@ __device__ inline void store_byte(std::uint32_t& packed, int k, int value) {
 
 // The starting cube of half-width h around the generator; sets planes and the live-vertex mask.
 // Used by: Kernel (cell setup).
-__device__ inline void start_cube(Polyhedron& c, Floats* f, double h, double unit, int& planes, std::uint64_t& live) {
+__device__ inline void start_cube(Polyhedron& c, double h, int& planes, std::uint64_t& live) {
     __syncwarp(all_lanes);  // the previous cell's face walks read these slots (#46)
     const int l = lane();
     if (l < box_planes) {
@@ -152,16 +143,9 @@ __device__ inline void start_cube(Polyhedron& c, Floats* f, double h, double uni
         const bool odd = (sx + sy + sz) % 2 == 1;
         const int px = sx, py = 2 + sy, pz = 4 + sz;
         c.corner[l] = odd ? pack(px, pz, py) : pack(px, py, pz);
-        const double x = sx ? -h : h, y = sy ? -h : h, z = sz ? -h : h;
-        c.x[l] = x;
-        c.y[l] = y;
-        c.z[l] = z;
-        c.r2[l] = x * x + y * y + z * z;
-        if (f) {
-            f->x[l] = static_cast<float>(x * unit);
-            f->y[l] = static_cast<float>(y * unit);
-            f->z[l] = static_cast<float>(z * unit);
-        }
+        c.x[l] = sx ? -h : h;
+        c.y[l] = sy ? -h : h;
+        c.z[l] = sz ? -h : h;
     }
     __syncwarp(all_lanes);
     if (l < 8) {
@@ -291,148 +275,6 @@ __device__ inline int clip(Polyhedron& c, int& planes, std::uint64_t& live, doub
     return ok;
 }
 
-// clip_lean<P == 1> found more than 32 new vertices before changing the cell: clip again with P == 2.
-constexpr int retry = -1;
-
-// The cut of clip with fewer double operations, the same bits: no side array (a new vertex's lane recomputes its
-// edge's two sides) and the radius from the vertices' stored r2, only when the plane cuts. With `filter` the side
-// test runs in float on Floats when its error bound decides it, else in double as in clip; `fallbacks` counts those.
-template <bool filter, int P = per_lane>
-__device__ inline int clip_lean(Polyhedron& c, Floats* f, int& planes, std::uint64_t& live, double& radius2, Vec3 d,
-                                int neighbour, double unit, int& tests, int& fallbacks) {
-    const int l = lane();
-    const double offset = 0.5 * dot(d, d);
-    const double scale = 64 * Kokkos::Experimental::epsilon_v<double>;
-    const double tolerance2 = scale * scale * dot(d, d) * radius2;
-    bool out[per_lane] = {};  // P == 1: slots below 32 only, at most 32 new vertices
-    float fdx = 0, fdy = 0, fdz = 0, foffset = 0, high = 0, low = 0;
-    if constexpr (filter) {
-        // |float side - double side| <= 2^-18 (|d|_1 R + offset), R bounding every |x_k|; then the band of the
-        // tolerance, sqrt(tolerance2), widened by 2^-16 either way.
-        const double unit2 = unit * unit;
-        fdx = static_cast<float>(d.x * unit);
-        fdy = static_cast<float>(d.y * unit);
-        fdz = static_cast<float>(d.z * unit);
-        foffset = static_cast<float>(offset * unit2);
-        const float reach = Kokkos::sqrt(static_cast<float>(radius2 * unit2) * (1 + 0x1p-16f));
-        const float error =
-            0x1p-18f * ((Kokkos::abs(fdx) + Kokkos::abs(fdy) + Kokkos::abs(fdz)) * reach + foffset) + 0x1p-120f;
-        const float tolerance = Kokkos::sqrt(static_cast<float>(tolerance2 * unit2 * unit2));
-        high = tolerance * (1 + 0x1p-16f) + 0x1p-120f + error;
-        low = tolerance * (1 - 0x1p-16f) - 0x1p-120f - error;
-    }
-    for (int k = 0; k < P; ++k) {
-        const int w = l + k * lanes;
-        if (!(live >> w & 1)) continue;
-        if constexpr (filter) {
-            ++tests;
-            const float side = fdx * f->x[w] + fdy * f->y[w] + fdz * f->z[w] - foffset;
-            if (side > high) {
-                out[k] = true;
-                continue;
-            }
-            if (side < low) continue;
-            ++fallbacks;
-        }
-        const double side = d.x * c.x[w] + d.y * c.y[w] + d.z * c.z[w] - offset;
-        out[k] = side > 0 && side * side > tolerance2;
-    }
-    const std::uint64_t removed =
-        P == 1 ? std::uint64_t(__ballot_sync(all_lanes, out[0])) : vertex_ballot(out);
-    if (removed == 0) return ok;
-    if (planes == max_planes) return plane_overflow;
-    double radius = 0;  // largest squared distance of a kept vertex, then of any
-    for (int k = 0; k < P; ++k) {
-        const int w = l + k * lanes;
-        if ((live >> w & 1) && !out[k]) radius = Kokkos::max(radius, c.r2[w]);
-    }
-    __syncwarp(all_lanes);
-
-    const unsigned below = (1u << l) - 1;
-    int created = 0;
-    for (int k = 0; k < P; ++k) {
-        if (!(removed >> (k * lanes))) continue;
-        const int w = l + k * lanes;
-        std::uint32_t corner = 0, adjacent = 0;
-        if (out[k]) {
-            corner = c.corner[w];
-            adjacent = c.adjacent[w];
-        }
-        for (int e = 0; e < 3; ++e) {
-            const int u = byte(adjacent, e);
-            const bool crossing = out[k] && !(removed >> u & 1);
-            const unsigned crossings = __ballot_sync(all_lanes, crossing);
-            const int number = created + __popc(crossings & below);
-            if (crossing && number < max_vertices)
-                c.crossing[number] = pack(w, u, byte(corner, e)) | std::uint32_t(byte(corner, (e + 1) % 3)) << 24;
-            created += __popc(crossings);
-        }
-    }
-    const int in_use = __popcll(live);
-    const int kept = in_use - __popcll(removed);
-    if (P == 1 && created > lanes) return retry;
-    if (in_use + created > max_vertices) return vertex_overflow;
-    if (kept + created < 4) return degenerate;
-    const int plane = planes;
-    const int free = max_vertices - in_use;
-    __syncwarp(all_lanes);
-
-    int slot[P], kept_end[P], a[P], b[P];
-    std::uint64_t made = 0;
-    for (int k = 0; k < P; ++k) {
-        const int j = l + k * lanes;
-        if (j >= created) continue;
-        const std::uint32_t edge = c.crossing[j];
-        const int w = byte(edge, 0), u = byte(edge, 1);
-        const int s = c.free_slots[free - 1 - j];
-        const double xw = c.x[w], yw = c.y[w], zw = c.z[w], xu = c.x[u], yu = c.y[u], zu = c.z[u];
-        const double side_w = d.x * xw + d.y * yw + d.z * zw - offset;
-        const double side_u = d.x * xu + d.y * yu + d.z * zu - offset;
-        const double t = side_w / (side_w - side_u);
-        const double px = xw + (xu - xw) * t, py = yw + (yu - yw) * t, pz = zw + (zu - zw) * t;
-        c.x[s] = px;
-        c.y[s] = py;
-        c.z[s] = pz;
-        const double r2 = px * px + py * py + pz * pz;
-        c.r2[s] = r2;
-        if constexpr (filter) {
-            f->x[s] = static_cast<float>(px * unit);
-            f->y[s] = static_cast<float>(py * unit);
-            f->z[s] = static_cast<float>(pz * unit);
-        }
-        radius = Kokkos::max(radius, r2);
-        a[k] = byte(edge, 2);
-        b[k] = byte(edge, 3);
-        c.corner[s] = pack(a[k], b[k], plane);
-        const std::uint32_t corner_u = c.corner[u];
-        store_byte(c.adjacent[u], byte(corner_u, 0) == b[k] ? 0 : byte(corner_u, 1) == b[k] ? 1 : 2, s);
-        c.starts[a[k]] = s;
-        c.ends[b[k]] = s;
-        slot[k] = s;
-        kept_end[k] = u;
-        made |= std::uint64_t(1) << s;
-    }
-    const unsigned made_low = __reduce_or_sync(all_lanes, static_cast<unsigned>(made));
-    const unsigned made_high = __reduce_or_sync(all_lanes, static_cast<unsigned>(made >> 32));
-    __syncwarp(all_lanes);
-    for (int k = 0; k < P; ++k)
-        if (l + k * lanes < created) c.adjacent[slot[k]] = pack(kept_end[k], c.starts[b[k]], c.ends[a[k]]);
-    for (int k = 0; k < P; ++k) {
-        const int w = l + k * lanes;
-        if (out[k]) c.free_slots[free - created + __popcll(removed & ((std::uint64_t(1) << w) - 1))] = w;
-    }
-    live = (live & ~removed) | made_low | std::uint64_t(made_high) << 32;
-    if (l == 0) {
-        c.nx[plane] = static_cast<float>(d.x * unit);
-        c.ny[plane] = static_cast<float>(d.y * unit);
-        c.nz[plane] = static_cast<float>(d.z * unit);
-        c.neighbour[plane] = neighbour;
-    }
-    planes = plane + 1;
-    radius2 = warp_max_nonnegative(radius);
-    return ok;
-}
-
 // Warp bitonic sort of one (key, slot, image) entry per lane, ascending by
 // key and then slot so the order is deterministic.
 // Used by: Kernel, to order each batch of candidates nearest first.
@@ -523,7 +365,7 @@ __device__ inline bool box_meets_a_ball(const Polyhedron& c, std::uint64_t live,
 // uncertified cells to the thread kernel. with_rings: record face rings instead of face geometry.
 // cubic: the grid is one cube (Grid::cube()).
 // Used by: construct_warp.
-template <class MemorySpace, bool adaptive, bool with_rings, bool cubic = false, int variant = 0>
+template <class MemorySpace, bool adaptive, bool with_rings, bool cubic = false>
 struct Kernel {
     using Member = typename Kokkos::TeamPolicy<Kokkos::Cuda>::member_type;
     Grid<MemorySpace> grid;
@@ -541,17 +383,13 @@ struct Kernel {
         auto* base = static_cast<Polyhedron*>(
             member.team_shmem().get_shmem(cells_per_block * sizeof(Polyhedron)));
         Polyhedron& c = base[member.team_rank()];
-        Floats* f = nullptr;
-        if constexpr (variant == 2)
-            f = static_cast<Floats*>(member.team_shmem().get_shmem(cells_per_block * sizeof(Floats))) +
-                member.team_rank();
         if (lane() == 0) c.face_at = c.face_end = 0;
         while (true) {
             int taken = 0;
             if (lane() == 0) taken = Kokkos::atomic_fetch_add(&next_cell(), 1);
             const int t = __shfl_sync(all_lanes, taken, 0);
             if (t >= grid.n) return;
-            build(c, f, t);
+            build(c, t);
         }
 #else
         (void)member;
@@ -560,7 +398,7 @@ struct Kernel {
 
 #if defined(__CUDA_ARCH__)
     // Build cell t (a slot) in polyhedron c, with all lanes of the warp.
-    __device__ __forceinline__ void build(Polyhedron& c, Floats* f, int t) const {
+    __device__ __forceinline__ void build(Polyhedron& c, int t) const {
         const int l = lane();
         const auto& positions = grid.positions;
         const double* box = grid.box.side;
@@ -570,8 +408,7 @@ struct Kernel {
         int planes = 0;
         std::uint64_t live = 0;
         double radius2 = 3 * half_width * half_width;
-        start_cube(c, f, half_width, unit, planes, live);
-        int tests = 0, fallbacks = 0;
+        start_cube(c, half_width, planes, live);
         int status = ok, rings = 0, clipped = 0, cuts = 0, buffered = 0;
         bool certified = false;
 #if defined(VORONOI_MEASURE)
@@ -625,14 +462,7 @@ struct Kernel {
                 }
 #endif
                 const int before = planes;
-                if constexpr (variant == 0 || variant >= 4)
-                    status = clip(c, planes, live, radius2, d, q, unit);
-                else if (variant == 3 && live >> lanes == 0) {
-                    status = clip_lean<false, 1>(c, f, planes, live, radius2, d, q, unit, tests, fallbacks);
-                    if (status == retry)
-                        status = clip_lean<false>(c, f, planes, live, radius2, d, q, unit, tests, fallbacks);
-                } else
-                    status = clip_lean<variant == 2>(c, f, planes, live, radius2, d, q, unit, tests, fallbacks);
+                status = clip(c, planes, live, radius2, d, q, unit);
                 ++clipped;
                 cuts += planes > before;
 #if defined(VORONOI_MEASURE)
@@ -916,10 +746,6 @@ struct Kernel {
                 }
             }
         }
-#if defined(VORONOI_MEASURE)
-        tests = warp_sum(tests);
-        fallbacks = warp_sum(fallbacks);
-#endif
         if (l == 0) {
             const bool good = status == ok;
             out.status(id) = status;
@@ -943,8 +769,6 @@ struct Kernel {
                 m[measure::vertices_end] = __popcll(live);
                 m[measure::warp_status] = status;
                 m[measure::cycles] = clock64() - started;
-                m[measure::side_tests] = tests;
-                m[measure::side_fallbacks] = fallbacks;
                 for (int k = 0; k < measure::count; ++k) out.measure(id, k) = m[k];
             }
             if (sampled >= 0) out.sample_count(sampled) = recorded;
@@ -980,13 +804,7 @@ void construct_warp(const ExecSpace& exec, const Grid<typename ExecSpace::memory
         Kokkos::TeamPolicy<Kokkos::Cuda,
                            Kokkos::LaunchBounds<warp::cells_per_block * warp::lanes, warp::min_blocks_per_sm>>
             policy(exec, blocks, warp::cells_per_block, warp::lanes);
-        const char* chosen = std::getenv("VORONOI_CLIP_VARIANT");
-        const int variant = chosen && *chosen ? std::atoi(chosen) : 0;
-        policy.set_scratch_size(0, Kokkos::PerTeam(warp::cells_per_block * (sizeof(warp::Polyhedron) +
-                                                                            (variant == 2 || variant == 4 ? sizeof(warp::Floats) : 0))));
-        Kokkos::TeamPolicy<Kokkos::Cuda, Kokkos::LaunchBounds<warp::cells_per_block * warp::lanes, 6>> policy6(
-            exec, blocks, warp::cells_per_block, warp::lanes);
-        policy6.set_scratch_size(0, Kokkos::PerTeam(warp::cells_per_block * sizeof(warp::Polyhedron)));
+        policy.set_scratch_size(0, Kokkos::PerTeam(warp::cells_per_block * sizeof(warp::Polyhedron)));
         // Near-uniform input (every particle at the base level) takes the kernel without level changes.
         int off_base = 0;
         const auto level = grid.level;
@@ -994,44 +812,28 @@ void construct_warp(const ExecSpace& exec, const Grid<typename ExecSpace::memory
         Kokkos::parallel_reduce(
             "shell_voronoi::off_base_levels", Kokkos::RangePolicy<ExecSpace>(exec, 0, grid.n),
             KOKKOS_LAMBDA(int t, int& count) { count += level(t) != base; }, off_base);
-        auto launch = [&](auto v, const auto& policy) {
-            constexpr int V = decltype(v)::value;
+        detail::until_pool_fits(exec, out, [&] {
+            Kokkos::deep_copy(exec, next_cell, 0);
             if (rings)
                 Kokkos::parallel_for(
                     "shell_voronoi::construct_warp_rings", policy,
-                    warp::Kernel<Memory, true, true, false, V>{grid, out, half_width, stencil, next_cell, unit, unit2});
+                    warp::Kernel<Memory, true, true>{grid, out, half_width, stencil, next_cell, unit, unit2});
             else if (off_base > 0 && cube)
                 Kokkos::parallel_for(
                     "shell_voronoi::construct_warp", policy,
-                    warp::Kernel<Memory, true, false, true, V>{grid, out, half_width, stencil, next_cell, unit, unit2});
+                    warp::Kernel<Memory, true, false, true>{grid, out, half_width, stencil, next_cell, unit, unit2});
             else if (off_base > 0)
                 Kokkos::parallel_for(
                     "shell_voronoi::construct_warp", policy,
-                    warp::Kernel<Memory, true, false, false, V>{grid, out, half_width, stencil, next_cell, unit, unit2});
+                    warp::Kernel<Memory, true, false>{grid, out, half_width, stencil, next_cell, unit, unit2});
             else if (cube)
                 Kokkos::parallel_for(
                     "shell_voronoi::construct_warp", policy,
-                    warp::Kernel<Memory, false, false, true, V>{grid, out, half_width, stencil, next_cell, unit, unit2});
+                    warp::Kernel<Memory, false, false, true>{grid, out, half_width, stencil, next_cell, unit, unit2});
             else
                 Kokkos::parallel_for(
                     "shell_voronoi::construct_warp", policy,
-                    warp::Kernel<Memory, false, false, false, V>{grid, out, half_width, stencil, next_cell, unit,
-                                                                 unit2});
-        };
-        detail::until_pool_fits(exec, out, [&] {
-            Kokkos::deep_copy(exec, next_cell, 0);
-            if (variant == 1)
-                launch(std::integral_constant<int, 1>{}, policy);
-            else if (variant == 2)
-                launch(std::integral_constant<int, 2>{}, policy);
-            else if (variant == 3)
-                launch(std::integral_constant<int, 3>{}, policy);
-            else if (variant == 4)
-                launch(std::integral_constant<int, 4>{}, policy);
-            else if (variant == 6)
-                launch(std::integral_constant<int, 6>{}, policy6);
-            else
-                launch(std::integral_constant<int, 0>{}, policy);
+                    warp::Kernel<Memory, false, false>{grid, out, half_width, stencil, next_cell, unit, unit2});
             detail::construct_cells<detail::RoundedCell>(exec, grid, stencil, out, detail::Pass::failed);
         });
         return;

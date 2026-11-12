@@ -24,8 +24,7 @@ inline const char* column_name(int k) {
                                   "vertices_peak", "walk_cells",      "walk_open",   "tested_outside", "taken_outside",
                                   "open_outside",  "in_open_outside", "warp_status", "cycles",         "batches",
                                   "rounds",        "open_p1",         "in_open_p1",  "rounds_p1",      "open_r8",
-                                  "in_open_r8",    "rounds_r8",       "clips_p1",    "clips_r8",
-                                  "side_tests",    "side_fallbacks"};
+                                  "in_open_r8",    "rounds_r8",       "clips_p1",    "clips_r8"};
     return names[k];
 }
 

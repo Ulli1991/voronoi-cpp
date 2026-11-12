@@ -184,6 +184,8 @@ GPU memory, as the peak of all arrays the mesh allocates: a plain warp rebuild t
 
 A thin slab (Lz = 16 spacings, up to 16.8M cells) rebuilds at the cube's rate, 39.9 M cells/s for jittered input.
 
+The rebuild is not limited by memory (2 % of the A100's bandwidth) but by the instructions and latency of each clip, about 240 warp instructions on jittered input, half of them integer bookkeeping. A float side test with a double fallback (same mesh, falls back on 1 to 4 tests in 10⁵), a leaner double cut and a 32-slot path for small cells were each 1 to 26 % slower, so the clipping is unchanged ([measurements.md](docs/measurements.md#cheaper-clipping-arithmetic-float-side-filter-lean-double-cut-32-slot-cells-2026-11-12)).
+
 ### Long runs
 
 The rates above are early steps. On a smooth flow where every cell moves, the mesh loses its memory order and the step slows from 124 M cells/s at step 100 to 61 at step 500 (128³, 0.1 spacings, update and `update_cells()`, [#34](https://github.com/Ulli1991/voronoi-cpp/issues/34)). A Hilbert re-sort every 50 updates (`Layout`) keeps it: 121 M cells/s over 500 steps against 81.6 without, re-sorts paid (each about one step's time); at 256³ 166 against 127. Hilbert, Moore and Morton are within 1 %, row-major and reverse Cuthill-McKee 11 to 13 % slower. Flows with little bulk motion do not show the decay: on Sedov the loss is at most 4.5 % over a run. Tables in [docs/measure_resort_2026-11-10.md](docs/measure_resort_2026-11-10.md).
