@@ -168,8 +168,10 @@ __device__ inline void start_cube(Polyhedron& c, double h, int& planes, std::uin
 // Clip by the bisector with a particle at offset d (all lanes pass the same
 // d). Returns ok when the plane does not cut or after the cut is applied.
 // `unit` scales the float normal (Kernel::unit). Used by: Kernel, once per candidate particle.
+// check: set `beyond` if a new vertex lies past its kept end (that end within the tolerance outside the plane).
+template <bool check = false>
 __device__ inline int clip(Polyhedron& c, int& planes, std::uint64_t& live, double& radius2, Vec3 d, int neighbour,
-                           double unit) {
+                           double unit, bool* beyond = nullptr) {
     const int l = lane();
     const double offset = 0.5 * dot(d, d);
     // A vertex is cut off when side > 64 eps |d| R, compared in squares.
@@ -225,15 +227,17 @@ __device__ inline int clip(Polyhedron& c, int& planes, std::uint64_t& live, doub
     // New vertex j lies on the edge from removed w to kept u, between planes a and b.
     int slot[per_lane], kept_end[per_lane], a[per_lane], b[per_lane];
     std::uint64_t made = 0;  // slots this lane filled
+    [[maybe_unused]] bool past = false;
     for (int k = 0; k < per_lane; ++k) {
         const int j = l + k * lanes;
         if (j >= created) continue;
         const std::uint32_t edge = c.crossing[j];
         const int w = byte(edge, 0), u = byte(edge, 1);
+        if constexpr (check) past = past || c.side[u] > 0;
         const int s = c.free_slots[free - 1 - j];
         const double t = c.side[w] / (c.side[w] - c.side[u]);
         const double px = c.x[w] + (c.x[u] - c.x[w]) * t, py = c.y[w] + (c.y[u] - c.y[w]) * t,
-                   pz = c.z[w] + (c.z[u] - c.z[w]) * t;
+                     pz = c.z[w] + (c.z[u] - c.z[w]) * t;
         c.x[s] = px;
         c.y[s] = py;
         c.z[s] = pz;
@@ -272,6 +276,7 @@ __device__ inline int clip(Polyhedron& c, int& planes, std::uint64_t& live, doub
     }
     planes = plane + 1;
     radius2 = warp_max_nonnegative(radius);
+    if constexpr (check) *beyond = *beyond || __any_sync(all_lanes, past);
     return ok;
 }
 
@@ -288,7 +293,8 @@ __device__ inline void sort_candidates(float& key, int& slot, int& packed_image)
             const bool ascending = (l & size) == 0;
             const bool lower = (l & stride) == 0;
             const bool other_smaller = other_key < key || (other_key == key && other_slot < slot);
-            const bool take = lower == ascending ? other_smaller : !other_smaller && (other_key != key || other_slot != slot);
+            const bool take =
+                lower == ascending ? other_smaller : !other_smaller && (other_key != key || other_slot != slot);
             if (take) {
                 key = other_key;
                 slot = other_slot;
@@ -358,6 +364,194 @@ __device__ inline bool box_meets_a_ball(const Polyhedron& c, std::uint64_t live,
     return false;
 }
 #endif
+// Certifies a built cell (no vertex may still touch the starting cube), walks its faces and writes the outputs of
+// slot t: status, volume, centroid, owned faces or rings. Returns the final status.
+// Used by: Kernel::build, rounds::Clip (shell_voronoi_rounds.hpp).
+template <bool with_rings, class MemorySpace>
+__device__ __forceinline__ int finish(Polyhedron& c, const Grid<MemorySpace>& grid, const Cells<MemorySpace>& out,
+                                      int t, int planes, std::uint64_t live, double radius2, int status, int rings,
+                                      int clipped, int cuts) {
+    const int l = lane();
+    if (status == ok) {
+        bool touches = false;
+        for (int k = 0; k < per_lane; ++k) {
+            const int v = l + k * lanes;
+            if (live >> v & 1)
+                for (int e = 0; e < 3; ++e) touches |= byte(c.corner[v], e) < box_planes;
+        }
+        if (__any_sync(all_lanes, touches)) status = uncertified;
+    }
+
+    // Outputs and the owner rule use particle ids: the planes' slots become the particles there.
+    const int id = grid.order(t);
+    __syncwarp(all_lanes);  // lane 0 wrote the last plane's neighbour
+    for (int k = 0; k < per_lane; ++k) {
+        const int plane = l + k * lanes;
+        if (plane >= box_planes && plane < planes) c.neighbour[plane] = grid.order(c.neighbour[plane]);
+    }
+
+    // Faces: lane l walks planes l and l + 32 around their vertices.
+    // Each face's walk starts at a fixed vertex, so the bits of area and centroid are fixed (#46): that of the last
+    // (k, e) below naming the plane, lowest lane first, the vertex the plain stores of before left on the A100.
+    std::uint32_t* const key = c.crossing;
+    for (int k = 0; k < per_lane; ++k)
+        if (l + k * lanes < planes) key[l + k * lanes] = 0;
+    __syncwarp(all_lanes);
+    for (int k = 0; k < per_lane; ++k)
+        if (live >> (l + k * lanes) & 1)
+            for (int e = 0; e < 3; ++e)
+                atomicMax(&key[byte(c.corner[l + k * lanes], e)], std::uint32_t((3 * k + e) << 5 | (31 - l)) + 1);
+    __syncwarp(all_lanes);
+    for (int k = 0; k < per_lane; ++k) {
+        const int plane = l + k * lanes, won = int(key[plane]) - 1;
+        if (plane < planes) c.first[plane] = won < 0 ? none : 31 - (won & 31) + (won >> 5) / 3 * lanes;
+    }
+    __syncwarp(all_lanes);
+
+    double volume = 0;
+    Vec3 moment{0, 0, 0}, area_sum{0, 0, 0};
+    double area_magnitude = 0;
+    int faces = 0;
+    bool broken = false;
+    int owned_here = 0;
+    int owned_plane[per_lane], owned_length[per_lane];
+    for (int k = 0; k < per_lane; ++k) owned_plane[k] = -1;
+    Vec3 owned_area[per_lane], owned_centroid[per_lane];
+    const double sliver = 64 * Kokkos::Experimental::epsilon_v<double> * radius2;
+    for (int k = 0; k < per_lane && status == ok; ++k) {
+        const int plane = l + k * lanes;
+        if (plane < box_planes || plane >= planes || c.first[plane] == none) continue;
+        const int start = c.first[plane];
+        const Vec3 normal{double(c.nx[plane]), double(c.ny[plane]), double(c.nz[plane])};
+        const Vec3 first{c.x[start], c.y[start], c.z[start]};
+        // Fan triangles (first, previous, x): twice the area vector, and the sum of (previous + x) weighted by
+        // areas projected on the normal; divided once per face.
+        Vec3 previous = first, twice_area{0, 0, 0}, weighted{0, 0, 0};
+        double weight = 0;
+        int vertex = start, steps = 0;
+        do {
+            int at = 0;
+            while (at < 3 && byte(c.corner[vertex], at) != plane) ++at;
+            if (at == 3 || ++steps > max_vertices) {
+                broken = true;
+                break;
+            }
+            const int next = byte(c.adjacent[vertex], (at + 2) % 3);
+            const Vec3 x{c.x[next], c.y[next], c.z[next]};
+            const Vec3 twice = cross(previous - first, x - first);
+            twice_area = twice_area + twice;
+            const double w = dot(twice, normal);
+            weight += w;
+            weighted = weighted + (previous + x) * w;
+            previous = x;
+            vertex = next;
+        } while (vertex != start);
+        if (broken) break;
+        const Vec3 area = twice_area * 0.5;
+        // A sliver face has no meaningful centroid; use a vertex.
+        const Vec3 centroid = weight > 0 ? (first + weighted * (1.0 / weight)) * (1.0 / 3.0) : first;
+        // The pyramid over the face from the generator: volume A.first / 3, centroid at 3/4 of the face centroid.
+        const double pyramid = dot(area, first) * (1.0 / 3.0);
+        volume += pyramid;
+        moment = moment + centroid * (0.75 * pyramid);
+        area_sum = area_sum + area;
+        const double magnitude = Kokkos::sqrt(dot(area, area));
+        if (magnitude <= sliver) continue;
+        ++faces;
+        area_magnitude += magnitude;
+        if (c.neighbour[plane] > id) {
+            owned_plane[owned_here] = plane;
+            owned_length[owned_here] = steps;
+            owned_area[owned_here] = area;
+            owned_centroid[owned_here] = centroid;
+            ++owned_here;
+        }
+    }
+    if (status == ok && __any_sync(all_lanes, broken)) status = degenerate;
+
+    volume = warp_sum(volume);
+    moment = {warp_sum(moment.x), warp_sum(moment.y), warp_sum(moment.z)};
+    area_sum = {warp_sum(area_sum.x), warp_sum(area_sum.y), warp_sum(area_sum.z)};
+    area_magnitude = warp_sum(area_magnitude);
+    faces = warp_sum(faces);
+    int owned = 0;
+    int offset = exclusive_scan(owned_here, owned);
+    if (status == ok && !(volume > 0)) status = degenerate;
+
+    // The owned faces go to one block per cell that lane 0 claims: with rings, each face as neighbour, ring length
+    // and ring (Cells::rings), otherwise neighbour, area and centroid.
+    int fits = 1;
+    long long block = 0;
+    if constexpr (with_rings) {
+        int need = 0;
+        for (int m = 0; m < owned_here; ++m) need += 2 + owned_length[m];
+        int total = 0;
+        offset = exclusive_scan(need, total);
+        if (l == 0 && status == ok) {
+            fits = claim_rings(out, id, total);
+            block = out.ring_start(id);
+        }
+    } else if (l == 0 && status == ok) {
+        if (c.face_at + owned > c.face_end) {
+            const int size = Kokkos::max(owned, int{face_block});
+            long long at = 0;
+            fits = claim(out.face_used, static_cast<long long>(out.neighbour.extent(0)), 0, size, at);
+            c.face_at = at;
+            c.face_end = fits ? at + size : at;
+        }
+        if (fits) {
+            block = c.face_at;
+            out.face_start(id) = static_cast<int>(block);
+            c.face_at += owned;
+        }
+    }
+    if (__shfl_sync(all_lanes, fits, 0) == 0) status = face_overflow;
+    if (status == ok) {
+        long long at = __shfl_sync(all_lanes, block, 0) + offset;
+        for (int m = 0; m < owned_here; ++m) {
+            const int plane = owned_plane[m];
+            if constexpr (with_rings) {
+                out.rings(at) = c.neighbour[plane];
+                out.rings(at + 1) = owned_length[m];
+                at += 2;
+                // Walk the face again; the plane shared with the next vertex bounds it.
+                for (int vertex = c.first[plane], k = 0; k < owned_length[m]; ++k) {
+                    int corner = 0;
+                    while (byte(c.corner[vertex], corner) != plane) ++corner;
+                    out.rings(at++) = c.neighbour[byte(c.corner[vertex], (corner + 2) % 3)];
+                    vertex = byte(c.adjacent[vertex], (corner + 2) % 3);
+                }
+            } else {
+                const int f = static_cast<int>(at++);
+                out.neighbour(f) = c.neighbour[plane];
+                out.area(f, 0) = owned_area[m].x;
+                out.area(f, 1) = owned_area[m].y;
+                out.area(f, 2) = owned_area[m].z;
+                out.face_centroid(f, 0) = owned_centroid[m].x;
+                out.face_centroid(f, 1) = owned_centroid[m].y;
+                out.face_centroid(f, 2) = owned_centroid[m].z;
+            }
+        }
+    }
+    if (l == 0) {
+        const bool good = status == ok;
+        out.status(id) = status;
+        out.face_count(id) = good ? faces : 0;
+        out.owned_count(id) = good ? owned : 0;
+        out.volume(id) = good ? volume : 0.0;
+        out.centroid(id, 0) = good ? moment.x / volume : 0.0;
+        out.centroid(id, 1) = good ? moment.y / volume : 0.0;
+        out.centroid(id, 2) = good ? moment.z / volume : 0.0;
+        if (out.closure.extent(0) > 0) {
+            out.closure(id) = good ? Kokkos::sqrt(dot(area_sum, area_sum)) / area_magnitude : 0.0;
+            out.work(id, 0) = rings;
+            out.work(id, 1) = clipped;
+            out.work(id, 2) = cuts;
+        }
+    }
+    return status;
+}
+
 #endif  // __CUDA_ARCH__
 
 #if defined(KOKKOS_ENABLE_CUDA)
@@ -380,8 +574,7 @@ struct Kernel {
 
     KOKKOS_FUNCTION void operator()(const Member& member) const {
 #if defined(__CUDA_ARCH__)
-        auto* base = static_cast<Polyhedron*>(
-            member.team_shmem().get_shmem(cells_per_block * sizeof(Polyhedron)));
+        auto* base = static_cast<Polyhedron*>(member.team_shmem().get_shmem(cells_per_block * sizeof(Polyhedron)));
         Polyhedron& c = base[member.team_rank()];
         if (lane() == 0) c.face_at = c.face_end = 0;
         while (true) {
@@ -584,184 +777,10 @@ struct Kernel {
         }
         if (status == ok && !certified) status = uncertified;
 
-        // Certification: no vertex may still touch the starting cube.
-        if (status == ok) {
-            bool touches = false;
-            for (int k = 0; k < per_lane; ++k) {
-                const int v = l + k * lanes;
-                if (live >> v & 1)
-                    for (int e = 0; e < 3; ++e) touches |= byte(c.corner[v], e) < box_planes;
-            }
-            if (__any_sync(all_lanes, touches)) status = uncertified;
-        }
-
-        // Outputs and the owner rule use particle ids: the planes' slots become the particles there.
-        const int id = grid.order(t);
-        __syncwarp(all_lanes);  // lane 0 wrote the last plane's neighbour
-        for (int k = 0; k < per_lane; ++k) {
-            const int plane = l + k * lanes;
-            if (plane >= box_planes && plane < planes) c.neighbour[plane] = grid.order(c.neighbour[plane]);
-        }
-
-        // Faces: lane l walks planes l and l + 32 around their vertices.
-        // Each face's walk starts at a fixed vertex, so the bits of area and centroid are fixed (#46): that of the last
-        // (k, e) below naming the plane, lowest lane first, the vertex the plain stores of before left on the A100.
-        std::uint32_t* const key = c.crossing;
-        for (int k = 0; k < per_lane; ++k)
-            if (l + k * lanes < planes) key[l + k * lanes] = 0;
-        __syncwarp(all_lanes);
-        for (int k = 0; k < per_lane; ++k)
-            if (live >> (l + k * lanes) & 1)
-                for (int e = 0; e < 3; ++e)
-                    atomicMax(&key[byte(c.corner[l + k * lanes], e)], std::uint32_t((3 * k + e) << 5 | (31 - l)) + 1);
-        __syncwarp(all_lanes);
-        for (int k = 0; k < per_lane; ++k) {
-            const int plane = l + k * lanes, won = int(key[plane]) - 1;
-            if (plane < planes) c.first[plane] = won < 0 ? none : 31 - (won & 31) + (won >> 5) / 3 * lanes;
-        }
-        __syncwarp(all_lanes);
-
-        double volume = 0;
-        Vec3 moment{0, 0, 0}, area_sum{0, 0, 0};
-        double area_magnitude = 0;
-        int faces = 0;
-        bool broken = false;
-        int owned_here = 0;
-        int owned_plane[per_lane], owned_length[per_lane];
-        for (int k = 0; k < per_lane; ++k) owned_plane[k] = -1;
-        Vec3 owned_area[per_lane], owned_centroid[per_lane];
-        const double sliver = 64 * Kokkos::Experimental::epsilon_v<double> * radius2;
-        for (int k = 0; k < per_lane && status == ok; ++k) {
-            const int plane = l + k * lanes;
-            if (plane < box_planes || plane >= planes || c.first[plane] == none) continue;
-            const int start = c.first[plane];
-            const Vec3 normal{double(c.nx[plane]), double(c.ny[plane]), double(c.nz[plane])};
-            const Vec3 first{c.x[start], c.y[start], c.z[start]};
-            // Fan triangles (first, previous, x): twice the area vector, and the sum of (previous + x) weighted by
-            // areas projected on the normal; divided once per face.
-            Vec3 previous = first, twice_area{0, 0, 0}, weighted{0, 0, 0};
-            double weight = 0;
-            int vertex = start, steps = 0;
-            do {
-                int at = 0;
-                while (at < 3 && byte(c.corner[vertex], at) != plane) ++at;
-                if (at == 3 || ++steps > max_vertices) {
-                    broken = true;
-                    break;
-                }
-                const int next = byte(c.adjacent[vertex], (at + 2) % 3);
-                const Vec3 x{c.x[next], c.y[next], c.z[next]};
-                const Vec3 twice = cross(previous - first, x - first);
-                twice_area = twice_area + twice;
-                const double w = dot(twice, normal);
-                weight += w;
-                weighted = weighted + (previous + x) * w;
-                previous = x;
-                vertex = next;
-            } while (vertex != start);
-            if (broken) break;
-            const Vec3 area = twice_area * 0.5;
-            // A sliver face has no meaningful centroid; use a vertex.
-            const Vec3 centroid = weight > 0 ? (first + weighted * (1.0 / weight)) * (1.0 / 3.0) : first;
-            // The pyramid over the face from the generator: volume A.first / 3, centroid at 3/4 of the face centroid.
-            const double pyramid = dot(area, first) * (1.0 / 3.0);
-            volume += pyramid;
-            moment = moment + centroid * (0.75 * pyramid);
-            area_sum = area_sum + area;
-            const double magnitude = Kokkos::sqrt(dot(area, area));
-            if (magnitude <= sliver) continue;
-            ++faces;
-            area_magnitude += magnitude;
-            if (c.neighbour[plane] > id) {
-                owned_plane[owned_here] = plane;
-                owned_length[owned_here] = steps;
-                owned_area[owned_here] = area;
-                owned_centroid[owned_here] = centroid;
-                ++owned_here;
-            }
-        }
-        if (status == ok && __any_sync(all_lanes, broken)) status = degenerate;
-
-        volume = warp_sum(volume);
-        moment = {warp_sum(moment.x), warp_sum(moment.y), warp_sum(moment.z)};
-        area_sum = {warp_sum(area_sum.x), warp_sum(area_sum.y), warp_sum(area_sum.z)};
-        area_magnitude = warp_sum(area_magnitude);
-        faces = warp_sum(faces);
-        int owned = 0;
-        int offset = exclusive_scan(owned_here, owned);
-        if (status == ok && !(volume > 0)) status = degenerate;
-
-        // The owned faces go to one block per cell that lane 0 claims: with rings, each face as neighbour, ring length
-        // and ring (Cells::rings), otherwise neighbour, area and centroid.
-        int fits = 1;
-        long long block = 0;
-        if constexpr (with_rings) {
-            int need = 0;
-            for (int m = 0; m < owned_here; ++m) need += 2 + owned_length[m];
-            int total = 0;
-            offset = exclusive_scan(need, total);
-            if (l == 0 && status == ok) {
-                fits = claim_rings(out, id, total);
-                block = out.ring_start(id);
-            }
-        } else if (l == 0 && status == ok) {
-            if (c.face_at + owned > c.face_end) {
-                const int size = Kokkos::max(owned, int{face_block});
-                long long at = 0;
-                fits = claim(out.face_used, static_cast<long long>(out.neighbour.extent(0)), 0, size, at);
-                c.face_at = at;
-                c.face_end = fits ? at + size : at;
-            }
-            if (fits) {
-                block = c.face_at;
-                out.face_start(id) = static_cast<int>(block);
-                c.face_at += owned;
-            }
-        }
-        if (__shfl_sync(all_lanes, fits, 0) == 0) status = face_overflow;
-        if (status == ok) {
-            long long at = __shfl_sync(all_lanes, block, 0) + offset;
-            for (int m = 0; m < owned_here; ++m) {
-                const int plane = owned_plane[m];
-                if constexpr (with_rings) {
-                    out.rings(at) = c.neighbour[plane];
-                    out.rings(at + 1) = owned_length[m];
-                    at += 2;
-                    // Walk the face again; the plane shared with the next vertex bounds it.
-                    for (int vertex = c.first[plane], k = 0; k < owned_length[m]; ++k) {
-                        int corner = 0;
-                        while (byte(c.corner[vertex], corner) != plane) ++corner;
-                        out.rings(at++) = c.neighbour[byte(c.corner[vertex], (corner + 2) % 3)];
-                        vertex = byte(c.adjacent[vertex], (corner + 2) % 3);
-                    }
-                } else {
-                    const int f = static_cast<int>(at++);
-                    out.neighbour(f) = c.neighbour[plane];
-                    out.area(f, 0) = owned_area[m].x;
-                    out.area(f, 1) = owned_area[m].y;
-                    out.area(f, 2) = owned_area[m].z;
-                    out.face_centroid(f, 0) = owned_centroid[m].x;
-                    out.face_centroid(f, 1) = owned_centroid[m].y;
-                    out.face_centroid(f, 2) = owned_centroid[m].z;
-                }
-            }
-        }
-        if (l == 0) {
-            const bool good = status == ok;
-            out.status(id) = status;
-            out.face_count(id) = good ? faces : 0;
-            out.owned_count(id) = good ? owned : 0;
-            out.volume(id) = good ? volume : 0.0;
-            out.centroid(id, 0) = good ? moment.x / volume : 0.0;
-            out.centroid(id, 1) = good ? moment.y / volume : 0.0;
-            out.centroid(id, 2) = good ? moment.z / volume : 0.0;
-            if (out.closure.extent(0) > 0) {
-                out.closure(id) = good ? Kokkos::sqrt(dot(area_sum, area_sum)) / area_magnitude : 0.0;
-                out.work(id, 0) = rings;
-                out.work(id, 1) = clipped;
-                out.work(id, 2) = cuts;
-            }
+        status = finish<with_rings>(c, grid, out, t, planes, live, radius2, status, rings, clipped, cuts);
 #if defined(VORONOI_MEASURE)
+        if (l == 0) {
+            const int id = grid.order(t);
             if (measuring) {
                 m[measure::clipped] = clipped;
                 m[measure::cuts] = cuts;
@@ -772,8 +791,8 @@ struct Kernel {
                 for (int k = 0; k < measure::count; ++k) out.measure(id, k) = m[k];
             }
             if (sampled >= 0) out.sample_count(sampled) = recorded;
-#endif
         }
+#endif
     }
 #endif
 };
@@ -781,65 +800,5 @@ struct Kernel {
 #endif  // KOKKOS_ENABLE_CUDA
 
 }  // namespace warp
-
-// Build every cell with one warp per cell, then rebuild the ones that overflowed with the per-thread kernel;
-// with face rings if `out` records them. Other backends use that kernel throughout.
-// Used by: Mesh<3>::rebuild.
-template <class ExecSpace>
-void construct_warp(const ExecSpace& exec, const Grid<typename ExecSpace::memory_space>& grid,
-                    Cells<typename ExecSpace::memory_space>& out) {
-#if defined(KOKKOS_ENABLE_CUDA)
-    if constexpr (std::is_same_v<ExecSpace, Kokkos::Cuda>) {
-        if (grid.n <= 0 || out.status.extent(0) != static_cast<std::size_t>(grid.n))
-            throw std::invalid_argument("shell_voronoi::construct_warp: invalid grid or output size");
-        const bool rings = out.with_rings(), cube = grid.cube();
-        const double half_width = detail::start_half_width(grid.box);
-        const double unit = std::ldexp(1.0, -std::ilogb(grid.narrowest)), unit2 = unit * unit;
-        using Memory = typename ExecSpace::memory_space;
-        const Stencil<Memory> stencil = make_stencil(exec);
-        Kokkos::View<int, Memory> next_cell("shell_warp_next_cell");
-        const int blocks = Kokkos::min((grid.n + warp::cells_per_block - 1) / warp::cells_per_block,
-                                       2 * warp::min_blocks_per_sm * exec.cuda_device_prop().multiProcessorCount);
-        // A block holds cells_per_block warps; each warp is a team's vector range.
-        Kokkos::TeamPolicy<Kokkos::Cuda,
-                           Kokkos::LaunchBounds<warp::cells_per_block * warp::lanes, warp::min_blocks_per_sm>>
-            policy(exec, blocks, warp::cells_per_block, warp::lanes);
-        policy.set_scratch_size(0, Kokkos::PerTeam(warp::cells_per_block * sizeof(warp::Polyhedron)));
-        // Near-uniform input (every particle at the base level) takes the kernel without level changes.
-        int off_base = 0;
-        const auto level = grid.level;
-        const int base = grid.levels;
-        Kokkos::parallel_reduce(
-            "shell_voronoi::off_base_levels", Kokkos::RangePolicy<ExecSpace>(exec, 0, grid.n),
-            KOKKOS_LAMBDA(int t, int& count) { count += level(t) != base; }, off_base);
-        detail::until_pool_fits(exec, out, [&] {
-            Kokkos::deep_copy(exec, next_cell, 0);
-            if (rings)
-                Kokkos::parallel_for(
-                    "shell_voronoi::construct_warp_rings", policy,
-                    warp::Kernel<Memory, true, true>{grid, out, half_width, stencil, next_cell, unit, unit2});
-            else if (off_base > 0 && cube)
-                Kokkos::parallel_for(
-                    "shell_voronoi::construct_warp", policy,
-                    warp::Kernel<Memory, true, false, true>{grid, out, half_width, stencil, next_cell, unit, unit2});
-            else if (off_base > 0)
-                Kokkos::parallel_for(
-                    "shell_voronoi::construct_warp", policy,
-                    warp::Kernel<Memory, true, false>{grid, out, half_width, stencil, next_cell, unit, unit2});
-            else if (cube)
-                Kokkos::parallel_for(
-                    "shell_voronoi::construct_warp", policy,
-                    warp::Kernel<Memory, false, false, true>{grid, out, half_width, stencil, next_cell, unit, unit2});
-            else
-                Kokkos::parallel_for(
-                    "shell_voronoi::construct_warp", policy,
-                    warp::Kernel<Memory, false, false>{grid, out, half_width, stencil, next_cell, unit, unit2});
-            detail::construct_cells<detail::RoundedCell>(exec, grid, stencil, out, detail::Pass::failed);
-        });
-        return;
-    }
-#endif
-    construct(exec, grid, out);
-}
 
 }  // namespace shell_voronoi
