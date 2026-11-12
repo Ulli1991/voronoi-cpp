@@ -6,6 +6,7 @@
 #include "shell_voronoi_warp.hpp"
 #include "tet_cells.hpp"
 #include "tet_flips.hpp"
+#include "tet_insert.hpp"
 #include "tet_mesh.hpp"
 #include "tet_repair.hpp"
 #include "tet_start.hpp"
@@ -160,6 +161,9 @@ struct Timings {
 enum class Fallback { cheapest, host, rebuild };
 constexpr long long host_budget = 1LL << 20;
 using Curve = mesh_order::Curve;
+// How rebuild() builds the tetrahedra: clipping and tet_start (the default), or Delaunay-first by insertion and flips
+// (tet_insert, idea D, a prototype), which falls back to clipping when it does not finish exactly.
+enum class Start { clipping, delaunay };
 
 // The memory layout of Mesh<3> (#34). A re-sort renumbers the cells along `curve` (a build sorts too), then the
 // tetrahedra after their lowest cell and the faces after them; it is due every `every` updates, or when more than
@@ -278,8 +282,16 @@ public:
         resorted_ = false;
         n_ = particles;
         snap(x);
-        {
-            index(positions_);
+        index(positions_);
+        bool inserted = false;
+        if (start_ == Start::delaunay && n_ >= 64 * stride_) {
+            insert_ = tet_insert::build(exec_, positions_, box_, list_.order, stride_, tets_);
+            inserted = insert_.exact;
+            report.start.exact = inserted;
+            report.start.rounds = insert_.rounds;
+            report.start.tets = insert_.tets;
+        }
+        if (!inserted) {
             auto cells = shell_voronoi::Cells<Memory>::with_rings(n_, ring_entries_ > 0 ? ring_entries_ : 64LL * n_);
             const auto grid = shell_voronoi::make_grid(list_);
             shell_voronoi::construct_warp(exec_, grid, cells);
@@ -298,8 +310,10 @@ public:
         }
         // Capacities: 1/8 more tetrahedra and 1/32 more faces than the starting mesh (ring pools 1/2 more); repair grows them.
         const int tets = static_cast<int>(tets_.vertex.extent(0));
-        const int faces = static_cast<int>(tets_.owner.extent(0)) + static_cast<int>(tets_.owner.extent(0)) / 32;
-        const int entries = static_cast<int>(tets_.ring.extent(0));
+        // Delaunay-first: n + T faces (Euler) and 6 ring entries per tetrahedron.
+        const int owned = inserted ? n_ + tets : static_cast<int>(tets_.owner.extent(0));
+        const int faces = owned + owned / 32;
+        const int entries = inserted ? 6 * tets : static_cast<int>(tets_.ring.extent(0));
         tets_.owner = tets_.neighbour = tets_.ring_start = tets_.ring_length = tets_.ring = {};
         state_ = tet_repair::prepare(exec_, positions_, box_, tets_, tets + tets / 8, n_ / 4 + 1024);
         rings_ = tet_mesh::make_face_rings<Memory>(tets + tets / 8, faces, entries + entries / 2);
@@ -413,6 +427,12 @@ public:
 
     bool cells_current() const { return cells_current_; }
     void set_fallback(Fallback f) { fallback_ = f; }
+    // The start of rebuild() (see Start); `stride`: one particle in stride forms tet_insert's coarse mesh.
+    void set_start(Start start, int stride = 64) {
+        start_ = start;
+        stride_ = stride;
+    }
+    const tet_insert::Stats& insert_stats() const { return insert_; }
     // The most rounds of the device repair in one update; for tests.
     void set_repair_rounds(int rounds) { repair_rounds_ = rounds; }
 
@@ -586,6 +606,9 @@ private:
     int n_ = 0;
     long long ring_entries_ = 0;  // ring pool size of the last start
     Fallback fallback_ = Fallback::cheapest;
+    Start start_ = Start::clipping;
+    int stride_ = 64;
+    tet_insert::Stats insert_;
     int repair_rounds_ = 1000;
     double total_volume_ = 0;  // of the cells, from the last geometry()
     int live_tets_ = 0;        // tetrahedra, from the last geometry()
