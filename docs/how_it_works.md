@@ -77,6 +77,8 @@ The control flow of one `update()`, with its decisions:
 
 **Two kernels.** On CUDA one warp builds one cell in shared memory (`shell_voronoi_warp.hpp`): lanes share the vertices and planes, a cut is done by all lanes at once, and persistent warps take cells from a counter. Other backends, and cells that overflow the warp's capacities, use a thread per cell (`shell_voronoi.hpp`). Both use rounded cells in double, cutting a vertex when it lies beyond a bisector by more than a rounding tolerance. An exact cell (`ExactCell`) decides every cut by the exact perturbed in-sphere sign; the start uses it to patch (stage 4).
 
+**In rounds (prototype).** `shell_voronoi_rounds.hpp`, chosen by `VORONOI_CLIP=split|rounds`, splits the warp kernel in three: a gather kernel lists each cell's candidates, a clip kernel clips them and keeps the cell in device memory, and a face kernel walks the faces (`warp::finish`, shared with the warp kernel). Round 0 lists the 3 × 3 × 3 grid cells around home and certifies a cell whose vertex balls all lie inside them; later rounds go on with the walk, listing only particles inside the box around the vertex balls. The mesh comes out the same; it gains 3 to 11 % on unstructured input and loses 5 to 10 % on structured input, so the default stays the warp kernel ([measurements.md](measurements.md#split-and-batched-clipping-gather-clip-and-faces-in-kernels-of-their-own-2026-11-12)).
+
 **Pools.** Faces and rings go into one shared pool. The ring pool is split into chunks, and each cell claims room in a chunk chosen by a hash of its slot, so that the claims do not all wait on one counter. A cell whose chunk is full is marked `face_overflow`, and the build runs again with a pool sized from what was needed.
 
 **What can go wrong**, by status:
@@ -86,7 +88,7 @@ The control flow of one `update()`, with its decisions:
 - `face_overflow`: the pool chunk is full, so the build runs again with more room.
 - `degenerate`: a cut that rounding could not resolve (planes that do not meet in one point, too few vertices left) or a volume that is not positive. The exact start rebuilds the cell.
 
-**Read.** `shell_grid.hpp` (`Grid`, `Stencil`, `level_reach`, `stencil_cell`), `shell_cell.hpp` (`RoundedCell`, `ExactCell`, `clip`), `shell_voronoi.hpp` (`construct_pass`, `Cells`), `shell_voronoi_warp.hpp`, `shell_limits.hpp` (status codes, capacities).
+**Read.** `shell_grid.hpp` (`Grid`, `Stencil`, `level_reach`, `stencil_cell`), `shell_cell.hpp` (`RoundedCell`, `ExactCell`, `clip`), `shell_voronoi.hpp` (`construct_pass`, `Cells`), `shell_voronoi_warp.hpp`, `shell_voronoi_rounds.hpp` (`construct_warp`, the rounds), `shell_limits.hpp` (status codes, capacities).
 
 ## 4. The exact start: rings to tetrahedra
 

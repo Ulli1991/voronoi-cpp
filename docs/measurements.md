@@ -121,6 +121,61 @@ With the R8 box in use the work falls as counted (job 32222999: particles read 7
 
 Rigour of the variants: a bound skipped a grid cell or particle only with a margin above rounding (the cell widened by 64 ε of the longest side; the ball box widened by 2^-14 R, above the rounding of 64 later cuts, which stay in the hull of the current vertices); a cut whose new vertex lies past its kept end (that end within the tolerance outside) would send a cell that skipped anything to the thread kernel. None of this is in the library: the branch keeps the counters only, and the plain build's kernel is the same SASS as main's.
 
+### Split and batched clipping: gather, clip and faces in kernels of their own (2026-11-12)
+
+Branch `clip-split`, `shell_voronoi_rounds.hpp`; one A100 on `gpu1` at 1305 MHz throughout, 2,097,152 cells unless noted, main's warp kernel in the same jobs. Script `scripts/clip_split_a100.sh`; logs in `jobs/` of the `voronoi-cpp-split` worktree on Raven. `VORONOI_CLIP=split|rounds` chooses the prototype (with `VORONOI_CLIP_TAKE`, `_BALLS`, `_APART`, `_BLOCK`, `_STATS`); without it the build is main's.
+
+**The designs.** Both keep the cell between kernels in device memory (vertices compacted, planes, radius: up to 3 KB a cell, cells in chunks of 2^20). Round 0 lists every particle of the 3 × 3 × 3 grid cells around the home cell, and the clip kernel clips the list from the starting cube, nearest first per 32. A cell is certified there if the walk's 2R test holds or every vertex ball lies inside the block (P1's stop). Later rounds walk the stencil on from where the last stopped and list only particles that can still cut the stored cell: within 2R (`+b0`), also inside the box around the vertex balls (`+b1`, R8, the default) or inside a ball (`+b2`, P1). *Split* (design 1) lists the rest in one gather (up to 128 a cell, a full list resumes mid-batch in the next round); *rounds* (design 2) ends a round with the batch of 32 grid cells that brings the list to `take`. `+apart` (the default) runs the face walk and the outputs (`warp::finish`, now shared with main's kernel) in a third kernel. Plane and vertex overflows go to the thread kernel, as from main's kernel.
+
+**Rate** (median of 2 × 5 rebuilds, `construct_ms`, job 32234217), M cells/s and against main:
+
+| design | jittered | uniform | clustered | halo | lattice | wave |
+|---|---|---|---|---|---|---|
+| main (origin/main binary) | 38.7 | 19.2 | 15.0 | 13.7 | 48.7 | 37.2 |
+| main's kernel, this branch | 38.5 (−1 %) | 19.1 (0 %) | 15.0 (0 %) | 13.7 (0 %) | 48.8 (0 %) | 37.0 (−1 %) |
+| rounds of 32, R8 box | 34.7 (−10 %) | **19.8 (+3 %)** | **16.6 (+11 %)** | **14.8 (+8 %)** | 46.1 (−5 %) | 34.0 (−9 %) |
+| rounds of 64, R8 box | 34.7 (−10 %) | 19.8 (+3 %) | 16.5 (+10 %) | 14.6 (+7 %) | 46.1 (−5 %) | 34.0 (−9 %) |
+| split, R8 box | 34.7 (−10 %) | 19.5 (+2 %) | 16.0 (+7 %) | 14.3 (+4 %) | 46.1 (−5 %) | 34.0 (−9 %) |
+| split, 2R only | 34.7 (−10 %) | 18.4 (−4 %) | 15.7 (+4 %) | 13.3 (−3 %) | 46.1 (−5 %) | 34.0 (−9 %) |
+| rounds of 32, P1 balls | 34.3 (−11 %) | 14.6 (−24 %) | 13.5 (−10 %) | 12.2 (−11 %) | 46.1 (−5 %) | 34.0 (−9 %) |
+| split, P1 balls | 34.4 (−11 %) | 13.5 (−29 %) | 12.4 (−17 %) | 11.1 (−19 %) | 46.1 (−5 %) | 34.0 (−9 %) |
+
+At 256³ (16,777,216 cells, one call of 5 rebuilds, job 32234221) rounds of 32 with the R8 box give 34.8 against 38.8 M cells/s jittered (−10 %), 20.2 against 19.5 uniform (+3 %), 17.5 against 16.3 clustered (+7 %), 16.3 against 15.8 halo (+4 %).
+
+**Work per cell** (job 32234218; main from job 32221981), mean (p99):
+
+| input | particles read: main, rounds R8, rounds P1 | clips: main, rounds R8, rounds P1 | cuts (rounds) | rounds |
+|---|---|---|---|---|
+| jittered | 76 (80), 26 (35), 26 (30) | 21.9 (25), 21.9 (25), 21.9 (25) | 16.0 | 1.04 |
+| uniform | 103 (176), 82 (137), 62 (112) | 48.0 (92), 37.5 (70), 30.6 (50) | 17.0 | 2.25 |
+| clustered | 112 (238), 84 (165), 67 (130) | 50.7 (106), 40.9 (77), 34.5 (69) | 18.4 | 2.26 |
+| halo | 115 (440), 84 (189), 66 (131) | 53.6 (210), 41.3 (94), 33.8 (70) | 18.3 | 2.35 |
+
+**Nsight Compute** (job 32234219; rounds of 32 with the R8 box, summed over the rounds of one build; main's thread-kernel pass for overflows is left out of both, 0.1 to 15 ms):
+
+| input | kernel | ms | registers | local loads / cell | DRAM B/cell | instructions / cell | stall: no instruction | stall: long scoreboard | warps active |
+|---|---|---|---|---|---|---|---|---|---|
+| jittered | main | 54.2 | 96 | 59 | 810 | 9725 | 6.1 % | 6.0 % | 31 % |
+| | gather / clip / faces | 5.0 / 43.6 / 11.3 | 64 / 96 / 95 | 18 / 0 / 5 | 544 / 2059 / 2321 | 625 / 7914 / 1553 | 1.7 / 3.1 / 2.0 % | 62 / 6 / 39 % | 50 / 31 / 31 % |
+| uniform | main | 107.2 | 96 | 84 | 1679 | 15258 | 28.4 % | 4.9 % | 31 % |
+| | gather / clip / faces | 23.9 / 64.4 / 14.5 | 64 / 96 / 95 | 84 / 0 / 5 | 1989 / 5963 / 3351 | 3687 / 10673 / 1571 | 1.8 / 3.0 / 1.6 % | 48 / 16 / 52 % | 50 / 31 / 31 % |
+| clustered | main | 133.6 | 96 | 99 | 1595 | 17618 | 31.9 % | 7.0 % | 31 % |
+| | gather / clip / faces | 35.7 / 70.0 / 14.9 | 64 / 96 / 95 | 127 / 0 / 5 | 2305 / 6087 / 3416 | 4749 / 11641 / 1596 | 1.7 / 3.0 / 1.6 % | 57 / 15 / 53 % | 50 / 31 / 31 % |
+| halo | main | 136.5 | 96 | 109 | 1601 | 18228 | 30.7 % | 7.4 % | 31 % |
+| | gather / clip / faces | 39.5 / 71.4 / 15.3 | 64 / 96 / 95 | 138 / 0 / 5 | 2565 / 6397 / 3453 | 5066 / 11707 / 1600 | 1.7 / 3.0 / 1.7 % | 57 / 16 / 53 % | 48 / 31 / 31 % |
+| lattice | main | 42.7 | 96 | 59 | 417 | 7223 | 11.7 % | 7.7 % | 31 % |
+| | gather / clip / faces | 4.6 / 30.2 / 10.3 | 64 / 96 / 95 | 16 / 0 / 5 | 447 / 1531 / 1084 | 572 / 5347 / 1482 | 1.7 / 3.3 / 3.0 % | 62 / 9 / 38 % | 50 / 31 / 31 % |
+| wave | main | 56.4 | 96 | 59 | 818 | 10145 | 5.7 % | 5.7 % | 31 % |
+| | gather / clip / faces | 4.6 / 45.5 / 11.2 | 64 / 96 / 95 | 16 / 0 / 5 | 448 / 1927 / 2348 | 572 / 8310 / 1563 | 1.7 / 3.1 / 2.0 % | 62 / 5 / 39 % | 50 / 31 / 31 % |
+
+The smaller kernels do what was hoped of them: the clip kernel spills nothing and its instruction-fetch stalls fall from 28 to 32 % to 3 %. But **clipping alone is most of main's time**: on jittered input, where the walk takes no clip away, the clip kernel without walk and without faces takes 43.6 of main's 54.2 ms and the face walk 11.3 more, so no split of the walk can gain there. Keeping the cell in memory costs 3 to 12 KB of DRAM traffic a cell over the three kernels (main: 0.4 to 1.7 KB; at most 13 % of the A100's bandwidth in any of them). On unstructured input the rounds clip 20 to 23 % less and win 3 to 11 %. P1's balls cut the clips further (uniform 30.6), but testing each particle against every vertex costs the gather more than the clips save; the box around the balls is the better trade. Capping the clip kernel at 64 registers (8 blocks per SM) made it 4 % faster but spilled the face walk (+43 %); the face walk inside the clip kernel was 2 to 5 % faster than apart in fenced phase times (jobs 32231987, 32232097), not timed in the rate jobs.
+
+**The exact start** (clipping with rings and `tet_start::build`, `start_ms` of the measurement build, median of 5, job 32234275), M cells/s: main 16.1, 7.6, 6.8, 8.5, 7.0, 4.0 against rounds of 32 with the R8 box 17.0, 9.0, 7.9, 10.4, 7.2, 4.0 (jittered, uniform, clustered, halo, lattice, wave), with the same bad tetrahedra and patched cells as main on every input (0, 129, 134, 0, all, all). In this build main's kernel carries the counters' code (rings clipping 69.6 ms jittered against 57.8 in the plain build, job 32222228), so these gains are upper bounds.
+
+**Exactness.** The mesh after the exact start is the same: every particle's neighbour set and the bits of every volume and centroid agree with main's on all six inputs, for split and rounds (`--dump-cells`, job 32234220). `cells_checksum` and `geometry_checksum` differ (job 32232860): the clipping writes each face ring from a vertex and in a face order that follow the order of the cuts, the tetrahedra and faces are numbered from the rings, and after two steps the repairs flip in another order. Identical checksums need the rings written in a canonical rotation and face order, in main's kernel too. A first version listed only part of round 0's block when that list filled and resumed with other lanes (36088 bad tetrahedra on clustered input, all patched by the start); the rates above are after the fix.
+
+Rigour: a later gather drops a particle only outside the box around the vertex balls of the stored cell, widened by 2^-6 R and 64 ε of the longest side (balls: by the margins of the P1 section); later cuts stay in the hull of the stored vertices, except a cut past its kept end, after which the cell lists by 2R again. Round 0's stop: every vertex ball inside the 3 × 3 × 3 block by 64 ε of the longest side and 2^-30 R, and only if the whole block was listed.
+
 ### Step kernels at today's bytes (2026-11-12)
 
 Branch `step-kernels` against main 5d23b26 (with the re-sort, layout off, and the #48 fix), one A100 at 1305 MHz application clock, double, jittered input, median of steps 2 to 10 over two interleaved runs of each build (scripts `scripts/ab_step_a100.sh`, `scripts/ab_step_tables.py`; logs in `build-cuda/jobs` of the `voronoi-cpp-step` worktree on Raven). The target was the bandwidth ceiling of [measure_2026-11-12.md](measure_2026-11-12.md) at today's bytes: 434 M cells/s for the step at 0.03 spacings, 320 with `update_cells()`, 259 at 0.1. Nothing stored changed.
