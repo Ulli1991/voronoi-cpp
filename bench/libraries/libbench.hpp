@@ -170,6 +170,81 @@ inline void record(const Setup& s, const std::string& points_file, const std::st
     std::cout << o.str() << '\n' << std::flush;
 }
 
+// Stage split of one run (docs/library_benchmark.md, "Stages"), seconds. Drivers call lap() at each stage's end; it
+// does nothing unless a staged run is on, and syncs the device first so that a lap holds its own GPU work.
+struct StageClock {
+    static constexpr const char* names[] = {"prepare", "transfer_in", "search", "cells",
+                                            "relaunch", "exact",       "faces",  "transfer_out"};
+    static constexpr int count = 8;
+    std::string method;  // how the stages were timed (set once by the driver)
+    bool on = false;
+    double mark = 0;
+    double stage[count] = {};
+    std::vector<std::pair<std::string, double>> detail;  // code-specific parts, in order of first appearance
+    static int index(const std::string& name) {
+        for (int i = 0; i < count; ++i)
+            if (name == names[i]) return i;
+        throw std::invalid_argument("libbench: no stage " + name);
+    }
+    void begin() {
+        on = true;
+        mark = now();
+        for (double& s : stage) s = 0;
+        detail.clear();
+    }
+    // Add `seconds` to stage `name` and to the detail `part` (merged with an earlier part of that name).
+    void add(const std::string& name, const std::string& part, double seconds) {
+        stage[index(name)] += seconds;
+        for (auto& [p, s] : detail)
+            if (p == part) {
+                s += seconds;
+                return;
+            }
+        detail.emplace_back(part, seconds);
+    }
+    // Move `seconds` of a lap from stage `from` to stage `to` (a split inside one call: own timers, kernel labels).
+    void move(const std::string& from, const std::string& to, const std::string& part, double seconds) {
+        stage[index(from)] -= seconds;
+        add(to, part, seconds);
+    }
+    void lap(const std::string& name, const std::string& part) {
+        if (!on) return;
+#ifdef LIBBENCH_HAS_CUDA
+        cudaDeviceSynchronize();
+#endif
+        const double t = now();
+        add(name, part, t - mark);
+        mark = t;
+    }
+    // The record's stage fields for a run of `total` seconds; "other" is the time no stage holds.
+    std::string json(double total) const {
+        std::ostringstream o;
+        o.precision(6);
+        double sum = 0;
+        o << ",\"staged\":true,\"stage_method\":\"" << method << "\",\"stage_s\":{";
+        for (int i = 0; i < count; ++i) {
+            o << (i ? "," : "") << "\"" << names[i] << "\":" << stage[i];
+            sum += stage[i];
+        }
+        o << ",\"other\":" << total - sum << "},\"stage_detail_s\":{";
+        for (std::size_t i = 0; i < detail.size(); ++i)
+            o << (i ? "," : "") << "\"" << detail[i].first << "\":" << detail[i].second;
+        o << "}";
+        return o.str();
+    }
+};
+inline StageClock& stages() {
+    static StageClock clock;
+    return clock;
+}
+inline void lap(const std::string& name, const std::string& part) { stages().lap(name, part); }
+// now(), and the start of the first lap of a staged run.
+inline double start_clock() {
+    const double t = now();
+    stages().mark = t;
+    return t;
+}
+
 // The input's name from a point file's name: ".../jittered_2097152.pts" -> "jittered".
 inline std::string input_name(const std::string& path) {
     std::string base = path.substr(path.find_last_of('/') + 1);
@@ -189,10 +264,25 @@ inline bool flag(int argc, char** argv, const std::string& key) {
     return false;
 }
 
+// After the timed runs, `repeats` staged runs (stage clock on), each recorded with its split and extra() of the run.
+// Their totals include the syncs at stage ends; the plain runs are the headline. LIBBENCH_STAGES=0 skips them.
+inline void staged_runs(const Setup& s, const std::string& points_file, std::uint64_t n, const std::string& phase,
+                        int repeats, double peak, const std::function<double()>& timed_run,
+                        const std::function<std::string()>& extra = {}) {
+    if (env("LIBBENCH_STAGES", "1") == "0") return;
+    for (int r = 1; r <= repeats; ++r) {
+        stages().begin();
+        const double t = timed_run();
+        stages().on = false;
+        record(s, points_file, input_name(points_file), n, phase, r, t, peak,
+               (extra ? extra() : std::string()) + stages().json(t));
+    }
+}
+
 // The protocol of every driver: one untimed run that measures peak memory (memory_run, which returns peak bytes),
 // untimed warm-up runs until 2 s have passed since its start (GPU clocks ramp up, caches and pools fill; a run of
-// tens of ms would otherwise be timed cold), then `repeats` timed runs (timed_run returns seconds), each recorded.
-// `n` cells.
+// tens of ms would otherwise be timed cold), then `repeats` timed runs (timed_run returns seconds), each recorded,
+// then the staged runs. `n` cells.
 inline void run_protocol(const Setup& s, const std::string& points_file, std::uint64_t n, const std::string& phase,
                          int repeats, const std::function<double()>& memory_run,
                          const std::function<double()>& timed_run) {
@@ -200,6 +290,7 @@ inline void run_protocol(const Setup& s, const std::string& points_file, std::ui
     const double peak = memory_run();
     while (now() - start < 2.0) timed_run();
     for (int r = 1; r <= repeats; ++r) record(s, points_file, input_name(points_file), n, phase, r, timed_run(), peak);
+    staged_runs(s, points_file, n, phase, repeats, peak, timed_run);
 }
 
 }  // namespace libbench

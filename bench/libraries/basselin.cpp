@@ -26,6 +26,19 @@ struct Result {
     std::string stats;
 };
 
+// The code's own pass timers (--enableProfiling: OpenCL event times of each pass's kNN query and cell kernel) split
+// the launch lap: first pass to search and cells, later passes (relaunches) to relaunch.
+void split_passes(const std::vector<VoroAlgoStat>& stats) {
+    for (const VoroAlgoStat& pass : stats) {
+        const bool first = pass.m_name == "first";
+        libbench::stages().move("cells", first ? "search" : "relaunch",
+                                first ? "kNN query, first pass" : "kNN query, relaunches", pass.m_times[0]);
+        if (!first) libbench::stages().move("cells", "relaunch", "cell kernel, relaunches", pass.m_times[1]);
+    }
+}
+
+// One build. The input buffer is written explicitly (setInputPoints(vector) does the same, by CL_MEM_COPY_HOST_PTR) so
+// that the copy is a stage of its own.
 void run(const std::shared_ptr<OpenCLContext>& context, const double* x, std::uint64_t n, double w, Result& r,
          bool keep_stats) {
     gpu_images::Padded p;
@@ -37,18 +50,43 @@ void run(const std::shared_ptr<OpenCLContext>& context, const double* x, std::ui
     VoroAlgo algo(context, options.m_debug);
     options.initVoroAlgoParameters(algo);
     algo.m_keepDistance = options.m_keepDistanceLast;
-    algo.setInputPoints(seeds);
+    libbench::lap("prepare", "padding with images, scaling to [0, 1000]^3 (xyzw)");
+    const int seeds_n = int(seeds.size() / 4);
+    cl_mem points = clCreateBuffer(context->getContext(), CL_MEM_READ_ONLY, sizeof(real4) * std::size_t(seeds_n), nullptr,
+                                   nullptr);
+    clEnqueueWriteBuffer(context->getQueue(), points, CL_TRUE, 0, sizeof(real4) * std::size_t(seeds_n), seeds.data(), 0,
+                         nullptr, nullptr);
+    libbench::lap("transfer_in", "points to the device (clEnqueueWriteBuffer)");
+    algo.setInputPoints(points, seeds_n);
+    clReleaseMemObject(points);
+    libbench::lap("search", "kNN grid (KNearests: count, prefix sum, store)");
     std::vector<real> bary;
     std::vector<int> permutation;
     std::vector<VoroAlgoStat> stats;
     const bool ok = algo.launch(
         [&](VoroAlgo const& a) {
+            libbench::lap("cells", "launch: passes, status scans, allocation");
             bary = a.getBarycenters();
             permutation = a.getPermutationToUser();
+            libbench::lap("transfer_out", "barycentres and permutation to the host");
             return true;
         },
         stats);
     if (!ok) throw std::runtime_error("VoroAlgo::launch failed");
+    if (libbench::stages().on) {
+        split_passes(stats);
+        double knn = 0, cc = 0, knn1 = 0, cc1 = 0;
+        for (const VoroAlgoStat& pass : stats) {
+            knn += pass.m_times[0];
+            cc += pass.m_times[1];
+            if (pass.m_name == "first") knn1 += pass.m_times[0], cc1 += pass.m_times[1];
+        }
+        std::ostringstream o;
+        o.precision(6);
+        o << ",\"own_timers_s\":{\"knn_first\":" << knn1 << ",\"cell_kernel_first\":" << cc1
+          << ",\"knn_all\":" << knn << ",\"cell_kernel_all\":" << cc << ",\"passes\":" << stats.size() << "}";
+        r.stats = o.str();
+    }
     const double inv = 1.0 / (scale * scale * scale);
     r.volume.assign(n, std::nan(""));
     const std::int64_t m = std::int64_t(bary.size() / 4);
@@ -59,6 +97,7 @@ void run(const std::shared_ptr<OpenCLContext>& context, const double* x, std::ui
         const double v = double(bary[4 * pos + 3]);
         if (i < std::int64_t(n) && v > 0) r.volume[i] = v * inv;  // w <= 0: no cell (empty / NO_CELL_LIMITS)
     }
+    libbench::lap("faces", "volumes in input order (permutation)");
     if (keep_stats) {
         std::ostringstream o;
         o << "[";
@@ -108,8 +147,11 @@ int main(int argc, char** argv) {
     cudaSetDevice(0);
     cudaFree(nullptr);  // CUDA context of the memory sampler, before the clock
 #endif
+    // Plain runs: a queue without profiling (as before); staged runs: a second context whose queue profiles.
     auto context = std::make_shared<OpenCLContext>(false);
-    if (!context->createContext(true) || !context->hasContext()) {
+    auto profiled = std::make_shared<OpenCLContext>(false);
+    if (!context->createContext(true) || !context->hasContext() || !context->createCommandQueue(false) ||
+        !profiled->createContext(true) || !profiled->createCommandQueue(true)) {
         std::cerr << "basselin: no OpenCL GPU context\n";
         return 1;
     }
@@ -168,5 +210,18 @@ int main(int argc, char** argv) {
         run(context, x, n, w, t, false);
         libbench::record(s, file, input, n, "build", rep, libbench::now() - t0, peak, o.str());
     }
+    libbench::stages().method = "steady_clock laps (OpenCL calls blocking at lap ends); in the launch, the code's own "
+                                "pass timers (OpenCL profiling events of each kNN query and cell kernel)";
+    {
+        Result t;
+        run(profiled, x, n, w, t, false);  // warm-up of the profiled context: builds its OpenCL programs
+    }
+    Result staged;
+    libbench::staged_runs(s, file, n, "build", repeats, peak, [&] {
+        staged = Result{};
+        const double t0 = libbench::start_clock();
+        run(profiled, x, n, w, staged, false);
+        return libbench::now() - t0;
+    }, [&] { return o.str() + staged.stats; });
     return 0;
 }

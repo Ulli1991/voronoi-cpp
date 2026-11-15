@@ -18,7 +18,7 @@ module purge
 module load gcc/14
 # No OpenMP binding: it would pin the main thread, and the TBB workers created after it, to one core.
 export OMP_PROC_BIND=false
-bin=/raven/u/uli/libbench-src/cgal/bin/cgal_bench
+bin="${LIBBENCH_BIN:-/raven/u/uli/libbench-src/cgal/bin}/cgal_bench"
 data=/raven/u/uli/libbench-data
 sizes="${1:-2097152 16777216}"
 inputs="${2:-jittered uniform clustered halo bluenoise}"

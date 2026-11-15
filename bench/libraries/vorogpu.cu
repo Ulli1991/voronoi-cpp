@@ -28,7 +28,21 @@ __global__ void gather(int m, int n, const unsigned* perm, const float* out, con
     volume[i] = stat[pos] == success ? double(out[4 * pos + 3]) * inv_scale3 : __longlong_as_double(0x7ff8000000000000LL);
 }
 
+// The copy of the points inside kn_prepare, timed as an equal pageable copy after the run (outside its clock): moved
+// from search to transfer_in in staged runs.
+double h2d_probe(const std::vector<float>& pts) {
+    void* d = nullptr;
+    cuda_check(cudaMalloc(&d, sizeof(float) * pts.size()));
+    cudaDeviceSynchronize();
+    const double t0 = libbench::now();
+    cuda_check(cudaMemcpy(d, pts.data(), sizeof(float) * pts.size(), cudaMemcpyHostToDevice));
+    const double t = libbench::now() - t0;
+    cudaFree(d);
+    return t;
+}
+
 struct Result {
+    std::vector<float> pts;  // the converted input, kept for h2d_probe
     std::vector<double> volume;
     std::vector<int> failed;  // per status, originals only
     std::uint64_t padded = 0;
@@ -37,12 +51,15 @@ struct Result {
 void run(const double* x, std::uint64_t n, double w, Result& r, bool stats) {
     gpu_images::Padded p;
     gpu_images::pad(x, n, w, p);
-    std::vector<float> pts;
+    std::vector<float>& pts = r.pts;
     const double scale = gpu_images::to_box1000(p, pts, 3);
     const int m = int(p.size());
     r.padded = p.size();
+    libbench::lap("prepare", "padding with images, float conversion");
     kn_problem* kn = kn_prepare(reinterpret_cast<float3*>(pts.data()), m);
+    libbench::lap("search", "kn_prepare (host cell offsets, points to the device, grid count and sort)");
     kn_solve(kn);
+    libbench::lap("search", "kNN query (kn_solve)");
     float* out = nullptr;
     Status* stat = nullptr;
     double* vol = nullptr;
@@ -50,14 +67,18 @@ void run(const double* x, std::uint64_t n, double w, Result& r, bool stats) {
     cuda_check(cudaMalloc(&stat, sizeof(Status) * std::size_t(m)));
     cuda_check(cudaMalloc(&vol, sizeof(double) * n));
     cuda_check(cudaMemset(out, 0, sizeof(float) * 4 * std::size_t(m)));
+    libbench::lap("prepare", "output arrays");
     // as compute_voro_diagram_GPU: <<<nbpts / 16 + 1, 16>>> on the sorted points; no tetrahedra (tet < 0: the box)
     voro_cell_test_GPU_param<<<m / 16 + 1, 16>>>(reinterpret_cast<float*>(kn->d_stored_points), m, 0,
                                                  kn->d_knearests, stat, out, nullptr, nullptr);
     cuda_check_error();
+    libbench::lap("cells", "cell kernel (voro_cell_test_GPU_param)");
     gather<<<(m + 255) / 256, 256>>>(m, int(n), kn->d_permutation, out, stat, 1.0 / (scale * scale * scale), vol);
     cuda_check_error();
+    libbench::lap("faces", "volumes in input order (gather by the permutation)");
     r.volume.resize(n);
     cuda_check(cudaMemcpy(r.volume.data(), vol, sizeof(double) * n, cudaMemcpyDeviceToHost));
+    libbench::lap("transfer_out", "volumes to the host");
     if (stats) {
         std::vector<Status> s(m);
         std::vector<unsigned> perm(m);
@@ -139,5 +160,15 @@ int main(int argc, char** argv) {
         run(x, n, w, t, false);
         libbench::record(s, file, input, n, "build", rep, libbench::now() - t0, peak, o.str());
     }
+    libbench::stages().method = "steady_clock laps, device synchronized at stage ends; the points' copy inside "
+                                "kn_prepare timed as an equal pageable copy after each run";
+    libbench::staged_runs(s, file, n, "build", repeats, peak, [&] {
+        Result t;
+        const double t0 = libbench::start_clock();
+        run(x, n, w, t, false);
+        const double seconds = libbench::now() - t0;
+        libbench::stages().move("search", "transfer_in", "points to the device (equal copy)", h2d_probe(t.pts));
+        return seconds;
+    }, [&] { return o.str(); });
     return 0;
 }

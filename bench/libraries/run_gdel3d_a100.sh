@@ -17,7 +17,7 @@ source /etc/profile.d/modules.sh
 module purge
 module load gcc/13 cuda/12.6
 data="$1"; shift
-bin=/raven/u/uli/libbench-src/gdel3d/install/bin/gdel3d
+bin="${LIBBENCH_BIN:-/raven/u/uli/libbench-src/gdel3d/install/bin}/gdel3d"
 export OMP_NUM_THREADS=18 OMP_PROC_BIND=spread OMP_PLACES=cores
 export LIBBENCH_LIB_VERSION="a429be8 + gdel3d.patch"
 clocks() { nvidia-smi --query-gpu=name,clocks.sm,clocks.max.sm,clocks.mem,temperature.gpu --format=csv,noheader | sed 's/^/# clocks: /' >&2; }
