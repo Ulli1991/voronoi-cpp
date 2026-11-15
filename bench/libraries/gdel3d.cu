@@ -54,8 +54,20 @@ void delaunay(const double* x, std::uint64_t n, double w, Run& r) {
     for (std::int64_t i = 0; i < m; ++i)
         for (int a = 0; a < 3; ++a) p[i]._p[a] = r.padded.xyz[3 * i + a];
     r.output = GDelOutput();
+    libbench::lap("prepare", "padding with images, Point3 conversion");
     GpuDel triangulator;  // GDelParams(): insertion by circumcentre, sorting, star splaying on
     triangulator.compute(r.input, &r.output);
+    libbench::lap("cells", "GpuDel::compute");
+    // The code's own phase timers (ms; wall clock, the GPU work of a phase may finish in the next) split the call.
+    const Statistics& st = r.output.stats;
+    auto& c = libbench::stages();
+    if (!c.on) return;
+    c.move("cells", "transfer_in", "init (allocation, points to the device, first tetrahedron)", st.initTime * 1e-3);
+    c.move("cells", "search", "sort (Morton order)", st.sortTime * 1e-3);
+    c.move("cells", "transfer_out", "out (compaction, tetrahedra to the host)", st.outTime * 1e-3);
+    c.move("cells", "relaunch", "star splaying (CPU fix-up)", st.splayingTime * 1e-3);
+    const double gpu = (st.splitTime + st.flipTime + st.relocateTime) * 1e-3;
+    c.move("cells", "other", "outside the own timers (cleanup)", c.stage[libbench::StageClock::index("cells")] - gpu);
 }
 
 // The live finite tetrahedra at an original vertex as dual::build's source: cells of the originals (index < n),
@@ -222,6 +234,21 @@ int main(int argc, char** argv) {
             const double t = libbench::now() - t0;
             libbench::record(s, file, input, n, "build", rep, t, peak, extra + stats_json(r));
         }
+        libbench::stages().method = "steady_clock laps; inside GpuDel::compute the code's own phase timers (init, "
+                                    "sort, split/flip/relocate, out; star splaying)";
+        std::string stats;
+        libbench::staged_runs(s, file, n, "build", repeats, peak, [&] {
+            Run r;
+            const double t0 = libbench::start_clock();
+            delaunay(x, n, w, r);
+            if (faces) {
+                cells = cells_of(r);
+                libbench::lap("faces", "cells from the tetrahedra (ours, dual_cells.hpp)");
+            }
+            const double t = libbench::now() - t0;
+            stats = stats_json(r);
+            return t;
+        }, [&] { return extra + stats; });
     }
     return 0;
 }

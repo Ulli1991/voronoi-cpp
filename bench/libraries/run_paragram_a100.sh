@@ -29,7 +29,7 @@ for n in ${SIZES:-2097152 16777216}; do
     for kind in ${KINDS:-jittered uniform clustered halo bluenoise}; do
         w=${shell[$kind]}
         # halo at 16.8M: a status-0 cell of R 0.040 failed 2R <= w at 8 spacings (job 32230796); 24 spacings = 0.094.
-        [ "$kind" = halo ] && [ "$n" = 16777216 ] && w=24
+        [ "$kind" = halo ] && [ "$n" != 2097152 ] && w=24
         "$P/venv/bin/python" "$here/paragram.py" "$data/points/${kind}_${n}.pts" --shell=$w --repeats=3 \
             --volumes="$data/volumes/paragram-a100_${kind}_${n}.f64" || echo "# FAILED $kind $n: exit $?" >&2
         clocks

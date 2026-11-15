@@ -73,6 +73,28 @@ struct DevicePeak {
 };
 #endif
 
+// Staged runs: the body of votess::tesellate (src/votess.ipp, same calls in the same order) with laps between its
+// calls; its validation and failure tally are left out. On the GPU path the kNN and the cells are one SYCL kernel.
+votess::dnn<int> staged_tesellate(std::vector<std::array<double, 3>>& xyz, votess::vtargs args, bool gpu) {
+    using namespace votess;
+    std::unique_ptr<suppress::stdout> quiet = std::make_unique<suppress::stdout>();
+    const auto [id, offset] = xyzset::sort<int, double>(xyz, args.get_xyzset());
+    libbench::lap("search", "grid sort (xyzset::sort, host)");
+    std::vector<std::vector<int>> tmpnn(xyz.size());
+    std::vector<cc::state> states(xyz.size());
+    for (auto& st : states) st.reset();
+    if (gpu)
+        __gpu__tesellate<int, double, uint8_t>(xyz, id, offset, xyz, tmpnn, states, args);
+    else
+        __cpu__tesellate<int, double, uint8_t>(xyz, id, offset, xyz, tmpnn, states, args);
+    libbench::lap("cells", gpu ? "kNN and cells (one SYCL kernel; copies to and from the device inside)"
+                               : "kNN and cells (std::thread workers)");
+    if (args["use_recompute"].get<bool>()) __cpu__recompute<int, double, uint8_t>(xyz, id, offset, xyz, tmpnn, states, args);
+    libbench::lap("relaunch", "recompute on the CPU (cells that failed the first pass)");
+    votess::dnn<int> d = tmpnn_getdnn(tmpnn);
+    libbench::lap("faces", "neighbour lists (CSR)");
+    return d;
+}
 
 }  // namespace
 
@@ -289,6 +311,18 @@ int main(int argc, char** argv) {
             libbench::record(s, file, libbench::input_name(file), n, "build", r, libbench::now() - t0, bytes,
                              extra.str());
         }
+        libbench::stages().method = "steady_clock laps between the calls of votess::tesellate's body (inlined)";
+        libbench::staged_runs(s, file, n, "build", repeats, bytes, [&] {
+            const double t0 = libbench::start_clock();
+            p = padded();
+            libbench::lap("prepare", "padding with images, mapping into (0, 1)^3");
+            dnn = staged_tesellate(p, args, gpu);
+            if (v.vol) {
+                volumes();
+                libbench::lap("faces", "cells from the neighbour lists (ours, clip_cells.hpp)");
+            }
+            return libbench::now() - t0;
+        }, [&] { return extra.str(); });
     }
     return 0;
 }

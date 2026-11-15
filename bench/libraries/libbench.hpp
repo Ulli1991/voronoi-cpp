@@ -192,9 +192,9 @@ struct StageClock {
         for (double& s : stage) s = 0;
         detail.clear();
     }
-    // Add `seconds` to stage `name` and to the detail `part` (merged with an earlier part of that name).
+    // Add `seconds` to stage `name` ("other": none) and to the detail `part` (merged with an earlier part of that name).
     void add(const std::string& name, const std::string& part, double seconds) {
-        stage[index(name)] += seconds;
+        if (name != "other") stage[index(name)] += seconds;
         for (auto& [p, s] : detail)
             if (p == part) {
                 s += seconds;

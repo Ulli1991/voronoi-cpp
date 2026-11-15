@@ -55,11 +55,11 @@ libbench::Setup setup(const std::string& variant, const std::string& outputs, co
     return s;
 }
 
-// Stages of construct_warp's lap: the per-thread kernel of the cells the warp kernel left (overflow) and the pool's
-// second pass relaunch; the face output is written by the warp kernel itself and stays in "cells".
-std::string warp_stage(const std::string& label, int& warp_passes) {
-    if (label.rfind("shell_voronoi::construct_warp", 0) == 0) return ++warp_passes > 1 ? "relaunch" : "";
-    if (label == "shell_voronoi::construct" || label == "shell_voronoi::count_overflows") return "relaunch";
+// Stages of construct_warp's lap: after the first pass (the warp kernel; elsewhere the per-thread kernel), the overflow
+// cells' per-thread pass and a pool retry are relaunches. Faces are written by the cell kernel and stay in "cells".
+std::string warp_stage(const std::string& label, int& passes) {
+    if (label.rfind("shell_voronoi::construct", 0) == 0) return passes++ > 0 ? "relaunch" : "";
+    if (label == "shell_voronoi::count_overflows") return "relaunch";
     return "";
 }
 

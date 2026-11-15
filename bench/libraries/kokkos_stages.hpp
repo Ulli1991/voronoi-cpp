@@ -12,7 +12,7 @@ namespace libbench::kokkos_stages {
 
 struct Kernel {
     std::string label;
-    double seconds;
+    double start, seconds;  // start: libbench::now()
 };
 inline std::vector<Kernel>& kernels() {
     static std::vector<Kernel> k;
@@ -29,8 +29,8 @@ inline void sync() {
 }
 inline void begin(const char* label, std::uint32_t, std::uint64_t*) {
     sync();
-    kernels().push_back({label, 0});
     began() = now();
+    kernels().push_back({label, began(), 0});
 }
 inline void end(std::uint64_t) {
     sync();

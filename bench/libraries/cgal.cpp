@@ -22,6 +22,9 @@
 #include <CGAL/Periodic_3_Delaunay_triangulation_traits_3.h>
 #include <CGAL/Triangulation_data_structure_3.h>
 #include <CGAL/Triangulation_vertex_base_with_info_3.h>
+#include <CGAL/Spatial_sort_traits_adapter_3.h>
+#include <CGAL/property_map.h>
+#include <CGAL/spatial_sort.h>
 #include <CGAL/version.h>
 
 #include <boost/version.hpp>
@@ -128,11 +131,33 @@ using PCb = CGAL::Triangulation_cell_base_3<PGT, CGAL::Periodic_3_triangulation_
 using PTds = CGAL::Triangulation_data_structure_3<PVb, PCb>;
 using P3DT = CGAL::Periodic_3_Delaunay_triangulation_3<PGT, PTds>;
 
+// Staged runs: the spatial sort inside insert, timed on a copy of the same points after the run (outside its clock)
+// with the call insert makes, then moved from cells to search.
+std::vector<K::Point_3> sort_probe_points;
+bool sort_probe_parallel = false;
+void sort_probe() {
+    if (!libbench::stages().on || sort_probe_points.empty()) return;
+    std::vector<std::size_t> idx(sort_probe_points.size());
+    for (std::size_t i = 0; i < idx.size(); ++i) idx[i] = i;
+    using Traits = CGAL::Spatial_sort_traits_adapter_3<K, CGAL::Pointer_property_map<K::Point_3>::type>;
+    const double t0 = libbench::now();
+    if (sort_probe_parallel)  // Delaunay_triangulation_3::insert_with_info
+        CGAL::spatial_sort<CGAL::Parallel_tag>(idx.begin(), idx.end(),
+                                               Traits(CGAL::make_property_map(sort_probe_points), K()));
+    else  // Periodic_3_Delaunay_triangulation_3::insert
+        CGAL::spatial_sort(sort_probe_points.begin(), sort_probe_points.end(), K());
+    libbench::stages().move("cells", "search", "spatial sort (timed on a copy)", libbench::now() - t0);
+    sort_probe_points.clear();
+}
+
 std::unique_ptr<P3DT> p3dt_build(const double* xyz, std::uint64_t n) {
     std::vector<P3DT::Point> points(n);
     for (std::uint64_t i = 0; i < n; ++i) points[i] = P3DT::Point(xyz[3 * i], xyz[3 * i + 1], xyz[3 * i + 2]);
     auto tr = std::make_unique<P3DT>(P3DT::Iso_cuboid(0, 0, 0, 1, 1, 1));
+    libbench::lap("prepare", "Point conversion");
     tr->insert(points.begin(), points.end(), /*is_large_point_set=*/true);  // dummy points, spatial sort
+    libbench::lap("cells", "insert (spatial sort, insertion)");
+    if (libbench::stages().on) sort_probe_points = points, sort_probe_parallel = false;
     return tr;
 }
 
@@ -209,7 +234,11 @@ void p3dt_index(P3DT& tr, const double* xyz, std::uint64_t n) {
 
 const char* const p3dt_name = "CGAL Periodic_3_Delaunay_triangulation_3";
 
+const char* const cgal_method = "steady_clock laps; the spatial sort inside insert timed on a copy of the points "
+                                "after the run (the call insert makes) and moved from cells to search";
+
 int p3dt(int argc, char** argv) {
+    libbench::stages().method = cgal_method;
     const std::string file = argv[2];
     const int repeats = std::stoi(libbench::option(argc, argv, "repeats", "3"));
     const auto frames = libbench::read_frames(file);
@@ -230,7 +259,10 @@ int p3dt(int argc, char** argv) {
         dual::Cells cells;
         auto body = [&](bool copy) {
             auto tr = p3dt_build(xyz, n);
-            if (volumes) cells = p3dt_cells(*tr, true);
+            if (volumes) {
+                cells = p3dt_cells(*tr, true);
+                libbench::lap("faces", "vertex numbering, cells from the tetrahedra (ours, dual_cells.hpp)");
+            }
             if (copy) {
                 if (!tr->is_1_cover()) throw std::runtime_error("not 1-sheeted");
                 std::cerr << "# p3dt " << file << ": " << tr->number_of_vertices() << " vertices, "
@@ -261,9 +293,10 @@ int p3dt(int argc, char** argv) {
                 return p;
             },
             [&] {
-                const double t0 = libbench::now();
+                const double t0 = libbench::start_clock();
                 auto tr = body(false);
                 const double t = libbench::now() - t0;
+                sort_probe();
                 return t;
             });
     }
@@ -408,7 +441,14 @@ Padded pad(const double* xyz, std::uint64_t n, double w) {
 std::unique_ptr<DT> dt_build(const Padded& p, double w, std::unique_ptr<DT::Lock_data_structure>& lock) {
     lock = std::make_unique<DT::Lock_data_structure>(CGAL::Bbox_3(-w, -w, -w, 1 + w, 1 + w, 1 + w), 50);
     auto dt = std::make_unique<DT>(lock.get());
+    libbench::lap("prepare", "padding with images, lock grid");
     dt->insert(p.points.begin(), p.points.end());  // insert_with_info: spatial sort, then TBB parallel_for
+    libbench::lap("cells", "insert (spatial sort, parallel insertion)");
+    if (libbench::stages().on) {
+        sort_probe_points.clear();
+        for (const auto& q : p.points) sort_probe_points.push_back(q.first);
+        sort_probe_parallel = true;
+    }
     return dt;
 }
 
@@ -492,6 +532,7 @@ dual::Cells dt_cells(DT& dt, const Padded& p, std::uint64_t n, const double* xyz
 }
 
 int dt3(int argc, char** argv) {
+    libbench::stages().method = cgal_method;
     const std::string file = argv[2];
     const int repeats = std::stoi(libbench::option(argc, argv, "repeats", "3"));
     const int threads = std::stoi(libbench::option(argc, argv, "threads", "72"));
@@ -544,7 +585,10 @@ int dt3(int argc, char** argv) {
         auto body = [&](std::unique_ptr<DT::Lock_data_structure>& lock) {
             const Padded p = pad(xyz, n, w);
             auto dt = dt_build(p, w, lock);
-            if (volumes) cells = dt_cells(*dt, p, n, xyz);
+            if (volumes) {
+                cells = dt_cells(*dt, p, n, xyz);
+                libbench::lap("faces", "cells from the tetrahedra (ours, dual_cells.hpp)");
+            }
             return dt;
         };
         libbench::run_protocol(
@@ -564,9 +608,11 @@ int dt3(int argc, char** argv) {
             },
             [&] {
                 std::unique_ptr<DT::Lock_data_structure> lock;
-                const double t0 = libbench::now();
+                const double t0 = libbench::start_clock();
                 auto dt = body(lock);
-                return libbench::now() - t0;
+                const double t = libbench::now() - t0;
+                sort_probe();
+                return t;
             });
     }
     return 0;

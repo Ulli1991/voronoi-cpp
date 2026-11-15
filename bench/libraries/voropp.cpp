@@ -59,6 +59,39 @@ inline void take(Cell& c, int id, Output& out, Output::Part& part, std::vector<d
     part.neighbour.insert(part.neighbour.end(), nb.begin(), nb.end());
 }
 
+// Staged runs: the seconds each thread spends in compute_cell and in take(), which split the loop's lap into cells and
+// faces (the share of take in each thread's time).
+struct Split {
+    std::vector<double> compute, take;
+    void reset(int threads) { compute.assign(threads, 0), take.assign(threads, 0); }
+    void lap_loop() const {
+        double c = 0, t = 0;
+        for (std::size_t i = 0; i < compute.size(); ++i) c += compute[i], t += take[i];
+        libbench::lap("cells", "compute_cell loop");
+        if (libbench::stages().on && c + t > 0) {
+            const double loop = libbench::stages().detail.back().second;
+            libbench::stages().move("cells", "faces", "volume, centroid, face areas, normals, neighbours (take)",
+                                    loop * t / (c + t));
+        }
+    }
+};
+Split split;
+
+// compute_cell then take, timed per thread in staged runs.
+template <class Con, class Cell, class Loop>
+inline void cell_and_take(Con& con, Cell& c, Loop& loop, int id_of, Output& out, Output::Part& part,
+                          std::vector<double>& area, std::vector<int>& nb, int me) {
+    if (!libbench::stages().on) {
+        if (con.compute_cell(c, loop)) take(c, id_of, out, part, area, nb);
+        return;
+    }
+    const double t0 = libbench::now();
+    const bool ok = con.compute_cell(c, loop);
+    const double t1 = libbench::now();
+    if (ok) take(c, id_of, out, part, area, nb);
+    split.compute[me] += t1 - t0, split.take[me] += libbench::now() - t1;
+}
+
 // Each build returns its container, freed after the clock stops.
 #ifndef VOROPP_DEV
 using Container = voro::container_periodic;
@@ -66,13 +99,16 @@ std::unique_ptr<Container> build(const double* xyz, std::uint64_t n, int nb, int
     auto held = std::make_unique<Container>(1, 0, 1, 0, 0, 1, nb, nb, nb, 8);
     Container& con = *held;
     for (std::uint64_t i = 0; i < n; ++i) con.put(int(i), xyz[3 * i], xyz[3 * i + 1], xyz[3 * i + 2]);
+    libbench::lap("search", "container (put into blocks)");
+    split.reset(1);
     voro::c_loop_all_periodic loop(con);
     voro::voronoicell_neighbor c(con);  // tolerance scaled to the container (default ctor: 1000^2 box)
     std::vector<double> area;
     std::vector<int> neighbour;
     if (loop.start()) do
-            if (con.compute_cell(c, loop)) take(c, loop.pid(), out, out.parts[0], area, neighbour);
+            cell_and_take(con, c, loop, loop.pid(), out, out.parts[0], area, neighbour, 0);
         while (loop.inc());
+    split.lap_loop();
     return held;
 }
 #else
@@ -86,6 +122,8 @@ std::unique_ptr<Container> build(const double* xyz, std::uint64_t n, int nb, int
     } else {
         for (std::uint64_t i = 0; i < n; ++i) con.put(int(i), xyz[3 * i], xyz[3 * i + 1], xyz[3 * i + 2]);
     }
+    libbench::lap("search", "container (add_parallel, put_reconcile_overflow)");
+    split.reset(threads);
 #pragma omp parallel num_threads(threads)
     {
         voro::voronoicell_neighbor_3d c(con);
@@ -95,8 +133,9 @@ std::unique_ptr<Container> build(const double* xyz, std::uint64_t n, int nb, int
         voro::container_3d::iterator cli;
 #pragma omp for
         for (cli = con.begin(); cli < con.end(); cli++)
-            if (con.compute_cell(c, cli)) take(c, con.id[cli->ijk][cli->q], out, part, area, neighbour);
+            cell_and_take(con, c, cli, con.id[cli->ijk][cli->q], out, part, area, neighbour, omp_get_thread_num());
     }
+    split.lap_loop();
     return held;
 }
 #endif
@@ -164,12 +203,14 @@ int main(int argc, char** argv) {
     };
     const auto timed_run = [&] {
         out.reset(n, threads);  // outside the clock: the output arrays exist before
-        const double t0 = libbench::now();
+        const double t0 = libbench::start_clock();
         auto con = build(frames.frame(0), n, nb, threads, out);
         const double t1 = libbench::now();
         con.reset();
         return t1 - t0;
     };
+    libbench::stages().method = "steady_clock laps; the compute_cell loop split into cells and faces by each thread's "
+                                "time in compute_cell and in the output copy (take), timed per cell";
     libbench::run_protocol(s, file, n, "build", repeats, memory_run, timed_run);
     return 0;
 }

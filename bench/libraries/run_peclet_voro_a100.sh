@@ -27,6 +27,7 @@ for n in ${SIZES:-2097152 16777216}; do
         "$bin" build "$data/points/${kind}_${n}.pts" --variant=plain --repeats=3 \
             --volumes="$data/volumes/peclet-voro-a100_${kind}_${n}.f64" || echo "# FAILED plain $kind $n: exit $?" >&2
         clocks
+        [ -n "${SKIP_RESIDENT:-}" ] && continue
         echo "# $kind $n resident" >&2
         "$bin" build "$data/points/${kind}_${n}.pts" --variant=resident --repeats=3 \
             || echo "# FAILED resident $kind $n: exit $?" >&2

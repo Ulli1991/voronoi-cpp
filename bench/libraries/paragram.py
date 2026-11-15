@@ -23,11 +23,13 @@ cache. Records: the JSON keys and order of libbench.hpp record().
 """
 
 import argparse
+import ctypes
 import itertools
 import math
 import os
 import socket
 import sys
+import tempfile
 import time
 
 import numpy as np
@@ -173,6 +175,55 @@ def record(s, points_file, n, phase, repeat, seconds, peak, extra=""):
           f"\"host\":\"{socket.gethostname()}\"{extra}" + "}", flush=True)
 
 
+STAGES = ["prepare", "transfer_in", "search", "cells", "relaunch", "exact", "faces", "transfer_out"]
+
+
+class StageClock:
+    """libbench::StageClock: laps at stage ends (device synchronized), seconds per stage and per named part."""
+
+    def __init__(self):
+        self.stage, self.detail, self.mark = dict.fromkeys(STAGES, 0.0), {}, time.perf_counter()
+
+    def add(self, name, part, seconds):
+        self.stage[name] += seconds
+        self.detail[part] = self.detail.get(part, 0.0) + seconds
+
+    def lap(self, name, part):
+        torch.cuda.synchronize()
+        t = time.perf_counter()
+        self.add(name, part, t - self.mark)
+        self.mark = t
+
+    def json(self, total, method):
+        other = total - sum(self.stage.values())
+        stages = ",".join(f"\"{k}\":{g9(v)}" for k, v in self.stage.items())
+        detail = ",".join(f"\"{k}\":{g9(v)}" for k, v in self.detail.items())
+        return (f",\"staged\":true,\"stage_method\":\"{method}\",\"stage_s\":{{{stages},\"other\":{g9(other)}}},"
+                f"\"stage_detail_s\":{{{detail}}}")
+
+
+def own_timers(call):
+    """call() with the C stdout captured: Paragram's debug timers print there. Returns (result, {name: seconds})."""
+    sys.stdout.flush()
+    saved = os.dup(1)
+    with tempfile.TemporaryFile() as tmp:
+        os.dup2(tmp.fileno(), 1)
+        try:
+            r = call()
+            torch.cuda.synchronize()
+        finally:
+            ctypes.CDLL(None).fflush(None)
+            os.dup2(saved, 1)
+            os.close(saved)
+        tmp.seek(0)
+        text = tmp.read().decode(errors="replace")
+    times = {}
+    for line in text.splitlines():
+        if line.endswith(" ms") and "time:" in line:
+            times[line.split(" time:")[0]] = float(line.split("time:")[1].split()[0]) * 1e-3
+    return r, times
+
+
 SHIFTS = [s for s in itertools.product((-1.0, 0.0, 1.0), repeat=3) if s != (0.0, 0.0, 0.0)]
 
 
@@ -209,14 +260,25 @@ def main():
     x = torch.from_numpy(np.array(xyz[0])).cuda()
     w = a.shell * n ** (-1.0 / 3.0)
 
-    def adjacency():
+    def adjacency(clock=None):
         p, label = padded(x, w)
-        d = paragram.voronoi_diagram(p.float().contiguous())
+        if clock is None:
+            return p, label, paragram.voronoi_diagram(p.float().contiguous())
+        q = p.float().contiguous()
+        clock.lap("prepare", "padding with images, float32 conversion")
+        d, own = own_timers(lambda: paragram.voronoi_diagram(q, debug=True))
+        clock.lap("cells", "voronoi_diagram (debug: its timers, synchronized)")
+        bvh = own.get("BVH Creation", 0.0)
+        clock.stage["cells"] -= bvh
+        clock.add("search", "BVH and kNN (own timer: BVH Creation)", bvh)
+        clock.detail["cells and adjacency (own timer: Voronoi Construction)"] = own.get("Voronoi Construction", 0.0)
         return p, label, d
 
-    def with_faces():
-        p, label, d = adjacency()
+    def with_faces(clock=None):
+        p, label, d = adjacency(clock)
         out = ext.cell_faces(p, d.adjacency, d.offsets, label, n)
+        if clock is not None:
+            clock.lap("faces", "cells from the adjacency (ours, clip_cells.hpp)")
         return p, d, out
 
     # Warm-up (the lazy CUDA builds are loaded above), the cells, the status counts and the shell check.
@@ -283,6 +345,18 @@ def main():
             seconds = time.perf_counter() - t0
             del r
             record(s, a.points, n, "build", rep, seconds, peak, extra)
+        method = ("perf_counter laps, torch.cuda.synchronize at stage ends; in voronoi_diagram the code's own timers "
+                  "(debug=True: BVH Creation, Voronoi Construction)")
+        for rep in range(1, a.repeats + 1):  # staged runs, as libbench::staged_runs
+            torch.cuda.synchronize()
+            t0 = time.perf_counter()
+            clock = StageClock()
+            clock.mark = t0
+            r = body(clock)
+            torch.cuda.synchronize()
+            seconds = time.perf_counter() - t0
+            del r
+            record(s, a.points, n, "build", rep, seconds, peak, extra + clock.json(seconds, method))
 
 
 if __name__ == "__main__":

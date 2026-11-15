@@ -16,6 +16,7 @@
 //    Certificate tolerance and Verlet skin are the Python defaults (1e-4 and 0.25 mean spacings).
 // Positions: the periodic unit box, native (origin-anchored, periodic on every axis), double precision.
 
+#include "kokkos_stages.hpp"
 #include "libbench.hpp"
 
 #include <Kokkos_Core.hpp>
@@ -90,6 +91,25 @@ std::string status_counts(const Kokkos::View<int*, Mem>& status, const DView& vo
     return o.str();
 }
 
+// The cold build's lap split at its own profile's boundaries (grid | build | CSR, as buildTessellation's `profile`),
+// from the kernel times: before the first tess.build, the build passes (a second one after an over-buffer), after.
+void split_build(double lap_start) {
+    namespace K = libbench::kokkos_stages;
+    if (!libbench::stages().on) return;
+    double first = -1, last = 0, end = 0, second = -1;
+    for (const auto& k : K::kernels())
+        if (k.label == "tess.build") {
+            if (first < 0) first = k.start, end = k.start + k.seconds;
+            else if (second < 0) second = k.start;
+            last = k.start + k.seconds;
+        }
+    if (first < 0) return;
+    auto& c = libbench::stages();
+    c.move("cells", "search", "grid (counting sort, worklist)", first - lap_start);
+    if (second > 0) c.move("cells", "relaunch", "over-buffer rebuild", last - end);
+    c.move("cells", "faces", "CSR (pack facets, seed ids)", c.mark - last);
+}
+
 void alloc(MT& mt, int n) {
     const Real spacing = std::cbrt(1.0 / n);
     mt.alloc(n, L, Real(peclet::voro::kCertificateTolerance) * spacing, Real(peclet::voro::kSkin) * spacing,
@@ -113,9 +133,12 @@ int build(int argc, char** argv) {
                   "points on the device to cell volumes and facet CSR (neighbour ids, area vectors) on the device",
                   "search window 4, withForceGeom off");
         body = [&](bool copy) {
+            const double t0 = libbench::stages().mark;
             auto res = peclet::voro::buildTessellation<Real, false>(pos, DView{}, N, L, peclet::voro::kSearchWindow,
                                                                    N, {}, peclet::voro::NoSdf{}, false);
             Kokkos::fence();
+            libbench::lap("cells", "buildTessellation");
+            split_build(t0);
             if (copy) counts = status_counts(res.status, res.view.cellVolume, &volume);
         };
     } else {
@@ -148,6 +171,17 @@ int build(int argc, char** argv) {
         const double seconds = libbench::now() - t0;
         libbench::record(s, file, libbench::input_name(file), n, "build", r, seconds, peak, counts);
     }
+    if (variant != "plain") return 0;
+    libbench::stages().method = "steady_clock lap of buildTessellation, split at its profile's boundaries (grid, "
+                                "build, CSR) by Kokkos kernel times (Kokkos Tools callbacks, fenced)";
+    libbench::staged_runs(s, file, n, "build", repeats, peak, [&] {
+        libbench::kokkos_stages::enable(true);
+        const double t0 = libbench::start_clock();
+        body(false);
+        const double t = libbench::now() - t0;
+        libbench::kokkos_stages::enable(false);
+        return t;
+    }, [&] { return counts; });
     return 0;
 }
 
