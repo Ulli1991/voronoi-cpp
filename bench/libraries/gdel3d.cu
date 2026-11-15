@@ -234,21 +234,25 @@ int main(int argc, char** argv) {
             const double t = libbench::now() - t0;
             libbench::record(s, file, input, n, "build", rep, t, peak, extra + stats_json(r));
         }
-        libbench::stages().method = "steady_clock laps; inside GpuDel::compute the code's own phase timers (init, "
-                                    "sort, split/flip/relocate, out; star splaying)";
+        libbench::stages().method =
+            "steady_clock laps; inside GpuDel::compute the code's own phase timers (init, "
+            "sort, split/flip/relocate, out; star splaying)";
         std::string stats;
-        libbench::staged_runs(s, file, n, "build", repeats, peak, [&] {
-            Run r;
-            const double t0 = libbench::start_clock();
-            delaunay(x, n, w, r);
-            if (faces) {
-                cells = cells_of(r);
-                libbench::lap("faces", "cells from the tetrahedra (ours, dual_cells.hpp)");
-            }
-            const double t = libbench::now() - t0;
-            stats = stats_json(r);
-            return t;
-        }, [&] { return extra + stats; });
+        libbench::staged_runs(
+            s, file, n, "build", repeats, peak,
+            [&] {
+                Run r;
+                const double t0 = libbench::start_clock();
+                delaunay(x, n, w, r);
+                if (faces) {
+                    cells = cells_of(r);
+                    libbench::lap("faces", "cells from the tetrahedra (ours, dual_cells.hpp)");
+                }
+                const double t = libbench::now() - t0;
+                stats = stats_json(r);
+                return t;
+            },
+            [&] { return extra + stats; });
     }
     return 0;
 }

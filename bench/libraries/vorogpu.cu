@@ -160,15 +160,19 @@ int main(int argc, char** argv) {
         run(x, n, w, t, false);
         libbench::record(s, file, input, n, "build", rep, libbench::now() - t0, peak, o.str());
     }
-    libbench::stages().method = "steady_clock laps, device synchronized at stage ends; the points' copy inside "
-                                "kn_prepare timed as an equal pageable copy after each run";
-    libbench::staged_runs(s, file, n, "build", repeats, peak, [&] {
-        Result t;
-        const double t0 = libbench::start_clock();
-        run(x, n, w, t, false);
-        const double seconds = libbench::now() - t0;
-        libbench::stages().move("search", "transfer_in", "points to the device (equal copy)", h2d_probe(t.pts));
-        return seconds;
-    }, [&] { return o.str(); });
+    libbench::stages().method =
+        "steady_clock laps, device synchronized at stage ends; the points' copy inside "
+        "kn_prepare timed as an equal pageable copy after each run";
+    libbench::staged_runs(
+        s, file, n, "build", repeats, peak,
+        [&] {
+            Result t;
+            const double t0 = libbench::start_clock();
+            run(x, n, w, t, false);
+            const double seconds = libbench::now() - t0;
+            libbench::stages().move("search", "transfer_in", "points to the device (equal copy)", h2d_probe(t.pts));
+            return seconds;
+        },
+        [&] { return o.str(); });
     return 0;
 }

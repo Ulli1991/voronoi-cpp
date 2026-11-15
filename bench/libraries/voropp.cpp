@@ -209,8 +209,9 @@ int main(int argc, char** argv) {
         con.reset();
         return t1 - t0;
     };
-    libbench::stages().method = "steady_clock laps; the compute_cell loop split into cells and faces by each thread's "
-                                "time in compute_cell and in the output copy (take), timed per cell";
+    libbench::stages().method =
+        "steady_clock laps; the compute_cell loop split into cells and faces by each thread's "
+        "time in compute_cell and in the output copy (take), timed per cell";
     libbench::run_protocol(s, file, n, "build", repeats, memory_run, timed_run);
     return 0;
 }

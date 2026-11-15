@@ -99,8 +99,10 @@ void split_build(double lap_start) {
     double first = -1, last = 0, end = 0, second = -1;
     for (const auto& k : K::kernels())
         if (k.label == "tess.build") {
-            if (first < 0) first = k.start, end = k.start + k.seconds;
-            else if (second < 0) second = k.start;
+            if (first < 0)
+                first = k.start, end = k.start + k.seconds;
+            else if (second < 0)
+                second = k.start;
             last = k.start + k.seconds;
         }
     if (first < 0) return;
@@ -172,16 +174,20 @@ int build(int argc, char** argv) {
         libbench::record(s, file, libbench::input_name(file), n, "build", r, seconds, peak, counts);
     }
     if (variant != "plain") return 0;
-    libbench::stages().method = "steady_clock lap of buildTessellation, split at its profile's boundaries (grid, "
-                                "build, CSR) by Kokkos kernel times (Kokkos Tools callbacks, fenced)";
-    libbench::staged_runs(s, file, n, "build", repeats, peak, [&] {
-        libbench::kokkos_stages::enable(true);
-        const double t0 = libbench::start_clock();
-        body(false);
-        const double t = libbench::now() - t0;
-        libbench::kokkos_stages::enable(false);
-        return t;
-    }, [&] { return counts; });
+    libbench::stages().method =
+        "steady_clock lap of buildTessellation, split at its profile's boundaries (grid, "
+        "build, CSR) by Kokkos kernel times (Kokkos Tools callbacks, fenced)";
+    libbench::staged_runs(
+        s, file, n, "build", repeats, peak,
+        [&] {
+            libbench::kokkos_stages::enable(true);
+            const double t0 = libbench::start_clock();
+            body(false);
+            const double t = libbench::now() - t0;
+            libbench::kokkos_stages::enable(false);
+            return t;
+        },
+        [&] { return counts; });
     return 0;
 }
 

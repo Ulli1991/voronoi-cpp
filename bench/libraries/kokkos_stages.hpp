@@ -51,8 +51,9 @@ inline void enable(bool on) {
 
 // Move the time of kernels [first, last) of the list (run in a lap of stage `from`) to stage_of(label, index), under
 // its label; an empty stage leaves it in `from`, which also keeps the lap's time outside kernels.
-inline void classify(const std::string& from, const std::function<std::string(const std::string&, std::size_t)>& stage_of,
-                     std::size_t first = 0, std::size_t last = SIZE_MAX) {
+inline void classify(const std::string& from,
+                     const std::function<std::string(const std::string&, std::size_t)>& stage_of, std::size_t first = 0,
+                     std::size_t last = SIZE_MAX) {
     for (std::size_t i = first; i < std::min(last, kernels().size()); ++i) {
         const std::string to = stage_of(kernels()[i].label, i);
         if (!to.empty()) stages().move(from, to, kernels()[i].label, kernels()[i].seconds);

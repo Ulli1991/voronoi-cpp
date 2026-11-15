@@ -196,8 +196,9 @@ int build(int argc, char** argv) {
             for (std::uint64_t i = 0; i < n; ++i) volume[i] = v(i);
         };
     }
-    libbench::stages().method = "steady_clock laps, device fenced at stage ends; inside a call, Kokkos kernels by "
-                                "label (Kokkos Tools callbacks, fenced)";
+    libbench::stages().method =
+        "steady_clock laps, device fenced at stage ends; inside a call, Kokkos kernels by "
+        "label (Kokkos Tools callbacks, fenced)";
     const std::function<void()> timed_body = [&] { body(false); };
     body(true);  // warm-up, and the volumes
     libbench::write_volumes(libbench::option(argc, argv, "volumes"), volume);

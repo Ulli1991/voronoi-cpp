@@ -89,7 +89,8 @@ votess::dnn<int> staged_tesellate(std::vector<std::array<double, 3>>& xyz, votes
         __cpu__tesellate<int, double, uint8_t>(xyz, id, offset, xyz, tmpnn, states, args);
     libbench::lap("cells", gpu ? "kNN and cells (one SYCL kernel; copies to and from the device inside)"
                                : "kNN and cells (std::thread workers)");
-    if (args["use_recompute"].get<bool>()) __cpu__recompute<int, double, uint8_t>(xyz, id, offset, xyz, tmpnn, states, args);
+    if (args["use_recompute"].get<bool>())
+        __cpu__recompute<int, double, uint8_t>(xyz, id, offset, xyz, tmpnn, states, args);
     libbench::lap("relaunch", "recompute on the CPU (cells that failed the first pass)");
     votess::dnn<int> d = tmpnn_getdnn(tmpnn);
     libbench::lap("faces", "neighbour lists (CSR)");
@@ -312,17 +313,20 @@ int main(int argc, char** argv) {
                              extra.str());
         }
         libbench::stages().method = "steady_clock laps between the calls of votess::tesellate's body (inlined)";
-        libbench::staged_runs(s, file, n, "build", repeats, bytes, [&] {
-            const double t0 = libbench::start_clock();
-            p = padded();
-            libbench::lap("prepare", "padding with images, mapping into (0, 1)^3");
-            dnn = staged_tesellate(p, args, gpu);
-            if (v.vol) {
-                volumes();
-                libbench::lap("faces", "cells from the neighbour lists (ours, clip_cells.hpp)");
-            }
-            return libbench::now() - t0;
-        }, [&] { return extra.str(); });
+        libbench::staged_runs(
+            s, file, n, "build", repeats, bytes,
+            [&] {
+                const double t0 = libbench::start_clock();
+                p = padded();
+                libbench::lap("prepare", "padding with images, mapping into (0, 1)^3");
+                dnn = staged_tesellate(p, args, gpu);
+                if (v.vol) {
+                    volumes();
+                    libbench::lap("faces", "cells from the neighbour lists (ours, clip_cells.hpp)");
+                }
+                return libbench::now() - t0;
+            },
+            [&] { return extra.str(); });
     }
     return 0;
 }

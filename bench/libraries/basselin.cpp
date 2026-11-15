@@ -52,8 +52,8 @@ void run(const std::shared_ptr<OpenCLContext>& context, const double* x, std::ui
     algo.m_keepDistance = options.m_keepDistanceLast;
     libbench::lap("prepare", "padding with images, scaling to [0, 1000]^3 (xyzw)");
     const int seeds_n = int(seeds.size() / 4);
-    cl_mem points = clCreateBuffer(context->getContext(), CL_MEM_READ_ONLY, sizeof(real4) * std::size_t(seeds_n), nullptr,
-                                   nullptr);
+    cl_mem points =
+        clCreateBuffer(context->getContext(), CL_MEM_READ_ONLY, sizeof(real4) * std::size_t(seeds_n), nullptr, nullptr);
     clEnqueueWriteBuffer(context->getQueue(), points, CL_TRUE, 0, sizeof(real4) * std::size_t(seeds_n), seeds.data(), 0,
                          nullptr, nullptr);
     libbench::lap("transfer_in", "points to the device (clEnqueueWriteBuffer)");
@@ -83,8 +83,8 @@ void run(const std::shared_ptr<OpenCLContext>& context, const double* x, std::ui
         }
         std::ostringstream o;
         o.precision(6);
-        o << ",\"own_timers_s\":{\"knn_first\":" << knn1 << ",\"cell_kernel_first\":" << cc1
-          << ",\"knn_all\":" << knn << ",\"cell_kernel_all\":" << cc << ",\"passes\":" << stats.size() << "}";
+        o << ",\"own_timers_s\":{\"knn_first\":" << knn1 << ",\"cell_kernel_first\":" << cc1 << ",\"knn_all\":" << knn
+          << ",\"cell_kernel_all\":" << cc << ",\"passes\":" << stats.size() << "}";
         r.stats = o.str();
     }
     const double inv = 1.0 / (scale * scale * scale);
@@ -210,18 +210,22 @@ int main(int argc, char** argv) {
         run(context, x, n, w, t, false);
         libbench::record(s, file, input, n, "build", rep, libbench::now() - t0, peak, o.str());
     }
-    libbench::stages().method = "steady_clock laps (OpenCL calls blocking at lap ends); in the launch, the code's own "
-                                "pass timers (OpenCL profiling events of each kNN query and cell kernel)";
+    libbench::stages().method =
+        "steady_clock laps (OpenCL calls blocking at lap ends); in the launch, the code's own "
+        "pass timers (OpenCL profiling events of each kNN query and cell kernel)";
     {
         Result t;
         run(profiled, x, n, w, t, false);  // warm-up of the profiled context: builds its OpenCL programs
     }
     Result staged;
-    libbench::staged_runs(s, file, n, "build", repeats, peak, [&] {
-        staged = Result{};
-        const double t0 = libbench::start_clock();
-        run(profiled, x, n, w, staged, false);
-        return libbench::now() - t0;
-    }, [&] { return o.str() + staged.stats; });
+    libbench::staged_runs(
+        s, file, n, "build", repeats, peak,
+        [&] {
+            staged = Result{};
+            const double t0 = libbench::start_clock();
+            run(profiled, x, n, w, staged, false);
+            return libbench::now() - t0;
+        },
+        [&] { return o.str() + staged.stats; });
     return 0;
 }

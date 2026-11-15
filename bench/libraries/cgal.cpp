@@ -234,8 +234,9 @@ void p3dt_index(P3DT& tr, const double* xyz, std::uint64_t n) {
 
 const char* const p3dt_name = "CGAL Periodic_3_Delaunay_triangulation_3";
 
-const char* const cgal_method = "steady_clock laps; the spatial sort inside insert timed on a copy of the points "
-                                "after the run (the call insert makes) and moved from cells to search";
+const char* const cgal_method =
+    "steady_clock laps; the spatial sort inside insert timed on a copy of the points "
+    "after the run (the call insert makes) and moved from cells to search";
 
 int p3dt(int argc, char** argv) {
     libbench::stages().method = cgal_method;

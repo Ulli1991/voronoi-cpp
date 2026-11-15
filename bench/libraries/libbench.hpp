@@ -173,7 +173,7 @@ inline void record(const Setup& s, const std::string& points_file, const std::st
 // Stage split of one run (docs/library_benchmark.md, "Stages"), seconds. Drivers call lap() at each stage's end; it
 // does nothing unless a staged run is on, and syncs the device first so that a lap holds its own GPU work.
 struct StageClock {
-    static constexpr const char* names[] = {"prepare", "transfer_in", "search", "cells",
+    static constexpr const char* names[] = {"prepare",  "transfer_in", "search", "cells",
                                             "relaunch", "exact",       "faces",  "transfer_out"};
     static constexpr int count = 8;
     std::string method;  // how the stages were timed (set once by the driver)
