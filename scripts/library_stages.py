@@ -65,6 +65,12 @@ def ns(seconds, n):
     return seconds * 1e9 / n
 
 
+def consistent(cells, staged_total):
+    """Every stage non-negative and none longer than the staged run (gDel3D's own timers fail this: init reads
+    1.4e5 s and star splaying 1.9 s in runs of 0.5 s)."""
+    return all(-1e-6 <= c <= staged_total * 1.01 for c in cells)
+
+
 def table(plain, staged, device_prefix, n_of_input):
     """Markdown rows: code, input, total (plain), then the stage medians, ns per input cell."""
     out = ["| code | input | n | total | M cells/s | " + " | ".join(HEAD) + " | staged total |",
@@ -83,6 +89,8 @@ def table(plain, staged, device_prefix, n_of_input):
         rows.append((i, INPUTS.index(inp) if inp in INPUTS else 9, label, inp, n, total, cells, staged_total))
     for i, _, label, inp, n, total, cells, staged_total in sorted(rows):
         stage = " | ".join("" if abs(ns(c, n)) < 0.05 else f"{ns(c, n):.1f}" for c in cells)
+        if not consistent(cells, staged_total):
+            stage = "own timers inconsistent (see below)" + " |" * (len(HEAD) - 1)
         out.append(f"| {label} | {inp} | {n} | {ns(total, n):.1f} | {n / total / 1e6:.2f} | {stage} | "
                    f"{ns(staged_total, n):.1f} |")
     return "\n".join(out)
