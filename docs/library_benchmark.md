@@ -62,6 +62,39 @@ gDel3D tetrahedra: within 2e-15. geogram's own periodic cells (exact predicates,
 GPU path crashes on blue noise (illegal address) and cannot run 256³. Paragram + our faces: within 3e-15, 1 or 2 cells
 open per input. peclet-voro: 33,819 (A100) and 61,887 (CPU) halo cells and 49 clustered (CPU) without a volume.
 
+## Stages
+
+Every driver repeats its timed runs as staged runs: the same calls, with a lap at the end of each stage (device
+synchronized first) and, inside a library call, the code's own timers or its kernels by label. Records carry
+`"staged": true`, `"stage_method"`, `"stage_s"` (seconds: `prepare`, `transfer_in`, `search`, `cells`, `relaunch`,
+`exact`, `faces`, `transfer_out`, `other`; they sum to `seconds`) and `"stage_detail_s"` (the code's own parts, by
+name). ns per cell = stage_s × 10⁹ / n. The plain timed runs stay the headline; a staged total includes its syncs.
+
+| code | how the stages are split | not split |
+|---|---|---|
+| voronoi-cpp | laps; inside construct_warp and Mesh::update, Kokkos kernels by label (Tools callbacks, fenced): cell list → search, warp kernel → cells, per-thread overflow pass and pool retry → relaunch, from_rings + check (+ exact rebuilds) → exact, geometry and update_cells → faces | face output is written by the warp kernel (in cells) |
+| Basselin et al. | laps (explicit input write); in launch its own pass timers (`--enableProfiling`, OpenCL events): first-pass kNN → search, first-pass cell kernel → cells, later passes → relaunch; also `own_timers_s` | host work of launch (status scans, allocation) stays in cells |
+| VoroGPU, Liu et al. | laps between kn_prepare, kn_solve, the cell kernel(s), gather, copy out | the points' copy inside kn_prepare is timed as an equal pageable copy after the run |
+| gDel3D | its own phase timers: init → transfer_in, sort → search, split/flip/relocate → cells, out → transfer_out, star splaying → relaunch; our faces step → faces | init also holds allocation; wall timers without syncs |
+| peclet-voro | buildTessellation split at its own profile boundaries (grid / build / CSR) from kernel times; a second tess.build (over-buffer) → relaunch | – |
+| votess | tesellate's body inlined in the driver (same calls): grid sort → search, kNN + cells → cells, CPU recompute → relaunch, CSR → faces | kNN and cells are one SYCL kernel; GPU copies inside it |
+| Paragram | its own timers (`debug=True`): BVH Creation (BVH + kNN) → search, Voronoi Construction → cells | adjacency symmetrization inside cells |
+| voro++ | laps: container → search; the compute_cell loop split into cells and faces by each thread's time in compute_cell and in the output copy | – |
+| CGAL | laps; the spatial sort inside insert timed on a copy of the points after the run (the call insert makes) and moved to search | estimate |
+| geogram | laps: set_vertices (BRIO) → search, compute → cells, Voronoi cells → faces | PDEL non-periodic: BRIO inside set_vertices |
+
+Runs: `bench/libraries/run_chain_a100.sh` with every GPU code's run script (`SETTINGS=readme`: the README's setting
+for the input's class) in one gpu1 job (one node; `CLOCKLOG` samples the SM clock under load), and
+`bench/libraries/run_stages_cpu.sh` on one general node, at 2,097,152 and 8,388,608 points (jittered: 16,777,216;
+2²³ is not a cube). Tables: `python3.11 scripts/library_stages.py`.
+
+**Basselin et al.'s 34.5 M cells/s (V100, Fig. 10).** Smoke job 32368346 (blue noise 128³, 2,405,811 padded points,
+A100 idle clock 1305 MHz): first-pass kNN 18.6 ms, first-pass cell kernel 62.7 ms, relaunches 10.5 ms, kNN grid
+4 ms, launch host work about 12 ms, padding 30 ms, copies 8 + 27 ms. The cell kernel alone builds 38.4 M cells/s,
+33.3 scaled to a V100 by SMs × clock (80 × 1530 / 108 × 1305); with the kNN query 29.6; all device passes 22.8 M
+original cells/s; host to host 10.3. The published bar matches the cell kernel alone, not the kNN, grid, relaunches,
+padding or copies. Not certain: the paper's precision (we run double), its points and its V100 clock.
+
 ## Inputs
 
 Points are written once by `library_bench points` ([src/bench/library_bench.cpp](../src/bench/library_bench.cpp)) from
