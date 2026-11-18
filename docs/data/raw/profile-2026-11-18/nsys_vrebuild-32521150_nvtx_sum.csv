@@ -1,0 +1,32 @@
+Time (%),Total Time (ns),Instances,Avg (ns),Med (ns),Min (ns),Max (ns),StdDev (ns),Style,Range
+48.9,202114404,4,50528601.0,50362690.5,49612192,51776831,912426.8,PushPop,:clip
+47.4,195872534,4,48968133.5,48946073.5,48908875,49071512,71191.6,PushPop,:shell_voronoi::count_heavy
+1.9,7919246,1,7919246.0,7919246.0,7919246,7919246,0.0,PushPop,:Kokkos::View::initialization [positions_mirror] via memset
+0.7,3037087,4,759271.8,714925.5,713156,894080,89878.1,PushPop,:list
+0.4,1748379,4,437094.8,75313.0,19216,1578537,762700.8,PushPop,:shell_voronoi::construct
+0.1,552000,4,138000.0,111767.0,105336,223130,56976.2,PushPop,CCCL:cub::DeviceRadixSort
+0.1,310335,4,77583.8,75483.5,64185,95183,15546.5,PushPop,:shell_voronoi::count_overflows
+0.1,266542,4,66635.5,31913.0,13596,189120,83235.9,PushPop,:shell_voronoi::construct_warp
+0.1,256832,4,64208.0,64512.0,37504,90304,28614.3,PushPop,:shell_voronoi::off_base_levels
+0.1,210786,4,52696.5,51736.0,35081,72233,19560.1,PushPop,:shell_voronoi::count_failed
+0.0,133712,4,33428.0,9492.5,8477,106250,48553.5,PushPop,:cell_list::keys
+0.0,71546,4,17886.5,8604.0,7869,46469,19058.2,PushPop,:cell_list::levels
+0.0,69739,4,17434.8,9738.5,7954,42308,16626.5,PushPop,:cell_list::positions
+0.0,67934,4,16983.5,9333.0,8535,40733,15846.4,PushPop,:cell_list::slots
+0.0,60212,4,15053.0,12304.0,8280,27324,8734.3,PushPop,:Kokkos::View::initialization [shell_stencil] via memset
+0.0,42434,1,42434.0,42434.0,42434,42434,0.0,PushPop,:Kokkos::View::initialization [cell_status] via memset
+0.0,39379,1,39379.0,39379.0,39379,39379,0.0,PushPop,:Kokkos::View::initialization [positions] via memset
+0.0,36404,4,9101.0,7447.0,5957,15553,4456.4,PushPop,:Kokkos::View::initialization [shell_stencil_bound2] via memset
+0.0,32592,4,8148.0,5284.5,5078,16945,5865.7,PushPop,:Kokkos::View::initialization [shell_warp_next_cell] via memset
+0.0,31785,1,31785.0,31785.0,31785,31785,0.0,PushPop,:Kokkos::View::initialization [cell_face_count] via memset
+0.0,30294,4,7573.5,5789.5,4985,13730,4155.8,PushPop,:Kokkos::View::initialization [shell_stencil_ends] via memset
+0.0,26786,1,26786.0,26786.0,26786,26786,0.0,PushPop,:Kokkos::View::initialization [cell_owned_count] via memset
+0.0,25042,1,25042.0,25042.0,25042,25042,0.0,PushPop,:Kokkos::View::initialization [cell_face_start] via memset
+0.0,24378,1,24378.0,24378.0,24378,24378,0.0,PushPop,:Kokkos::View::initialization [cell_volume] via memset
+0.0,23930,1,23930.0,23930.0,23930,23930,0.0,PushPop,:Kokkos::View::initialization [cell_centroid] via memset
+0.0,21355,1,21355.0,21355.0,21355,21355,0.0,PushPop,:Kokkos::View::initialization [cell_closure] via memset
+0.0,13217,1,13217.0,13217.0,13217,13217,0.0,PushPop,:Kokkos::View::initialization [cell_work] via memset
+0.0,12447,1,12447.0,12447.0,12447,12447,0.0,PushPop,:Kokkos::View::initialization [cell_face_used] via memset
+0.0,8548,4,2137.0,1232.5,1073,5010,1916.8,PushPop,:Kokkos::View::initialization [shell_stencil_mirror] via memset
+0.0,6686,4,1671.5,1285.5,998,3117,980.1,PushPop,:Kokkos::View::initialization [shell_stencil_bound2_mirror] via memset
+0.0,5234,4,1308.5,907.5,845,2574,845.6,PushPop,:Kokkos::View::initialization [shell_stencil_ends_mirror] via memset

@@ -1,0 +1,55 @@
+# nsys_vstep-32521150.sqlite: 5 steps (2..6), medians per step, cells=2097152
+step kernel_ms = 20.14
+step wall_ms = 21.31
+step gpu_span_ms = 21.22
+step gpu_busy_ms = 20.25
+step idle_ms = 0.9468
+step gaps = 129
+step gap_median_us = 3.423
+step gaps_over_20us_ms = 0.3787
+step launches = 73
+step launches_under_10us = 21
+step memcpy = 17
+step memcpy_ms = 0.0296
+step memset = 40
+step api cudaLaunchKernel_v7000 n = 73
+step api cudaLaunchKernel_v7000 ms = 0.5874
+step api cudaMemsetAsync_v3020 n = 40
+step api cudaMemsetAsync_v3020 ms = 0.1904
+step api cudaMemcpyAsync_v3020 n = 17
+step api cudaMemcpyAsync_v3020 ms = 0.8229
+step api cudaStreamSynchronize_v3020 n = 27
+step api cudaStreamSynchronize_v3020 ms = 18.92
+step api cudaDeviceSynchronize_v3020 n = 3
+step api cudaDeviceSynchronize_v3020 ms = 0.01081
+step api cudaMalloc_v3020 n = 2
+step api cudaMalloc_v3020 ms = 0.000592
+
+| kernel | ms/step | share of kernel time | launches/step | ns/cell |
+|---|---|---|---|---|
+| tet_mesh::faces | 2.6315 | 13.1 % (cum 13 %) | 1 | 1.255 |
+| tet_repair::apply | 2.4552 | 12.2 % (cum 25 %) | 10 | 1.171 |
+| tet_repair::screen | 2.2754 | 11.3 % (cum 37 %) | 1 | 1.085 |
+| tet_repair::plan | 2.1024 | 10.4 % (cum 47 %) | 10 | 1.003 |
+| tet_mesh::append_rings | 1.9238 | 9.6 % (cum 57 %) | 1 | 0.917 |
+| tet_mesh::cell_sums | 1.7707 | 8.8 % (cum 65 %) | 1 | 0.844 |
+| tet_mesh::dirty_faces | 1.3744 | 6.8 % (cum 72 %) | 1 | 0.655 |
+| tet_mesh::cell_sort | 1.1280 | 5.6 % (cum 78 %) | 1 | 0.538 |
+| tet_mesh::cell_face_fill | 1.0562 | 5.2 % (cum 83 %) | 1 | 0.504 |
+| tet_repair::find | 0.9857 | 4.9 % (cum 88 %) | 10 | 0.470 |
+| tet_mesh::cell_face_counts | 0.6539 | 3.2 % (cum 91 %) | 1 | 0.312 |
+| tet_mesh::face_touched | 0.4765 | 2.4 % (cum 94 %) | 2 | 0.227 |
+| tet_mesh::cell_face_start | 0.1886 | 0.9 % (cum 94 %) | 2 | 0.090 |
+| voronoi::snap | 0.1870 | 0.9 % (cum 95 %) | 1 | 0.089 |
+| tet_mesh::face_assign | 0.1720 | 0.9 % (cum 96 %) | 1 | 0.082 |
+| tet_mesh::face_release | 0.1640 | 0.8 % (cum 97 %) | 1 | 0.078 |
+| tet_mesh::circumcentres | 0.1503 | 0.7 % (cum 98 %) | 2 | 0.072 |
+| tet_mesh::face_offsets | 0.1121 | 0.6 % (cum 98 %) | 2 | 0.053 |
+| exact_predicates::snap | 0.1036 | 0.5 % (cum 99 %) | 1 | 0.049 |
+| tet_repair::unlist | 0.0787 | 0.4 % (cum 99 %) | 10 | 0.038 |
+| voronoi::total_volume | 0.0751 | 0.4 % (cum 100 %) | 1 | 0.036 |
+| tet_mesh::face_numbered | 0.0269 | 0.1 % (cum 100 %) | 1 | 0.013 |
+| tet_mesh::face_low | 0.0249 | 0.1 % (cum 100 %) | 2 | 0.012 |
+| tet_mesh::face_move | 0.0212 | 0.1 % (cum 100 %) | 1 | 0.010 |
+| tet_repair::release | 0.0198 | 0.1 % (cum 100 %) | 8 | 0.009 |
+| tet_repair::retry_stuck | 0.0074 | 0.0 % (cum 100 %) | 1 | 0.004 |

@@ -1,0 +1,7 @@
+# backend=Cuda n=2097152 distribution=jittered box=1,1,1 tiles=1x1x1 grid=128^3_per_tile repeats=3
+warp: build_ms=0.722761 construct_ms=50.2285 construct_Mcells_s=41.7522 pipeline_Mcells_s=41.1599
+Collecting data...
+Generating '/tmp/nsys-uli/nsys-report-a9d7.qdstrm'
+[1/1] [0%                          ] nsys_vrebuild-32521150.nsys-rep[1/1] [0%                          ] nsys_vrebuild-32521150.nsys-rep[1/1] [1%                          ] nsys_vrebuild-32521150.nsys-rep[1/1] [2%                          ] nsys_vrebuild-32521150.nsys-rep[1/1] [5%                          ] nsys_vrebuild-32521150.nsys-rep[1/1] [12%                         ] nsys_vrebuild-32521150.nsys-rep[1/1] [==19%                       ] nsys_vrebuild-32521150.nsys-rep[1/1] [==20%                       ] nsys_vrebuild-32521150.nsys-rep[1/1] [====28%                     ] nsys_vrebuild-32521150.nsys-rep[1/1] [=====29%                    ] nsys_vrebuild-32521150.nsys-rep[1/1] [========41%                 ] nsys_vrebuild-32521150.nsys-rep[1/1] [================69%         ] nsys_vrebuild-32521150.nsys-rep[1/1] [=======================96%  ] nsys_vrebuild-32521150.nsys-rep[1/1] [========================98% ] nsys_vrebuild-32521150.nsys-rep[1/1] [========================100%] nsys_vrebuild-32521150.nsys-rep[1/1] [========================100%] nsys_vrebuild-32521150.nsys-rep
+Generated:
+	/raven/u/uli/voronoi-cpp-joblogs/profile-2026-11-18/nsys_vrebuild-32521150.nsys-rep

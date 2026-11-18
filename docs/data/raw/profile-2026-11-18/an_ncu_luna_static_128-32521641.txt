@@ -1,0 +1,10 @@
+# ncu_luna_static_128-32521641.csv: 6 launches, 1 window(s), kernel time per window 9.794 ms, cells=2097152; peaks 1.37 TB/s, 8.85 TFLOP/s
+| kernel | ms | share | launches | ns/cell | DRAM B/cell (rd+wr) | TB/s | % of peak BW | L1 hit | L2 hit | flop/cell | % FP64 peak | FP64 pipe | warps active / theoretical % | regs | local B/cell | threads/inst | top stalls (% of warp cycles) | t_bytes ms | x over t_bytes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| hydro::sweep | 4.302 | 43.9 % (44) | 1 | 2.051 | 628+63 | 0.34 | 25 | 80 | 79 | 554 | 3.1 | 8 | 23 / 25 | 114 | 0.0 | 18.5 | long_scoreboard 68, wait 15, selected 6 | 1.059 | 4.1 |
+| hydro::fluxes | 2.573 | 26.3 % (70) | 1 | 1.227 | 778+327 | 0.90 | 66 | 88 | 68 | 2133 | 19.6 | 28 | 25 / 25 | 86 | 1250.0 | 31.9 | long_scoreboard 71, wait 14, selected 6 | 1.692 | 1.5 |
+| hydro::update | 1.896 | 19.4 % (90) | 1 | 0.904 | 1002+47 | 1.16 | 85 | 60 | 61 | 201 | 2.5 | 3 | 60 / 62 | 44 | 0.0 | 24.4 | long_scoreboard 90, lg_throttle 7, wait 1 | 1.606 | 1.2 |
+| hydro::face_step | 0.606 | 6.2 % (96) | 1 | 0.289 | 210+1 | 0.73 | 53 | 87 | 48 | 708 | 27.7 | 38 | 59 / 75 | 38 | 0.0 | 31.8 | long_scoreboard 79, wait 9, selected 3 | 0.323 | 1.9 |
+| hydro::primitives | 0.303 | 3.1 % (99) | 1 | 0.145 | 49+57 | 0.73 | 54 | 79 | 84 | 115 | 9.0 | 12 | 64 / 75 | 36 | 0.0 | 32.0 | long_scoreboard 38, lg_throttle 34, mio_throttle 15 | 0.163 | 1.9 |
+| hydro::cell_step | 0.113 | 1.2 % (100) | 1 | 0.054 | 56+9 | 1.21 | 88 | 62 | 40 | 35 | 7.3 | 11 | 98 / 100 | 29 | 0.0 | 29.7 | long_scoreboard 82, barrier 5, wait 3 | 0.100 | 1.1 |
+clock (time-weighted SM cycles/s): 1297 MHz

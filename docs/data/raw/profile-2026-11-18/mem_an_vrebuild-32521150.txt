@@ -1,0 +1,27 @@
+# kp_vrebuild-32521150.log, cells=2097152, segments=0 (0 = before the first step), median step 0 ms (host clock)
+run peak: 701.3 B/cell (1.471 GB) at t=0.310 s, after kernel 'shell_voronoi::count_heavy'
+segment 0 peak: 701.3 B/cell at t=0.310 s after 'shell_voronoi::count_heavy'
+steady peak (segment 0): 701.3 B/cell after 'shell_voronoi::count_heavy'
+live at end: 0.0 B/cell
+
+| label | allocations | in steps per step | freed | largest live B/cell | at run peak B/cell | at steady peak B/cell | live at end B/cell | median life ms |
+|---|---|---|---|---|---|---|---|---|
+| face_area | 1 | 0 | 1 | 264.0 | 264.0 | 264.0 | 0.0 | 212 |
+| face_centroid | 1 | 0 | 1 | 264.0 | 264.0 | 264.0 | 0.0 | 208 |
+| face_neighbour | 1 | 0 | 1 | 44.0 | 44.0 | 44.0 | 0.0 | 215 |
+| positions | 1 | 0 | 1 | 24.0 | 24.0 | 24.0 | 0.0 | 391 |
+| slot_positions | 1 | 0 | 1 | 24.0 | 24.0 | 24.0 | 0.0 | 348 |
+| cell_centroid | 1 | 0 | 1 | 24.0 | 24.0 | 24.0 | 0.0 | 235 |
+| cell_work | 1 | 0 | 1 | 12.0 | 12.0 | 12.0 | 0.0 | 202 |
+| cell_volume | 1 | 0 | 1 | 8.0 | 8.0 | 8.0 | 0.0 | 245 |
+| cell_closure | 1 | 0 | 1 | 8.0 | 8.0 | 8.0 | 0.0 | 205 |
+| cell_offsets | 1 | 0 | 1 | 4.0 | 4.0 | 4.0 | 0.0 | 353 |
+| particle_order | 1 | 0 | 1 | 4.0 | 4.0 | 4.0 | 0.0 | 362 |
+| slot_fine_keys | 1 | 0 | 1 | 4.0 | 4.0 | 4.0 | 0.0 | 347 |
+| cell_status | 1 | 0 | 1 | 4.0 | 4.0 | 4.0 | 0.0 | 266 |
+| cell_face_count | 1 | 0 | 1 | 4.0 | 4.0 | 4.0 | 0.0 | 259 |
+| cell_owned_count | 1 | 0 | 1 | 4.0 | 4.0 | 4.0 | 0.0 | 252 |
+| cell_face_start | 1 | 0 | 1 | 4.0 | 4.0 | 4.0 | 0.0 | 224 |
+| slot_levels | 1 | 0 | 1 | 1.0 | 1.0 | 1.0 | 0.0 | 346 |
+| cell_list_sort_scratch | 1 | 0 | 1 | 0.3 | 0.3 | 0.3 | 0.0 | 288 |
+| (labels under 0.05 B/cell each) | | | | | | 0.00 | | |

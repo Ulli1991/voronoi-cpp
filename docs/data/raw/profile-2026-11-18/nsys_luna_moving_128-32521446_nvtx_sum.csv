@@ -1,0 +1,134 @@
+Time (%),Total Time (ns),Instances,Avg (ns),Med (ns),Min (ns),Max (ns),StdDev (ns),Style,Range
+23.1,103369170,20,5168458.5,5109880.5,5106409,6253321,255401.3,PushPop,:hydro::cell_step
+13.4,60237808,2,30118904.0,30118904.0,1947339,58290469,39840609.3,PushPop,:shell_voronoi::construct
+12.6,56615710,21,2695986.2,9103.0,8545,56389720,12302783.9,PushPop,:voronoi::snap
+10.8,48232660,21,2296793.3,2296322.0,2293615,2309774,3241.8,PushPop,:voronoi::total_volume
+7.7,34578223,2,17289111.5,17289111.5,17109215,17469008,254412.1,PushPop,:tet_mesh::emit
+7.0,31171611,2,15585805.5,15585805.5,15427540,15744071,223821.2,PushPop,:tet_mesh::adjacency
+4.6,20823349,2,10411674.5,10411674.5,10324235,10499114,123658.1,PushPop,:tet_mesh::first_tet
+2.9,13107206,1,13107206.0,13107206.0,13107206,13107206,0.0,PushPop,:Kokkos::View::initialization [hydro_Q_mirror] via memset
+2.8,12573869,20,628693.4,620235.5,617370,704446,21243.9,PushPop,:hydro::face_step
+2.7,11894494,2,5947247.0,5947247.0,5578165,6316329,521960.8,PushPop,:tet_start::check
+2.2,9902128,20,495106.4,492955.5,488541,541523,11171.7,PushPop,:tet_mesh::face_touched
+1.8,8005234,1,8005234.0,8005234.0,8005234,8005234,0.0,PushPop,:Kokkos::View::initialization [positions_mirror] via memset
+1.4,6132805,1,6132805.0,6132805.0,6132805,6132805,0.0,PushPop,:tet_mesh::face_numbers
+1.1,4748295,1,4748295.0,4748295.0,4748295,4748295,0.0,PushPop,:tet_mesh::compact_rings
+0.7,3251061,2,1625530.5,1625530.5,183151,3067910,2039832.7,PushPop,:tet_mesh::face_start
+0.5,2047743,2,1023871.5,1023871.5,94134,1953609,1314847.4,PushPop,:shell_voronoi::count_overflows
+0.4,1680302,132,12729.6,8560.0,7975,534815,45794.0,PushPop,:tet_repair::plan
+0.3,1424185,132,10789.3,9286.5,8603,114863,9282.6,PushPop,:tet_repair::apply
+0.3,1296730,133,9749.8,8552.0,1392,137380,11205.2,PushPop,:tet_repair::find
+0.3,1228836,2,614418.0,614418.0,594266,634570,28499.2,PushPop,:tet_mesh::ring_start
+0.3,1159989,133,8721.7,8166.0,1536,37509,3214.6,PushPop,:tet_repair::unlist
+0.2,990638,20,49531.9,48337.5,45548,71970,5417.7,PushPop,:tet_mesh::dirty_faces
+0.2,908503,20,45425.2,44210.5,41517,79085,8006.6,PushPop,:tet_mesh::append_rings
+0.2,830551,94,8835.6,8851.0,1360,41335,3942.9,PushPop,:tet_repair::release
+0.2,779664,20,38983.2,40048.5,2109,87799,14368.3,PushPop,:tet_mesh::face_offsets
+0.1,618795,40,15469.9,11710.5,9652,83522,15718.9,PushPop,:hydro::fluxes
+0.1,568131,41,13856.9,10253.0,2382,139458,20438.3,PushPop,:tet_mesh::circumcentres
+0.1,507674,40,12691.9,10280.0,9501,54108,9505.0,PushPop,:hydro::update
+0.1,428906,21,20424.1,16018.0,15502,59625,12573.0,PushPop,:tet_mesh::cell_face_start
+0.1,407497,2,203748.5,203748.5,160761,246736,60793.5,PushPop,:totals
+0.1,380754,1,380754.0,380754.0,380754,380754,0.0,PushPop,:tet_start::list
+0.1,352539,21,16787.6,10802.0,10147,74456,19086.7,PushPop,:tet_mesh::cell_sums
+0.1,345621,1,345621.0,345621.0,345621,345621,0.0,PushPop,:Kokkos::View::initialization [shell_warp_next_cell] via memset
+0.1,344584,20,17229.2,15403.0,1801,62412,11122.1,PushPop,:tet_mesh::face_low
+0.1,311476,21,14832.2,11533.0,11127,71930,13166.1,PushPop,:tet_mesh::cell_sort
+0.1,288004,20,14400.2,10064.0,9669,68835,13634.9,PushPop,:tet_mesh::mark_cells
+0.1,286532,20,14326.6,10160.5,9573,77193,14893.4,PushPop,:tet_repair::screen
+0.1,277770,1,277770.0,277770.0,277770,277770,0.0,PushPop,CCCL:cub::DeviceRadixSort
+0.1,277567,20,13878.4,10285.5,9484,76185,14702.9,PushPop,:hydro::sweep
+0.1,270637,21,12887.5,9541.0,9201,73033,13807.9,PushPop,:tet_mesh::faces
+0.1,259862,20,12993.1,9669.5,9034,58984,11412.0,PushPop,:hydro::keep_centroids
+0.1,246036,20,12301.8,9912.0,9389,38927,7307.6,PushPop,:tet_mesh::face_release
+0.1,245144,20,12257.2,9713.5,8871,51473,9312.7,PushPop,:hydro::drift
+0.1,240431,21,11449.1,8952.0,8514,55227,10092.4,PushPop,:exact_predicates::snap
+0.1,226574,20,11328.7,9175.0,8807,51998,9577.1,PushPop,:tet_mesh::marked_counts
+0.0,218966,20,10948.3,9014.0,8555,41420,7243.0,PushPop,:tet_mesh::face_assign
+0.0,218662,20,10933.1,9131.5,8784,43205,7604.3,PushPop,:tet_mesh::marked_fill
+0.0,214077,19,11267.2,9547.0,9047,39334,6840.3,PushPop,:tet_repair::retry_stuck
+0.0,200762,20,10038.1,9035.5,8527,27964,4247.4,PushPop,:tet_mesh::fresh_counts
+0.0,199552,20,9977.6,8747.0,8396,29447,4670.8,PushPop,:tet_mesh::fresh_fill
+0.0,195531,20,9776.5,8669.5,8518,25675,3798.4,PushPop,:tet_mesh::face_numbered
+0.0,195349,16,12209.3,9368.5,8965,53524,11024.2,PushPop,:tet_mesh::face_move
+0.0,187724,1,187724.0,187724.0,187724,187724,0.0,PushPop,:tet_mesh::ring_entries
+0.0,182697,1,182697.0,182697.0,182697,182697,0.0,PushPop,:shell_voronoi::construct_warp_rings
+0.0,161851,6,26975.2,34745.0,1861,49971,20294.6,PushPop,:Kokkos::ViewCopy-1D
+0.0,140416,3,46805.3,58360.0,14094,67962,28732.8,PushPop,:Kokkos::ViewCopy-2D
+0.0,121902,2,60951.0,60951.0,45279,76623,22163.6,PushPop,:tet_start::unused
+0.0,105796,1,105796.0,105796.0,105796,105796,0.0,PushPop,:tet_mesh::represent
+0.0,99552,1,99552.0,99552.0,99552,99552,0.0,PushPop,:shell_voronoi::off_base_levels
+0.0,93941,1,93941.0,93941.0,93941,93941,0.0,PushPop,:hydro::primitives
+0.0,85265,2,42632.5,42632.5,30705,54560,16868.0,PushPop,:Kokkos::View::initialization [positions] via memset
+0.0,81305,1,81305.0,81305.0,81305,81305,0.0,PushPop,:hydro::positions
+0.0,73989,1,73989.0,73989.0,73989,73989,0.0,PushPop,:cell_list::slots
+0.0,70625,1,70625.0,70625.0,70625,70625,0.0,PushPop,:tet_mesh::cell_face_counts
+0.0,69853,2,34926.5,34926.5,20345,49508,20621.4,PushPop,:tet_mesh::face_particles
+0.0,66494,1,66494.0,66494.0,66494,66494,0.0,PushPop,:cell_list::keys
+0.0,65533,1,65533.0,65533.0,65533,65533,0.0,PushPop,:tet_start::snap
+0.0,61333,2,30666.5,30666.5,14031,47302,23526.1,PushPop,:tet_mesh::face_lengths
+0.0,50875,1,50875.0,50875.0,50875,50875,0.0,PushPop,:tet_repair::orient
+0.0,48783,1,48783.0,48783.0,48783,48783,0.0,PushPop,:cell_list::levels
+0.0,48031,1,48031.0,48031.0,48031,48031,0.0,PushPop,:tet_start::grow
+0.0,43007,1,43007.0,43007.0,43007,43007,0.0,PushPop,:tet_start::unfinished
+0.0,42632,3,14210.7,12820.0,12379,17433,2799.3,PushPop,:Kokkos::View::initialization [tet_edges] via memset
+0.0,41590,3,13863.3,13447.0,13409,14734,754.3,PushPop,:Kokkos::View::initialization [tet_adjacent] via memset
+0.0,41334,3,13778.0,13417.0,12418,15499,1571.9,PushPop,:Kokkos::View::initialization [tet_vertex] via memset
+0.0,40794,1,40794.0,40794.0,40794,40794,0.0,PushPop,:tet_mesh::face_ids
+0.0,40249,3,13416.3,13614.0,12907,13728,444.8,PushPop,:Kokkos::View::initialization [tet_centre] via memset
+0.0,38970,1,38970.0,38970.0,38970,38970,0.0,PushPop,:tet_mesh::cell_face_fill
+0.0,36426,2,18213.0,18213.0,15862,20564,3324.8,PushPop,:Kokkos::View::initialization [tet_start_used] via memset
+0.0,31301,1,31301.0,31301.0,31301,31301,0.0,PushPop,:cell_list::positions
+0.0,27479,2,13739.5,13739.5,13726,13753,19.1,PushPop,:Kokkos::View::initialization [face_ring_start] via memset
+0.0,27405,2,13702.5,13702.5,11758,15647,2749.9,PushPop,:Kokkos::View::initialization [face_ring] via memset
+0.0,26865,2,13432.5,13432.5,12203,14662,1738.8,PushPop,:Kokkos::View::initialization [face_owner] via memset
+0.0,24178,2,12089.0,12089.0,12019,12159,99.0,PushPop,:Kokkos::View::initialization [face_start] via memset
+0.0,23963,2,11981.5,11981.5,11838,12125,202.9,PushPop,:Kokkos::View::initialization [cell_volume] via memset
+0.0,23579,2,11789.5,11789.5,11481,12098,436.3,PushPop,:Kokkos::View::initialization [cell_centroid] via memset
+0.0,23121,2,11560.5,11560.5,11484,11637,108.2,PushPop,:Kokkos::View::initialization [face_first_tet] via memset
+0.0,22546,2,11273.0,11273.0,10894,11652,536.0,PushPop,:Kokkos::View::initialization [face_neighbour] via memset
+0.0,20916,1,20916.0,20916.0,20916,20916,0.0,PushPop,:Kokkos::View::initialization [hydro_Q] via memset
+0.0,20728,2,10364.0,10364.0,10278,10450,121.6,PushPop,:Kokkos::View::initialization [face_length] via memset
+0.0,18379,1,18379.0,18379.0,18379,18379,0.0,PushPop,:Kokkos::View::initialization [hydro_fallbacks] via memset
+0.0,18007,1,18007.0,18007.0,18007,18007,0.0,PushPop,:Kokkos::View::initialization [tet_repair_point] via memset
+0.0,17778,1,17778.0,17778.0,17778,17778,0.0,PushPop,:Kokkos::View::initialization [tet_repair_touched_list] via memset
+0.0,16959,1,16959.0,16959.0,16959,16959,0.0,PushPop,:Kokkos::View::initialization [face_rings_ring_start] via memset
+0.0,16516,2,8258.0,8258.0,7413,9103,1195.0,PushPop,:Kokkos::View::initialization [shell_stencil] via memset
+0.0,15995,1,15995.0,15995.0,15995,15995,0.0,PushPop,:Kokkos::View::initialization [cell_status] via memset
+0.0,15956,1,15956.0,15956.0,15956,15956,0.0,PushPop,:Kokkos::View::initialization [hydro_w] via memset
+0.0,15540,1,15540.0,15540.0,15540,15540,0.0,PushPop,:Kokkos::View::initialization [tet_start_point] via memset
+0.0,14970,1,14970.0,14970.0,14970,14970,0.0,PushPop,:Kokkos::View::initialization [cell_ring_start] via memset
+0.0,14060,1,14060.0,14060.0,14060,14060,0.0,PushPop,:Kokkos::View::initialization [tet_start_marked] via memset
+0.0,14042,1,14042.0,14042.0,14042,14042,0.0,PushPop,:Kokkos::View::initialization [tet_repair_free] via memset
+0.0,13928,1,13928.0,13928.0,13928,13928,0.0,PushPop,:Kokkos::View::initialization [face_area] via memset
+0.0,13852,1,13852.0,13852.0,13852,13852,0.0,PushPop,:Kokkos::View::initialization [face_rings_owner] via memset
+0.0,13780,1,13780.0,13780.0,13780,13780,0.0,PushPop,:Kokkos::View::initialization [cell_face_count] via memset
+0.0,13748,1,13748.0,13748.0,13748,13748,0.0,PushPop,:Kokkos::View::initialization [tet_repair_alive] via memset
+0.0,13534,1,13534.0,13534.0,13534,13534,0.0,PushPop,:Kokkos::View::initialization [tet_repair_freed] via memset
+0.0,13208,1,13208.0,13208.0,13208,13208,0.0,PushPop,:Kokkos::View::initialization [tet_repair_touched] via memset
+0.0,13206,1,13206.0,13206.0,13206,13206,0.0,PushPop,:Kokkos::View::initialization [face_rings_start] via memset
+0.0,13089,1,13089.0,13089.0,13089,13089,0.0,PushPop,:Kokkos::View::initialization [tet_repair_work] via memset
+0.0,12721,1,12721.0,12721.0,12721,12721,0.0,PushPop,:Kokkos::View::initialization [face_centroid] via memset
+0.0,12623,1,12623.0,12623.0,12623,12623,0.0,PushPop,:Kokkos::View::initialization [tet_repair_listed] via memset
+0.0,12400,2,6200.0,6200.0,5977,6423,315.4,PushPop,:Kokkos::View::initialization [shell_stencil_bound2] via memset
+0.0,12315,1,12315.0,12315.0,12315,12315,0.0,PushPop,:Kokkos::View::initialization [face_rings_ring_length] via memset
+0.0,12241,1,12241.0,12241.0,12241,12241,0.0,PushPop,:Kokkos::View::initialization [tet_start_grown] via memset
+0.0,12080,1,12080.0,12080.0,12080,12080,0.0,PushPop,:Kokkos::View::initialization [tet_repair_dirty] via memset
+0.0,12069,1,12069.0,12069.0,12069,12069,0.0,PushPop,:Kokkos::View::initialization [cell_owned_count] via memset
+0.0,11719,1,11719.0,11719.0,11719,11719,0.0,PushPop,:Kokkos::View::initialization [tet_repair_lock] via memset
+0.0,11584,1,11584.0,11584.0,11584,11584,0.0,PushPop,:Kokkos::View::initialization [cell_face_start] via memset
+0.0,11154,1,11154.0,11154.0,11154,11154,0.0,PushPop,:Kokkos::View::initialization [face_rings_numbered] via memset
+0.0,11010,1,11010.0,11010.0,11010,11010,0.0,PushPop,:Kokkos::View::initialization [tet_repair_stuck] via memset
+0.0,10913,1,10913.0,10913.0,10913,10913,0.0,PushPop,:Kokkos::View::initialization [cell_face_cursor] via memset
+0.0,10863,1,10863.0,10863.0,10863,10863,0.0,PushPop,:Kokkos::View::initialization [tet_start_todo] via memset
+0.0,10669,1,10669.0,10669.0,10669,10669,0.0,PushPop,:Kokkos::View::initialization [face_rings_neighbour] via memset
+0.0,9937,2,4968.5,4968.5,4858,5079,156.3,PushPop,:Kokkos::View::initialization [shell_stencil_ends] via memset
+0.0,8266,1,8266.0,8266.0,8266,8266,0.0,PushPop,:Kokkos::View::initialization [cell_ring_used] via memset
+0.0,7367,1,7367.0,7367.0,7367,7367,0.0,PushPop,:Kokkos::View::initialization [face_rings_counts] via memset
+0.0,7117,1,7117.0,7117.0,7117,7117,0.0,PushPop,:Kokkos::View::initialization [face_rings_listed] via memset
+0.0,6119,1,6119.0,6119.0,6119,6119,0.0,PushPop,:Kokkos::View::initialization [tet_repair_counters] via memset
+0.0,5521,1,5521.0,5521.0,5521,5521,0.0,PushPop,:Kokkos::View::initialization [hydro_fallbacks_second] via memset
+0.0,2478,2,1239.0,1239.0,1016,1462,315.4,PushPop,:Kokkos::View::initialization [shell_stencil_mirror] via memset
+0.0,2270,2,1135.0,1135.0,1035,1235,141.4,PushPop,:Kokkos::View::initialization [shell_stencil_bound2_mirror] via memset
+0.0,1924,2,962.0,962.0,916,1008,65.1,PushPop,:Kokkos::View::initialization [shell_stencil_ends_mirror] via memset
+0.0,1421,1,1421.0,1421.0,1421,1421,0.0,PushPop,:Kokkos::View::initialization [tet_repair_host_counters] via memset

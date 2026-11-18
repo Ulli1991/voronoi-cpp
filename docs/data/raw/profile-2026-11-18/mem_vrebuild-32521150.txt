@@ -1,0 +1,36 @@
+memory: phase=positions_and_cell_list current_MB=128.494 peak_MB=128.494 peak_bytes_per_cell=61.2708 gpu_used_MB=669.057
+  cell_list_sort_scratch 0.567808 MB 0.270752 B/cell
+  cell_offsets 8.38862 MB 4 B/cell
+  particle_order 8.38861 MB 4 B/cell
+  positions 50.3316 MB 24 B/cell
+  slot_fine_keys 8.38861 MB 4 B/cell
+  slot_levels 2.09715 MB 1 B/cell
+  slot_positions 50.3316 MB 24 B/cell
+# backend=Cuda n=2097152 distribution=jittered box=1,1,1 tiles=1x1x1 grid=128^3_per_tile repeats=3
+warp: build_ms=0.697335 construct_ms=49.3305 construct_Mcells_s=42.5123 pipeline_Mcells_s=41.9197
+memory: phase=warp current_MB=1470.67 peak_MB=1470.68 peak_bytes_per_cell=701.273 gpu_used_MB=2883.65
+  Kokkos::CudaSpace::TeamScratchMemory 0 MB 0 B/cell
+  cell_centroid 50.3316 MB 24 B/cell
+  cell_closure 16.7772 MB 8 B/cell
+  cell_face_count 8.38861 MB 4 B/cell
+  cell_face_start 8.38861 MB 4 B/cell
+  cell_face_used 8e-06 MB 3.8147e-06 B/cell
+  cell_list_sort_scratch 0.567808 MB 0.270752 B/cell
+  cell_offsets 8.38862 MB 4 B/cell
+  cell_owned_count 8.38861 MB 4 B/cell
+  cell_status 8.38861 MB 4 B/cell
+  cell_volume 16.7772 MB 8 B/cell
+  cell_work 25.1658 MB 12 B/cell
+  face_area 553.648 MB 264 B/cell
+  face_centroid 553.648 MB 264 B/cell
+  face_neighbour 92.2747 MB 44 B/cell
+  particle_order 8.38861 MB 4 B/cell
+  positions 50.3316 MB 24 B/cell
+  shell_stencil 0.002456 MB 0.00117111 B/cell
+  shell_stencil_bound2 0.002456 MB 0.00117111 B/cell
+  shell_stencil_ends 2.4e-05 MB 1.14441e-05 B/cell
+  shell_warp_heavy 0.000128 MB 6.10352e-05 B/cell
+  shell_warp_next_cell 8e-06 MB 3.8147e-06 B/cell
+  slot_fine_keys 8.38861 MB 4 B/cell
+  slot_levels 2.09715 MB 1 B/cell
+  slot_positions 50.3316 MB 24 B/cell

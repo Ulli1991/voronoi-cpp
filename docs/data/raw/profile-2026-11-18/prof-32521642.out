@@ -1,0 +1,33 @@
+ravg1002
+NVIDIA A100-SXM4-40GB, 210 MHz, 1410 MHz, 1305 MHz, 1215 MHz
+Successfully paused profiling.
+ncu exit 0
+Successfully resumed profiling.
+                                  
+================================= 
+Global information about the job: 
+================================= 
+  
+Job owner: uli(28632)
+Job name:  prof
+Node list: ravg1002
+Job start: Wed Nov 18 14:39:25 CET 2026
+Job end:   Wed Nov 18 14:40:15 CET 2026
+Work dir:  /raven/u/uli/voronoi-cpp-prof
+Command:   /raven/u/uli/voronoi-cpp-prof/scripts/profile_a100.sh
+  
+  
+  
+==========================================================================================
+Information on jobsteps (Note: MaxRSS/AveRSS is the maximum/average over all 
+tasks of the per-task memory high-water marks; cf. "man sacct"): 
+==========================================================================================
+  
+JobID            JobName NNodes NTasks  NCPUS       MaxRSS       AveRSS    Elapsed ExitCode
+------------- ---------- ------ ------ ------ ------------ ------------ ---------- --------
+32521642            prof      1            36                             00:00:50      0:0
+  
+Maximum memory per node: 1.262387 GB (defined as MaxRSS*Ntasks/NNodes)
+CPU utilization: 5.2 %
+CO2 footprint: 1.0155 g (estimate based on total cluster power and electricity mix)
+  

@@ -1,0 +1,31 @@
+ravg1060
+NVIDIA A100-SXM4-40GB, 210 MHz, 1410 MHz, 1305 MHz, 1215 MHz
+nsys luna_static_128 exit 0
+                                  
+================================= 
+Global information about the job: 
+================================= 
+  
+Job owner: uli(28632)
+Job name:  prof
+Node list: ravg1060
+Job start: Wed Nov 18 14:35:14 CET 2026
+Job end:   Wed Nov 18 14:35:26 CET 2026
+Work dir:  /raven/u/uli/voronoi-cpp-prof
+Command:   /raven/u/uli/voronoi-cpp-prof/scripts/profile_a100.sh
+  
+  
+  
+==========================================================================================
+Information on jobsteps (Note: MaxRSS/AveRSS is the maximum/average over all 
+tasks of the per-task memory high-water marks; cf. "man sacct"): 
+==========================================================================================
+  
+JobID            JobName NNodes NTasks  NCPUS       MaxRSS       AveRSS    Elapsed ExitCode
+------------- ---------- ------ ------ ------ ------------ ------------ ---------- --------
+32521445            prof      1            36                             00:00:12      0:0
+  
+Maximum memory per node: 1.645978 GB (defined as MaxRSS*Ntasks/NNodes)
+CPU utilization: 3.7 %
+CO2 footprint: 0.2437 g (estimate based on total cluster power and electricity mix)
+  

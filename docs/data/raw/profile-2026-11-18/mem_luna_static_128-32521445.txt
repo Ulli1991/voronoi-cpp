@@ -1,0 +1,140 @@
+==================================================================
+  OLD voronoi-cpp: this luna-cpp uses voronoi-cpp 6ead5430be34, a newer one
+  exists (abd3d39d1b15). git submodule update --remote extern/voronoi-cpp
+==================================================================
+mesh: n=2097152 kind=jittered order=morton faces=16680564 faces_per_cell=7.95391 build_s=0.512804
+memory: phase=mesh current_MB=4333.33 peak_MB=4383.66 peak_bytes_per_cell=2090.29 current_bytes_per_cell=2066.29 gpu_used_MB=5888.87 gpu_total_MB=42404.8
+  Kokkos::CudaSpace::TeamScratchMemory 0 MB 0 B/cell
+  cell_centroid 50.3316 MB 24 B/cell
+  cell_face 137.615 MB 65.6198 B/cell
+  cell_face_cursor 8.38861 MB 4 B/cell
+  cell_face_start 8.38862 MB 4 B/cell
+  cell_volume 16.7772 MB 8 B/cell
+  face_area 412.844 MB 196.859 B/cell
+  face_centroid 412.844 MB 196.859 B/cell
+  face_rings_counts 3.2e-05 MB 1.52588e-05 B/cell
+  face_rings_ids 86.0092 MB 41.0124 B/cell
+  face_rings_listed 8e-06 MB 3.8147e-06 B/cell
+  face_rings_neighbour 68.8073 MB 32.8099 B/cell
+  face_rings_numbered 16.4063 MB 7.82315 B/cell
+  face_rings_owner 68.8073 MB 32.8099 B/cell
+  face_rings_pool 1050.01 MB 500.682 B/cell
+  face_rings_ring_length 68.8073 MB 32.8099 B/cell
+  face_rings_ring_start 68.8073 MB 32.8099 B/cell
+  face_rings_start 65.6254 MB 31.2926 B/cell
+  face_rows 0.000128 MB 6.10352e-05 B/cell
+  owned_start 8.38862 MB 4 B/cell
+  owner_faces 275.229 MB 131.24 B/cell
+  positions 117.441 MB 56 B/cell
+  tet_adjacent 262.501 MB 125.17 B/cell
+  tet_centre 525.003 MB 250.341 B/cell
+  tet_edges 16.4063 MB 7.82315 B/cell
+  tet_repair_alive 16.4063 MB 7.82315 B/cell
+  tet_repair_counters 4e-05 MB 1.90735e-05 B/cell
+  tet_repair_dirty 65.6254 MB 31.2926 B/cell
+  tet_repair_free 1.0295 MB 0.490902 B/cell
+  tet_repair_freed 2.10125 MB 1.00195 B/cell
+  tet_repair_listed 65.6254 MB 31.2926 B/cell
+  tet_repair_lock 131.251 MB 62.5852 B/cell
+  tet_repair_plans 18.9112 MB 9.01758 B/cell
+  tet_repair_point 33.5544 MB 16 B/cell
+  tet_repair_stuck 4.2025 MB 2.00391 B/cell
+  tet_repair_touched 16.4063 MB 7.82315 B/cell
+  tet_repair_touched_list 16.4104 MB 7.8251 B/cell
+  tet_repair_work 4.2025 MB 2.00391 B/cell
+  tet_vertex 262.501 MB 125.17 B/cell
+sedov: rho=0.00247077 P=0.203948 E=0.00502785 t_end=1.02271e-05 deposit_cells=8 deposit_volume=4.69017e-10 luna_volume=4.76837e-10 deposit_radius_max=0.00038358 p_inject=7.14666e+06
+memory: phase=hydro_setup current_MB=4417.22 peak_MB=4417.22 peak_bytes_per_cell=2106.29 current_bytes_per_cell=2106.29 gpu_used_MB=5974.85 gpu_total_MB=42404.8
+  Kokkos::CudaSpace::TeamScratchMemory 0 MB 0 B/cell
+  cell_centroid 50.3316 MB 24 B/cell
+  cell_face 137.615 MB 65.6198 B/cell
+  cell_face_cursor 8.38861 MB 4 B/cell
+  cell_face_start 8.38862 MB 4 B/cell
+  cell_volume 16.7772 MB 8 B/cell
+  face_area 412.844 MB 196.859 B/cell
+  face_centroid 412.844 MB 196.859 B/cell
+  face_rings_counts 3.2e-05 MB 1.52588e-05 B/cell
+  face_rings_ids 86.0092 MB 41.0124 B/cell
+  face_rings_listed 8e-06 MB 3.8147e-06 B/cell
+  face_rings_neighbour 68.8073 MB 32.8099 B/cell
+  face_rings_numbered 16.4063 MB 7.82315 B/cell
+  face_rings_owner 68.8073 MB 32.8099 B/cell
+  face_rings_pool 1050.01 MB 500.682 B/cell
+  face_rings_ring_length 68.8073 MB 32.8099 B/cell
+  face_rings_ring_start 68.8073 MB 32.8099 B/cell
+  face_rings_start 65.6254 MB 31.2926 B/cell
+  face_rows 0.000128 MB 6.10352e-05 B/cell
+  hydro_Q 83.8861 MB 40 B/cell
+  hydro_fallbacks 8e-06 MB 3.8147e-06 B/cell
+  hydro_fallbacks_second 8e-06 MB 3.8147e-06 B/cell
+  owned_start 8.38862 MB 4 B/cell
+  owner_faces 275.229 MB 131.24 B/cell
+  positions 67.1089 MB 32 B/cell
+  tet_adjacent 262.501 MB 125.17 B/cell
+  tet_centre 525.003 MB 250.341 B/cell
+  tet_edges 16.4063 MB 7.82315 B/cell
+  tet_repair_alive 16.4063 MB 7.82315 B/cell
+  tet_repair_counters 4e-05 MB 1.90735e-05 B/cell
+  tet_repair_dirty 65.6254 MB 31.2926 B/cell
+  tet_repair_free 1.0295 MB 0.490902 B/cell
+  tet_repair_freed 2.10125 MB 1.00195 B/cell
+  tet_repair_listed 65.6254 MB 31.2926 B/cell
+  tet_repair_lock 131.251 MB 62.5852 B/cell
+  tet_repair_plans 18.9112 MB 9.01758 B/cell
+  tet_repair_point 33.5544 MB 16 B/cell
+  tet_repair_stuck 4.2025 MB 2.00391 B/cell
+  tet_repair_touched 16.4063 MB 7.82315 B/cell
+  tet_repair_touched_list 16.4104 MB 7.8251 B/cell
+  tet_repair_work 4.2025 MB 2.00391 B/cell
+  tet_vertex 262.501 MB 125.17 B/cell
+snapshot: index=1 time=2.29934e-08 disturbed_radius=0.0026154 shortest_half_box=0.025
+memory: phase=steps current_MB=4960.98 peak_MB=4960.98 peak_bytes_per_cell=2365.58 current_bytes_per_cell=2365.58 gpu_used_MB=6518.01 gpu_total_MB=42404.8
+  Kokkos::CudaSpace::TeamScratchMemory 0 MB 0 B/cell
+  cell_centroid 50.3316 MB 24 B/cell
+  cell_face 137.615 MB 65.6198 B/cell
+  cell_face_cursor 8.38861 MB 4 B/cell
+  cell_face_start 8.38862 MB 4 B/cell
+  cell_volume 16.7772 MB 8 B/cell
+  face_area 412.844 MB 196.859 B/cell
+  face_centroid 412.844 MB 196.859 B/cell
+  face_rings_counts 3.2e-05 MB 1.52588e-05 B/cell
+  face_rings_ids 86.0092 MB 41.0124 B/cell
+  face_rings_listed 8e-06 MB 3.8147e-06 B/cell
+  face_rings_neighbour 68.8073 MB 32.8099 B/cell
+  face_rings_numbered 16.4063 MB 7.82315 B/cell
+  face_rings_owner 68.8073 MB 32.8099 B/cell
+  face_rings_pool 1593.77 MB 759.969 B/cell
+  face_rings_ring_length 68.8073 MB 32.8099 B/cell
+  face_rings_ring_start 68.8073 MB 32.8099 B/cell
+  face_rings_start 65.6254 MB 31.2926 B/cell
+  face_rows 0.000128 MB 6.10352e-05 B/cell
+  hydro_Q 83.8861 MB 40 B/cell
+  hydro_fallbacks 8e-06 MB 3.8147e-06 B/cell
+  hydro_fallbacks_second 8e-06 MB 3.8147e-06 B/cell
+  owned_start 8.38862 MB 4 B/cell
+  owner_faces 275.229 MB 131.24 B/cell
+  positions 67.1089 MB 32 B/cell
+  tet_adjacent 262.501 MB 125.17 B/cell
+  tet_centre 525.003 MB 250.341 B/cell
+  tet_edges 16.4063 MB 7.82315 B/cell
+  tet_repair_alive 16.4063 MB 7.82315 B/cell
+  tet_repair_counters 4e-05 MB 1.90735e-05 B/cell
+  tet_repair_dirty 65.6254 MB 31.2926 B/cell
+  tet_repair_free 1.0295 MB 0.490902 B/cell
+  tet_repair_freed 2.10125 MB 1.00195 B/cell
+  tet_repair_listed 65.6254 MB 31.2926 B/cell
+  tet_repair_lock 131.251 MB 62.5852 B/cell
+  tet_repair_plans 18.9112 MB 9.01758 B/cell
+  tet_repair_point 33.5544 MB 16 B/cell
+  tet_repair_stuck 4.2025 MB 2.00391 B/cell
+  tet_repair_touched 16.4063 MB 7.82315 B/cell
+  tet_repair_touched_list 16.4104 MB 7.8251 B/cell
+  tet_repair_work 4.2025 MB 2.00391 B/cell
+  tet_vertex 262.501 MB 125.17 B/cell
+run: precision=default order=1 update=face steps=20 limiter=face riemann=hllc mesh=static bulk=0 blast=1 t=2.29934e-08 wall_s=0.200442 s_per_step=0.0100221 gpu_s=0.19892
+fallbacks: total=26 steps_with=16 most_in_a_step=5 face_sides_per_step=33361128
+mesh_updates: updates=0 rebuilds=0 resorts=0 stuck=0 host_flips=0 device_flips=0
+phases_ms_median: primitives=0.310881 sweep=5.00204 fluxes=2.58452 update=1.91282 drift=0 mesh=0 cells=0 hydro=9.81027 step=9.81027 cell_updates_per_s=2.13771e+08
+throughput_M_per_s: primitives=6745.84 sweep=419.259 fluxes=811.426 update=1096.37 mesh=0 cells=0 hydro=213.771 step=213.771 hydro_G_face_updates_per_s=1.70032
+conservation: mass=-1.7141e-16 energy=1.71209e-16 momentum=(-6.61744e-24,4.96308e-24,3.30872e-24) momentum_scale=5.59401e-05
+checksum: steps=20 Q=3bcc27515d468302 x=7bddbea9da8676cc volume=373adf5a4f74bc55

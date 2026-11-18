@@ -1,0 +1,67 @@
+# nsys_vrebuild-32521150.sqlite: 3 steps (2..4), medians per step, cells=2097152
+step kernel_ms = 49.04
+step wall_ms = 50.21
+step gpu_span_ms = 49.24
+step gpu_busy_ms = 49.05
+step idle_ms = 0.2262
+step gaps = 9
+step gap_median_us = 29.12
+step gaps_over_20us_ms = 0.1926
+step launches = 6
+step launches_under_10us = 0
+step memcpy = 9
+step memcpy_ms = 0.01101
+step memset = 6
+step api cudaMalloc_v3020 n = 6
+step api cudaMalloc_v3020 ms = 0.07045
+step api cudaMemcpyAsync_v3020 n = 8
+step api cudaMemcpyAsync_v3020 ms = 0.09109
+step api cudaStreamSynchronize_v3020 n = 17
+step api cudaStreamSynchronize_v3020 ms = 49.11
+step api cudaMemsetAsync_v3020 n = 6
+step api cudaMemsetAsync_v3020 ms = 0.0229
+step api cudaDeviceSynchronize_v3020 n = 9
+step api cudaDeviceSynchronize_v3020 ms = 0.04091
+step api cudaLaunchKernel_v7000 n = 6
+step api cudaLaunchKernel_v7000 ms = 0.1015
+step api cudaFree_v3020 n = 5
+step api cudaFree_v3020 ms = 0.02482
+step api cudaMemcpy_v3020 n = 1
+step api cudaMemcpy_v3020 ms = 0.02002
+
+| kernel | ms/step | share of kernel time | launches/step | ns/cell |
+|---|---|---|---|---|
+| shell_voronoi::construct_warp | 48.8980 | 99.7 % (cum 100 %) | 1 | 23.316 |
+| shell_voronoi::construct | 0.0463 | 0.1 % (cum 100 %) | 1 | 0.022 |
+| shell_voronoi::count_heavy | 0.0382 | 0.1 % (cum 100 %) | 1 | 0.018 |
+| shell_voronoi::count_failed | 0.0215 | 0.0 % (cum 100 %) | 1 | 0.010 |
+| shell_voronoi::off_base_levels | 0.0210 | 0.0 % (cum 100 %) | 1 | 0.010 |
+| shell_voronoi::count_overflows | 0.0175 | 0.0 % (cum 100 %) | 1 | 0.008 |
+# nsys_vrebuild-32521150.sqlite: 3 steps (2..4), medians per step, cells=2097152
+step kernel_ms = 0.6526
+step wall_ms = 0.7142
+step gpu_span_ms = 0.6987
+step gpu_busy_ms = 0.6736
+step idle_ms = 0.02557
+step gaps = 21
+step gap_median_us = 1.152
+step gaps_over_20us_ms = 0
+step launches = 13
+step launches_under_10us = 1
+step memcpy = 0
+step memcpy_ms = 0
+step memset = 9
+step api cudaLaunchKernel_v7000 n = 13
+step api cudaLaunchKernel_v7000 ms = 0.06351
+step api cudaMemsetAsync_v3020 n = 9
+step api cudaMemsetAsync_v3020 ms = 0.03885
+step api cudaDeviceSynchronize_v3020 n = 1
+step api cudaDeviceSynchronize_v3020 ms = 0.5651
+
+| kernel | ms/step | share of kernel time | launches/step | ns/cell |
+|---|---|---|---|---|
+| cub::DeviceRadixSort | 0.4307 | 66.0 % (cum 66 %) | 9 | 0.205 |
+| cell_list::positions | 0.0809 | 12.4 % (cum 78 %) | 1 | 0.039 |
+| cell_list::keys | 0.0662 | 10.1 % (cum 89 %) | 1 | 0.032 |
+| cell_list::levels | 0.0382 | 5.9 % (cum 94 %) | 1 | 0.018 |
+| cell_list::slots | 0.0364 | 5.6 % (cum 100 %) | 1 | 0.017 |

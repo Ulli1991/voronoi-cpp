@@ -1,0 +1,460 @@
+A	128254.4	Cuda	50331648	0x14caca000000	positions	50331648
+P	128275.9	50331648
+F	128305.0	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	128421.9	for	Kokkos::View::initialization [positions] via memset
+F	128460.9	Kokkos::View::initialization via memset
+A	128527.9	Host	50331648	0x14cac6fff040	positions_mirror	50331648
+K	128531.7	for	Kokkos::View::initialization [positions_mirror] via memset
+F	136460.7	Kokkos::View::initialization via memset
+C	143336.3	Cuda	Host	50331648	positions	positions_mirror
+F	143342.4	Kokkos::deep_copy: copy between contiguous views, pre view equality check
+F	143344.2	Kokkos::deep_copy: copy between contiguous views, pre view equality check
+F	148563.8	Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+F	148567.2	Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+F	148612.2	HostSpace::impl_deallocate before free
+F	148613.0	HostSpace::impl_deallocate before free
+D	148617.1	Host	50331648	0x14cac6fff040	positions_mirror	50331648
+A	154491.3	Cuda	8388608	0x14cacd200000	particle_order	58720256
+P	154496.0	58720256
+F	154523.2	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+A	160806.2	Cuda	8388616	0x14caed400000	cell_offsets	67108872
+P	160808.6	67108872
+F	160822.9	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+A	165326.3	Cuda	50331648	0x14cad0000000	slot_positions	117440520
+P	165328.5	117440520
+F	165341.0	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+A	165834.5	Cuda	8388608	0x14cad3200000	slot_fine_keys	125829128
+P	165836.2	125829128
+F	165850.5	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+A	167236.3	Cuda	2097152	0x14cad3c00000	slot_levels	127926280
+P	167238.1	127926280
+F	167248.1	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+A	225207.5	Cuda	567808	0x14cae936a000	cell_list_sort_scratch	128494088
+F	225230.9	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+F	225250.8	Kokkos::fence: Unnamed Global Fence
+F	225252.1	Kokkos::fence: Unnamed Global Fence
+K	225291.6	for	cell_list::keys
+K	225631.3	for	cell_list::slots
+K	225673.4	for	cell_list::levels
+K	225721.5	for	cell_list::positions
+F	225766.8	Kokkos::fence: Unnamed Global Fence
+F	225768.2	Kokkos::fence: Unnamed Global Fence
+F	226158.9	Kokkos::fence: Unnamed Global Fence
+F	226159.5	Kokkos::fence: Unnamed Global Fence
+K	226164.5	for	cell_list::keys
+K	226295.7	for	cell_list::slots
+K	226306.7	for	cell_list::levels
+K	226316.3	for	cell_list::positions
+F	226325.6	Kokkos::fence: Unnamed Global Fence
+F	226326.4	Kokkos::fence: Unnamed Global Fence
+F	226877.9	Kokkos::Cuda::fence(): Unnamed Instance Fence
+F	226881.8	Kokkos::fence: Unnamed Global Fence
+F	226882.4	Kokkos::fence: Unnamed Global Fence
+K	226886.9	for	cell_list::keys
+K	227003.9	for	cell_list::slots
+K	227013.3	for	cell_list::levels
+K	227022.8	for	cell_list::positions
+F	227031.2	Kokkos::fence: Unnamed Global Fence
+F	227032.0	Kokkos::fence: Unnamed Global Fence
+F	227599.3	Kokkos::Cuda::fence(): Unnamed Instance Fence
+F	227602.5	Kokkos::fence: Unnamed Global Fence
+F	227603.1	Kokkos::fence: Unnamed Global Fence
+K	227607.6	for	cell_list::keys
+K	227722.7	for	cell_list::slots
+K	227732.3	for	cell_list::levels
+K	227741.1	for	cell_list::positions
+F	227752.4	Kokkos::fence: Unnamed Global Fence
+F	227753.1	Kokkos::fence: Unnamed Global Fence
+F	228322.8	Kokkos::Cuda::fence(): Unnamed Instance Fence
+A	243965.0	Cuda	8388608	0x14cad4000000	cell_status	136882696
+P	243973.8	136882696
+F	244014.9	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	244040.8	for	Kokkos::View::initialization [cell_status] via memset
+F	244081.6	Kokkos::View::initialization via memset
+A	244757.5	Cuda	8388608	0x14cad4a00000	cell_face_count	145271304
+P	244762.4	145271304
+F	244790.2	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	244805.5	for	Kokkos::View::initialization [cell_face_count] via memset
+F	244836.7	Kokkos::View::initialization via memset
+A	245270.0	Cuda	8388608	0x14cad5400000	cell_owned_count	153659912
+P	245274.2	153659912
+F	245297.1	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	245310.8	for	Kokkos::View::initialization [cell_owned_count] via memset
+F	245337.5	Kokkos::View::initialization via memset
+A	245527.5	Cuda	16777216	0x14cad5e00000	cell_volume	170437128
+P	245531.2	170437128
+F	245551.7	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	245564.0	for	Kokkos::View::initialization [cell_volume] via memset
+F	245588.3	Kokkos::View::initialization via memset
+A	245776.7	Cuda	50331648	0x14cad7000000	cell_centroid	220768776
+P	245780.2	220768776
+F	245800.0	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	245812.0	for	Kokkos::View::initialization [cell_centroid] via memset
+F	245835.7	Kokkos::View::initialization via memset
+A	252036.4	Cuda	8388608	0x14cada200000	cell_face_start	229157384
+P	252040.4	229157384
+F	252062.4	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	252075.3	for	Kokkos::View::initialization [cell_face_start] via memset
+F	252100.0	Kokkos::View::initialization via memset
+A	252149.5	Cuda	8	0x14cae93f4c00	cell_face_used	229157392
+F	252164.6	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	252174.3	for	Kokkos::View::initialization [cell_face_used] via memset
+F	252186.8	Kokkos::View::initialization via memset
+A	257983.3	Cuda	92274688	0x14cadac00000	face_neighbour	321432080
+P	257987.5	321432080
+F	258015.3	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+A	259354.3	Cuda	553648128	0x14ca8e000000	face_area	875080208
+P	259356.5	875080208
+F	259369.3	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+A	259525.9	Cuda	553648128	0x14ca6c000000	face_centroid	1428728336
+P	259527.9	1428728336
+F	259538.8	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+A	259635.8	Cuda	16777216	0x14cae0600000	cell_closure	1445505552
+P	259637.4	1445505552
+F	259646.4	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	259658.3	for	Kokkos::View::initialization [cell_closure] via memset
+F	259678.7	Kokkos::View::initialization via memset
+A	259780.6	Cuda	25165824	0x14cae1800000	cell_work	1470671376
+P	259782.2	1470671376
+F	259791.8	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	259801.6	for	Kokkos::View::initialization [cell_work] via memset
+F	259814.7	Kokkos::View::initialization via memset
+F	259842.7	Kokkos::fence: Unnamed Global Fence
+F	259843.8	Kokkos::fence: Unnamed Global Fence
+A	259940.2	Cuda	2456	0x14cae93f4e00	shell_stencil	1470673832
+F	259948.6	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	259957.7	for	Kokkos::View::initialization [shell_stencil] via memset
+F	259972.7	Kokkos::View::initialization via memset
+A	259989.8	Cuda	2456	0x14cae93f5a00	shell_stencil_bound2	1470676288
+F	259996.4	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	260004.9	for	Kokkos::View::initialization [shell_stencil_bound2] via memset
+F	260010.9	Kokkos::View::initialization via memset
+A	260026.2	Cuda	24	0x14cae93f6600	shell_stencil_ends	1470676312
+F	260253.1	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	260261.5	for	Kokkos::View::initialization [shell_stencil_ends] via memset
+F	260267.6	Kokkos::View::initialization via memset
+A	260281.7	Host	2456	0x314481c0	shell_stencil_mirror	1470676312
+K	260283.9	for	Kokkos::View::initialization [shell_stencil_mirror] via memset
+F	260285.2	Kokkos::View::initialization via memset
+A	260293.3	Host	2456	0x31448c00	shell_stencil_bound2_mirror	1470676312
+K	260295.1	for	Kokkos::View::initialization [shell_stencil_bound2_mirror] via memset
+F	260296.3	Kokkos::View::initialization via memset
+A	260298.0	Host	24	0x31445f00	shell_stencil_ends_mirror	1470676312
+K	260299.7	for	Kokkos::View::initialization [shell_stencil_ends_mirror] via memset
+F	260300.7	Kokkos::View::initialization via memset
+C	260302.2	Host	Host	20	shell_stencil_ends_mirror	Scalar
+F	260305.1	Kokkos::deep_copy: scalar copy, pre copy fence
+F	260306.0	Kokkos::deep_copy: scalar copy, pre copy fence
+F	260312.6	Kokkos::deep_copy: scalar copy, post copy fence
+F	260313.3	Kokkos::deep_copy: scalar copy, post copy fence
+C	260325.2	Cuda	Host	2452	shell_stencil	shell_stencil_mirror
+C	260335.5	Cuda	Host	2452	shell_stencil_bound2	shell_stencil_bound2_mirror
+C	260341.5	Cuda	Host	20	shell_stencil_ends	shell_stencil_ends_mirror
+F	260347.4	HostSpace::impl_deallocate before free
+F	260348.1	HostSpace::impl_deallocate before free
+D	260354.4	Host	24	0x31445f00	shell_stencil_ends_mirror	1470676312
+F	260356.0	HostSpace::impl_deallocate before free
+F	260356.6	HostSpace::impl_deallocate before free
+D	260359.7	Host	2456	0x31448c00	shell_stencil_bound2_mirror	1470676312
+F	260361.0	HostSpace::impl_deallocate before free
+F	260361.5	HostSpace::impl_deallocate before free
+D	260364.4	Host	2456	0x314481c0	shell_stencil_mirror	1470676312
+A	260377.3	Cuda	8	0x14cae93f6800	shell_warp_next_cell	1470676320
+F	260383.5	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	260391.6	for	Kokkos::View::initialization [shell_warp_next_cell] via memset
+F	260396.8	Kokkos::View::initialization via memset
+K	260410.7	reduce	shell_voronoi::off_base_levels
+F	260477.3	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	260502.0	Kokkos::parallel_reduce: fence due to result being value, not view
+C	260510.8	Cuda	Host	4	cell_face_used	(none)
+C	260517.5	Cuda	Host	4	shell_warp_next_cell	(none)
+K	260554.5	for	shell_voronoi::construct_warp
+A	260564.9	Cuda	0	(nil)	Kokkos::CudaSpace::TeamScratchMemory	1470676320
+K	260764.1	reduce	shell_voronoi::count_heavy
+F	260814.8	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	309678.5	Kokkos::parallel_reduce: fence due to result being value, not view
+A	309703.8	Cuda	128	0x14cae93f6a00	shell_warp_heavy	1470676448
+F	309716.5	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+D	309724.6	Cuda	128	0x14cae93f6a00	shell_warp_heavy	1470676320
+K	309755.5	for	shell_voronoi::construct
+K	311344.5	reduce	shell_voronoi::count_overflows
+F	311413.8	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	311439.5	Kokkos::parallel_reduce: fence due to result being value, not view
+K	311456.3	reduce	shell_voronoi::count_failed
+F	311497.8	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	311528.8	Kokkos::parallel_reduce: fence due to result being value, not view
+A	311537.2	Host	8	0x314339c0	cell_face_used	1470676320
+C	311541.5	Host	Cuda	4	cell_face_used	cell_face_used
+F	311542.9	Kokkos::deep_copy: copy between contiguous views, pre view equality check
+F	311543.7	Kokkos::deep_copy: copy between contiguous views, pre view equality check
+F	311579.1	Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+F	311580.0	Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+F	311584.5	HostSpace::impl_deallocate before free
+F	311585.2	HostSpace::impl_deallocate before free
+D	311588.6	Host	8	0x314339c0	cell_face_used	1470676320
+D	311591.0	Cuda	8	0x14cae93f6800	shell_warp_next_cell	1470676312
+D	311603.6	Cuda	24	0x14cae93f6600	shell_stencil_ends	1470676288
+D	311611.3	Cuda	2456	0x14cae93f5a00	shell_stencil_bound2	1470673832
+D	311618.3	Cuda	2456	0x14cae93f4e00	shell_stencil	1470671376
+F	311624.6	Kokkos::fence: Unnamed Global Fence
+F	311625.2	Kokkos::fence: Unnamed Global Fence
+F	311629.2	Kokkos::fence: Unnamed Global Fence
+F	311629.8	Kokkos::fence: Unnamed Global Fence
+A	311701.9	Cuda	2456	0x14cae93f4e00	shell_stencil	1470673832
+F	311711.8	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	311720.6	for	Kokkos::View::initialization [shell_stencil] via memset
+F	311729.8	Kokkos::View::initialization via memset
+A	311745.7	Cuda	2456	0x14cae93f5a00	shell_stencil_bound2	1470676288
+F	311752.5	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	311766.0	for	Kokkos::View::initialization [shell_stencil_bound2] via memset
+F	311772.3	Kokkos::View::initialization via memset
+A	311787.8	Cuda	24	0x14cae93f6600	shell_stencil_ends	1470676312
+F	311794.0	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	311802.7	for	Kokkos::View::initialization [shell_stencil_ends] via memset
+F	311807.5	Kokkos::View::initialization via memset
+A	311817.9	Host	2456	0x3147ea40	shell_stencil_mirror	1470676312
+K	311819.7	for	Kokkos::View::initialization [shell_stencil_mirror] via memset
+F	311820.7	Kokkos::View::initialization via memset
+A	311823.7	Host	2456	0x3147f480	shell_stencil_bound2_mirror	1470676312
+K	311825.4	for	Kokkos::View::initialization [shell_stencil_bound2_mirror] via memset
+F	311826.4	Kokkos::View::initialization via memset
+A	311827.9	Host	24	0x2c302980	shell_stencil_ends_mirror	1470676312
+K	311829.3	for	Kokkos::View::initialization [shell_stencil_ends_mirror] via memset
+F	311830.2	Kokkos::View::initialization via memset
+C	311831.2	Host	Host	20	shell_stencil_ends_mirror	Scalar
+F	311832.3	Kokkos::deep_copy: scalar copy, pre copy fence
+F	311832.9	Kokkos::deep_copy: scalar copy, pre copy fence
+F	311837.5	Kokkos::deep_copy: scalar copy, post copy fence
+F	311838.1	Kokkos::deep_copy: scalar copy, post copy fence
+C	311845.7	Cuda	Host	2452	shell_stencil	shell_stencil_mirror
+C	311853.1	Cuda	Host	2452	shell_stencil_bound2	shell_stencil_bound2_mirror
+C	311859.0	Cuda	Host	20	shell_stencil_ends	shell_stencil_ends_mirror
+F	311864.5	HostSpace::impl_deallocate before free
+F	311865.2	HostSpace::impl_deallocate before free
+D	311872.5	Host	24	0x2c302980	shell_stencil_ends_mirror	1470676312
+F	311874.0	HostSpace::impl_deallocate before free
+F	311874.5	HostSpace::impl_deallocate before free
+D	311877.6	Host	2456	0x3147f480	shell_stencil_bound2_mirror	1470676312
+F	311878.8	HostSpace::impl_deallocate before free
+F	311879.3	HostSpace::impl_deallocate before free
+D	311882.3	Host	2456	0x3147ea40	shell_stencil_mirror	1470676312
+A	311891.1	Cuda	8	0x14cae93f6800	shell_warp_next_cell	1470676320
+F	311896.9	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	311905.6	for	Kokkos::View::initialization [shell_warp_next_cell] via memset
+F	311910.7	Kokkos::View::initialization via memset
+K	311921.3	reduce	shell_voronoi::off_base_levels
+F	311936.7	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	311962.5	Kokkos::parallel_reduce: fence due to result being value, not view
+C	311966.2	Cuda	Host	4	cell_face_used	(none)
+C	311971.6	Cuda	Host	4	shell_warp_next_cell	(none)
+K	311977.7	for	shell_voronoi::construct_warp
+A	311980.9	Cuda	0	(nil)	Kokkos::CudaSpace::TeamScratchMemory	1470676320
+K	311995.9	reduce	shell_voronoi::count_heavy
+F	312007.3	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	360951.2	Kokkos::parallel_reduce: fence due to result being value, not view
+A	360970.6	Cuda	128	0x14cae93f6a00	shell_warp_heavy	1470676448
+F	361014.5	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+D	361022.5	Cuda	128	0x14cae93f6a00	shell_warp_heavy	1470676320
+K	361037.3	for	shell_voronoi::construct
+K	361060.7	reduce	shell_voronoi::count_overflows
+F	361071.3	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	361125.3	Kokkos::parallel_reduce: fence due to result being value, not view
+K	361131.2	reduce	shell_voronoi::count_failed
+F	361142.0	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	361168.1	Kokkos::parallel_reduce: fence due to result being value, not view
+A	361173.5	Host	8	0x314339c0	cell_face_used	1470676320
+C	361175.1	Host	Cuda	4	cell_face_used	cell_face_used
+F	361176.2	Kokkos::deep_copy: copy between contiguous views, pre view equality check
+F	361176.9	Kokkos::deep_copy: copy between contiguous views, pre view equality check
+F	361204.5	Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+F	361205.3	Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+F	361209.3	HostSpace::impl_deallocate before free
+F	361209.9	HostSpace::impl_deallocate before free
+D	361213.2	Host	8	0x314339c0	cell_face_used	1470676320
+D	361214.8	Cuda	8	0x14cae93f6800	shell_warp_next_cell	1470676312
+D	361222.6	Cuda	24	0x14cae93f6600	shell_stencil_ends	1470676288
+D	361229.2	Cuda	2456	0x14cae93f5a00	shell_stencil_bound2	1470673832
+D	361235.4	Cuda	2456	0x14cae93f4e00	shell_stencil	1470671376
+F	361241.3	Kokkos::fence: Unnamed Global Fence
+F	361242.0	Kokkos::fence: Unnamed Global Fence
+F	361246.0	Kokkos::Cuda::fence(): Unnamed Instance Fence
+F	361249.0	Kokkos::fence: Unnamed Global Fence
+F	361249.6	Kokkos::fence: Unnamed Global Fence
+A	361314.1	Cuda	2456	0x14cae93f4e00	shell_stencil	1470673832
+F	361322.6	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	361331.0	for	Kokkos::View::initialization [shell_stencil] via memset
+F	361339.2	Kokkos::View::initialization via memset
+A	361353.4	Cuda	2456	0x14cae93f5a00	shell_stencil_bound2	1470676288
+F	361359.4	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	361367.7	for	Kokkos::View::initialization [shell_stencil_bound2] via memset
+F	361376.2	Kokkos::View::initialization via memset
+A	361391.1	Cuda	24	0x14cae93f6600	shell_stencil_ends	1470676312
+F	361397.0	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	361405.2	for	Kokkos::View::initialization [shell_stencil_ends] via memset
+F	361410.3	Kokkos::View::initialization via memset
+A	361419.6	Host	2456	0x3147ffc0	shell_stencil_mirror	1470676312
+K	361421.6	for	Kokkos::View::initialization [shell_stencil_mirror] via memset
+F	361422.6	Kokkos::View::initialization via memset
+A	361425.3	Host	2456	0x31480a00	shell_stencil_bound2_mirror	1470676312
+K	361427.4	for	Kokkos::View::initialization [shell_stencil_bound2_mirror] via memset
+F	361428.5	Kokkos::View::initialization via memset
+A	361429.9	Host	24	0x2c302980	shell_stencil_ends_mirror	1470676312
+K	361431.3	for	Kokkos::View::initialization [shell_stencil_ends_mirror] via memset
+F	361432.1	Kokkos::View::initialization via memset
+C	361433.2	Host	Host	20	shell_stencil_ends_mirror	Scalar
+F	361434.1	Kokkos::deep_copy: scalar copy, pre copy fence
+F	361434.7	Kokkos::deep_copy: scalar copy, pre copy fence
+F	361439.0	Kokkos::deep_copy: scalar copy, post copy fence
+F	361439.6	Kokkos::deep_copy: scalar copy, post copy fence
+C	361447.3	Cuda	Host	2452	shell_stencil	shell_stencil_mirror
+C	361454.2	Cuda	Host	2452	shell_stencil_bound2	shell_stencil_bound2_mirror
+C	361459.9	Cuda	Host	20	shell_stencil_ends	shell_stencil_ends_mirror
+F	361465.4	HostSpace::impl_deallocate before free
+F	361466.0	HostSpace::impl_deallocate before free
+D	361472.2	Host	24	0x2c302980	shell_stencil_ends_mirror	1470676312
+F	361473.6	HostSpace::impl_deallocate before free
+F	361474.1	HostSpace::impl_deallocate before free
+D	361477.1	Host	2456	0x31480a00	shell_stencil_bound2_mirror	1470676312
+F	361478.2	HostSpace::impl_deallocate before free
+F	361478.7	HostSpace::impl_deallocate before free
+D	361481.7	Host	2456	0x3147ffc0	shell_stencil_mirror	1470676312
+A	361489.8	Cuda	8	0x14cae93f6800	shell_warp_next_cell	1470676320
+F	361495.5	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	361503.6	for	Kokkos::View::initialization [shell_warp_next_cell] via memset
+F	361508.6	Kokkos::View::initialization via memset
+K	361517.6	reduce	shell_voronoi::off_base_levels
+F	361530.8	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	361555.5	Kokkos::parallel_reduce: fence due to result being value, not view
+C	361559.3	Cuda	Host	4	cell_face_used	(none)
+C	361564.6	Cuda	Host	4	shell_warp_next_cell	(none)
+K	361570.4	for	shell_voronoi::construct_warp
+A	361573.3	Cuda	0	(nil)	Kokkos::CudaSpace::TeamScratchMemory	1470676320
+K	361586.6	reduce	shell_voronoi::count_heavy
+F	361597.3	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	410727.1	Kokkos::parallel_reduce: fence due to result being value, not view
+A	411038.0	Cuda	128	0x14cae93f6a00	shell_warp_heavy	1470676448
+F	411134.1	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+D	411148.9	Cuda	128	0x14cae93f6a00	shell_warp_heavy	1470676320
+K	411210.8	for	shell_voronoi::construct
+K	411347.3	reduce	shell_voronoi::count_overflows
+F	411405.7	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	411434.7	Kokkos::parallel_reduce: fence due to result being value, not view
+K	411448.5	reduce	shell_voronoi::count_failed
+F	411492.2	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	411516.0	Kokkos::parallel_reduce: fence due to result being value, not view
+A	411532.3	Host	8	0x314339c0	cell_face_used	1470676320
+C	411537.2	Host	Cuda	4	cell_face_used	cell_face_used
+F	411540.2	Kokkos::deep_copy: copy between contiguous views, pre view equality check
+F	411548.3	Kokkos::deep_copy: copy between contiguous views, pre view equality check
+F	411639.5	Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+F	411642.2	Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+F	411654.8	HostSpace::impl_deallocate before free
+F	411656.7	HostSpace::impl_deallocate before free
+D	411666.8	Host	8	0x314339c0	cell_face_used	1470676320
+D	411671.8	Cuda	8	0x14cae93f6800	shell_warp_next_cell	1470676312
+D	411694.0	Cuda	24	0x14cae93f6600	shell_stencil_ends	1470676288
+D	411713.0	Cuda	2456	0x14cae93f5a00	shell_stencil_bound2	1470673832
+D	411731.7	Cuda	2456	0x14cae93f4e00	shell_stencil	1470671376
+F	411752.8	Kokkos::fence: Unnamed Global Fence
+F	411754.6	Kokkos::fence: Unnamed Global Fence
+F	411767.3	Kokkos::Cuda::fence(): Unnamed Instance Fence
+F	411776.8	Kokkos::fence: Unnamed Global Fence
+F	411778.4	Kokkos::fence: Unnamed Global Fence
+A	411956.5	Cuda	2456	0x14cae93f4e00	shell_stencil	1470673832
+F	411982.0	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	411996.1	for	Kokkos::View::initialization [shell_stencil] via memset
+F	412023.3	Kokkos::View::initialization via memset
+A	412052.9	Cuda	2456	0x14cae93f5a00	shell_stencil_bound2	1470676288
+F	412069.7	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	412081.2	for	Kokkos::View::initialization [shell_stencil_bound2] via memset
+F	412096.8	Kokkos::View::initialization via memset
+A	412124.8	Cuda	24	0x14cae93f6600	shell_stencil_ends	1470676312
+F	412140.4	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	412151.2	for	Kokkos::View::initialization [shell_stencil_ends] via memset
+F	412165.4	Kokkos::View::initialization via memset
+A	412180.1	Host	2456	0x31481540	shell_stencil_mirror	1470676312
+K	412337.4	for	Kokkos::View::initialization [shell_stencil_mirror] via memset
+F	412342.5	Kokkos::View::initialization via memset
+A	412350.4	Host	2456	0x3147ffc0	shell_stencil_bound2_mirror	1470676312
+K	412355.9	for	Kokkos::View::initialization [shell_stencil_bound2_mirror] via memset
+F	412359.1	Kokkos::View::initialization via memset
+A	412364.0	Host	24	0x2c302980	shell_stencil_ends_mirror	1470676312
+K	412368.2	for	Kokkos::View::initialization [shell_stencil_ends_mirror] via memset
+F	412370.9	Kokkos::View::initialization via memset
+C	412373.9	Host	Host	20	shell_stencil_ends_mirror	Scalar
+F	412376.5	Kokkos::deep_copy: scalar copy, pre copy fence
+F	412378.1	Kokkos::deep_copy: scalar copy, pre copy fence
+F	412396.9	Kokkos::deep_copy: scalar copy, post copy fence
+F	412398.5	Kokkos::deep_copy: scalar copy, post copy fence
+C	412420.7	Cuda	Host	2452	shell_stencil	shell_stencil_mirror
+C	412446.7	Cuda	Host	2452	shell_stencil_bound2	shell_stencil_bound2_mirror
+C	412462.0	Cuda	Host	20	shell_stencil_ends	shell_stencil_ends_mirror
+F	412477.0	HostSpace::impl_deallocate before free
+F	412479.1	HostSpace::impl_deallocate before free
+D	412502.1	Host	24	0x2c302980	shell_stencil_ends_mirror	1470676312
+F	412507.0	HostSpace::impl_deallocate before free
+F	412508.6	HostSpace::impl_deallocate before free
+D	412517.6	Host	2456	0x3147ffc0	shell_stencil_bound2_mirror	1470676312
+F	412521.3	HostSpace::impl_deallocate before free
+F	412522.9	HostSpace::impl_deallocate before free
+D	412531.8	Host	2456	0x31481540	shell_stencil_mirror	1470676312
+A	412561.0	Cuda	8	0x14cae93f6800	shell_warp_next_cell	1470676320
+F	412578.6	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	412591.8	for	Kokkos::View::initialization [shell_warp_next_cell] via memset
+F	412608.7	Kokkos::View::initialization via memset
+K	412622.1	reduce	shell_voronoi::off_base_levels
+F	412688.6	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	412710.5	Kokkos::parallel_reduce: fence due to result being value, not view
+C	412720.3	Cuda	Host	4	cell_face_used	(none)
+C	412735.1	Cuda	Host	4	shell_warp_next_cell	(none)
+K	412752.0	for	shell_voronoi::construct_warp
+A	412760.6	Cuda	0	(nil)	Kokkos::CudaSpace::TeamScratchMemory	1470676320
+K	412803.0	reduce	shell_voronoi::count_heavy
+F	412818.1	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	461749.4	Kokkos::parallel_reduce: fence due to result being value, not view
+A	461767.5	Cuda	128	0x14cae93f6a00	shell_warp_heavy	1470676448
+F	461778.7	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+D	461786.7	Cuda	128	0x14cae93f6a00	shell_warp_heavy	1470676320
+K	461800.0	for	shell_voronoi::construct
+K	461821.4	reduce	shell_voronoi::count_overflows
+F	461831.6	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	461886.3	Kokkos::parallel_reduce: fence due to result being value, not view
+K	461891.4	reduce	shell_voronoi::count_failed
+F	461900.5	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	461926.8	Kokkos::parallel_reduce: fence due to result being value, not view
+A	461932.1	Host	8	0x314339c0	cell_face_used	1470676320
+C	461933.8	Host	Cuda	4	cell_face_used	cell_face_used
+F	461934.7	Kokkos::deep_copy: copy between contiguous views, pre view equality check
+F	461935.4	Kokkos::deep_copy: copy between contiguous views, pre view equality check
+F	461961.9	Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+F	461962.7	Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+F	461966.6	HostSpace::impl_deallocate before free
+F	461967.2	HostSpace::impl_deallocate before free
+D	461970.6	Host	8	0x314339c0	cell_face_used	1470676320
+D	461972.4	Cuda	8	0x14cae93f6800	shell_warp_next_cell	1470676312
+D	461979.5	Cuda	24	0x14cae93f6600	shell_stencil_ends	1470676288
+D	461985.9	Cuda	2456	0x14cae93f5a00	shell_stencil_bound2	1470673832
+D	461991.9	Cuda	2456	0x14cae93f4e00	shell_stencil	1470671376
+F	461997.6	Kokkos::fence: Unnamed Global Fence
+F	461998.2	Kokkos::fence: Unnamed Global Fence
+F	462002.3	Kokkos::Cuda::fence(): Unnamed Instance Fence
+D	462024.6	Cuda	25165824	0x14cae1800000	cell_work	1445505552
+D	464665.4	Cuda	16777216	0x14cae0600000	cell_closure	1428728336
+D	467903.3	Cuda	8	0x14cae93f4c00	cell_face_used	1428728328
+D	467916.3	Cuda	553648128	0x14ca6c000000	face_centroid	875080200
+D	471098.1	Cuda	553648128	0x14ca8e000000	face_area	321432072
+D	472669.9	Cuda	92274688	0x14cadac00000	face_neighbour	229157384
+D	476379.7	Cuda	8388608	0x14cada200000	cell_face_start	220768776
+D	481119.8	Cuda	50331648	0x14cad7000000	cell_centroid	170437128
+D	490562.3	Cuda	16777216	0x14cad5e00000	cell_volume	153659912
+D	497272.4	Cuda	8388608	0x14cad5400000	cell_owned_count	145271304
+D	503761.2	Cuda	8388608	0x14cad4a00000	cell_face_count	136882696
+D	510155.5	Cuda	8388608	0x14cad4000000	cell_status	128494088
+D	513130.1	Cuda	567808	0x14cae936a000	cell_list_sort_scratch	127926280
+D	513141.2	Cuda	2097152	0x14cad3c00000	slot_levels	125829128
+D	513216.9	Cuda	8388608	0x14cad3200000	slot_fine_keys	117440520
+D	513296.0	Cuda	50331648	0x14cad0000000	slot_positions	67108872
+D	513561.6	Cuda	8388616	0x14caed400000	cell_offsets	58720256
+D	516837.1	Cuda	8388608	0x14cacd200000	particle_order	50331648
+D	519260.9	Cuda	50331648	0x14caca000000	positions	0
+END	519372.8	peak 1470676448

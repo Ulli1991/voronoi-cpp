@@ -1,0 +1,31 @@
+# nsys_luna_static_128-32521445.sqlite: 15 steps (5..19), medians per step, cells=2097152
+step kernel_ms = 9.75
+step wall_ms = 9.983
+step gpu_span_ms = 9.981
+step gpu_busy_ms = 9.765
+step idle_ms = 0.2148
+step gaps = 14
+step gap_median_us = 14.72
+step gaps_over_20us_ms = 0.04253
+step launches = 6
+step launches_under_10us = 0
+step memcpy = 8
+step memcpy_ms = 0.0137
+step memset = 1
+step api cudaStreamSynchronize_v3020 n = 12
+step api cudaStreamSynchronize_v3020 ms = 9.77
+step api cudaLaunchKernel_v7000 n = 6
+step api cudaLaunchKernel_v7000 ms = 0.03492
+step api cudaMemsetAsync_v3020 n = 1
+step api cudaMemsetAsync_v3020 ms = 0.003785
+step api cudaMemcpyAsync_v3020 n = 8
+step api cudaMemcpyAsync_v3020 ms = 0.09747
+
+| kernel | ms/step | share of kernel time | launches/step | ns/cell |
+|---|---|---|---|---|
+| hydro::sweep | 4.2942 | 44.0 % (cum 44 %) | 1 | 2.048 |
+| hydro::fluxes | 2.5711 | 26.4 % (cum 70 %) | 1 | 1.226 |
+| hydro::update | 1.9019 | 19.5 % (cum 90 %) | 1 | 0.907 |
+| hydro::face_step | 0.5786 | 5.9 % (cum 96 %) | 1 | 0.276 |
+| hydro::primitives | 0.3008 | 3.1 % (cum 99 %) | 1 | 0.143 |
+| hydro::cell_step | 0.1008 | 1.0 % (cum 100 %) | 1 | 0.048 |

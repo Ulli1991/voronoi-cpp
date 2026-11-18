@@ -1,0 +1,30 @@
+# ncu_vstep-32521165.csv: 68 launches, 1 window(s), kernel time per window 20.131 ms, cells=2097152; peaks 1.37 TB/s, 8.85 TFLOP/s
+| kernel | ms | share | launches | ns/cell | DRAM B/cell (rd+wr) | TB/s | % of peak BW | L1 hit | L2 hit | flop/cell | % FP64 peak | FP64 pipe | warps active / theoretical % | regs | local B/cell | threads/inst | top stalls (% of warp cycles) | t_bytes ms | x over t_bytes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| tet_mesh::faces | 2.534 | 12.6 % (13) | 1 | 1.208 | 714+402 | 0.92 | 67 | 74 | 72 | 1837 | 17.2 | 57 | 33 / 38 | 78 | 0.0 | 21.0 | long_scoreboard 66, wait 12, math_pipe_throttle 9 | 1.710 | 1.5 |
+| tet_repair::apply | 2.524 | 12.5 % (25) | 9 | 1.204 | 335+158 | 0.41 | 30 | 66 | 68 | 6 | 0.1 | 0 | 34 / 50 | 58 | 524.4 | 7.6 | long_scoreboard 74, wait 10, imc_miss 5 | 0.754 | 3.3 |
+| tet_repair::plan | 2.173 | 10.8 % (36) | 9 | 1.036 | 168+102 | 0.26 | 19 | 76 | 76 | 57 | 0.6 | 2 | 14 / 19 | 156 | 367.8 | 15.5 | long_scoreboard 60, wait 15, no_instruction 8 | 0.413 | 5.3 |
+| tet_repair::screen | 2.161 | 10.7 % (47) | 1 | 1.031 | 303+260 | 0.55 | 40 | 90 | 81 | 1549 | 17.0 | 40 | 44 / 50 | 64 | 167.8 | 20.9 | long_scoreboard 66, wait 17, selected 5 | 0.862 | 2.5 |
+| tet_mesh::append_rings | 1.939 | 9.6 % (56) | 1 | 0.925 | 630+104 | 0.79 | 58 | 61 | 56 | 0 | 0.0 | 0 | 72 / 75 | 39 | 147.6 | 18.7 | long_scoreboard 89, barrier 3, wait 2 | 1.123 | 1.7 |
+| tet_mesh::cell_sums | 1.753 | 8.7 % (65) | 1 | 0.836 | 649+41 | 0.83 | 60 | 62 | 73 | 1019 | 13.8 | 22 | 47 / 50 | 63 | 0.0 | 27.6 | long_scoreboard 75, wait 8, mio_throttle 5 | 1.057 | 1.7 |
+| tet_mesh::dirty_faces | 1.357 | 6.7 % (72) | 1 | 0.647 | 390+35 | 0.66 | 48 | 56 | 56 | 0 | 0.0 | 0 | 98 / 100 | 29 | 0.0 | 12.6 | long_scoreboard 87, wait 4, barrier 3 | 0.651 | 2.1 |
+| tet_mesh::cell_sort | 1.081 | 5.4 % (77) | 1 | 0.515 | 149+70 | 0.42 | 31 | 45 | 76 | 0 | 0.0 | 0 | 91 / 100 | 32 | 0.0 | 30.2 | long_scoreboard 49, not_selected 14, math_pipe_throttle 11 | 0.335 | 3.2 |
+| tet_mesh::cell_face_fill | 1.048 | 5.2 % (82) | 1 | 0.500 | 86+85 | 0.34 | 25 | 23 | 89 | 0 | 0.0 | 0 | 88 / 100 | 24 | 0.0 | 32.0 | long_scoreboard 44, lg_throttle 19, mio_throttle 16 | 0.262 | 4.0 |
+| tet_repair::find | 1.010 | 5.0 % (87) | 9 | 0.482 | 211+41 | 0.52 | 38 | 74 | 61 | 120 | 2.8 | 6 | 15 / 19 | 168 | 35.4 | 19.3 | long_scoreboard 68, wait 15, selected 6 | 0.386 | 2.6 |
+| tet_mesh::cell_face_counts | 0.660 | 3.3 % (91) | 1 | 0.315 | 70+14 | 0.26 | 19 | 0 | 83 | 0 | 0.0 | 0 | 89 / 100 | 17 | 0.0 | 32.0 | long_scoreboard 52, drain 22, short_scoreboard 9 | 0.127 | 5.2 |
+| tet_mesh::face_touched | 0.478 | 2.4 % (93) | 2 | 0.228 | 14+5 | 0.08 | 6 | 44 | 51 | 0 | 0.0 | 0 | 60 / 62 | 46 | 0.0 | 29.1 | long_scoreboard 29, barrier 21, short_scoreboard 14 | 0.029 | 16.3 |
+| tet_mesh::cell_face_start | 0.193 | 1.0 % (94) | 2 | 0.092 | 8+12 | 0.21 | 16 | 45 | 57 | 0 | 0.0 | 0 | 58 / 62 | 46 | 0.0 | 28.8 | barrier 29, long_scoreboard 15, wait 14 | 0.030 | 6.4 |
+| tet_mesh::face_assign | 0.188 | 0.9 % (95) | 1 | 0.089 | 37+26 | 0.71 | 52 | 16 | 57 | 0 | 0.0 | 0 | 72 / 100 | 32 | 0.0 | 16.7 | long_scoreboard 68, lg_throttle 28, drain 1 | 0.097 | 1.9 |
+| tet_mesh::face_release | 0.174 | 0.9 % (96) | 1 | 0.083 | 50+27 | 0.93 | 68 | 30 | 55 | 0 | 0.0 | 0 | 90 / 100 | 24 | 0.0 | 16.2 | long_scoreboard 92, wait 3, branch_resolving 1 | 0.117 | 1.5 |
+| voronoi::snap | 0.171 | 0.8 % (97) | 1 | 0.081 | 54+34 | 1.08 | 79 | 51 | 70 | 51 | 7.1 | 9 | 90 / 100 | 32 | 0.0 | 32.0 | long_scoreboard 64, lg_throttle 11, drain 11 | 0.134 | 1.3 |
+| tet_mesh::circumcentres | 0.145 | 0.7 % (97) | 1 | 0.069 | 36+16 | 0.75 | 55 | 77 | 67 | 40 | 6.6 | 14 | 22 / 25 | 126 | 0.0 | 31.3 | long_scoreboard 77, lg_throttle 7, drain 6 | 0.080 | 1.8 |
+| tet_mesh::face_offsets | 0.125 | 0.6 % (98) | 2 | 0.059 | 23+14 | 0.62 | 45 | 25 | 26 | 0 | 0.0 | 0 | 51 / 56 | 49 | 0.0 | 28.2 | long_scoreboard 35, barrier 21, short_scoreboard 10 | 0.056 | 2.2 |
+| tet_repair::unlist | 0.121 | 0.6 % (99) | 9 | 0.057 | 9+22 | 0.54 | 40 | 1 | 72 | 0 | 0.0 | 0 | 48 / 100 | 16 | 0.0 | 31.8 | long_scoreboard 37, drain 32, imc_miss 13 | 0.048 | 2.5 |
+| exact_predicates::snap | 0.108 | 0.5 % (99) | 1 | 0.052 | 46+23 | 1.33 | 97 | 59 | 60 | 48 | 10.5 | 15 | 86 / 100 | 32 | 0.0 | 32.0 | long_scoreboard 81, wait 5, drain 4 | 0.105 | 1.0 |
+| voronoi::total_volume | 0.079 | 0.4 % (99) | 1 | 0.038 | 15+9 | 0.63 | 46 | 30 | 18 | 1 | 0.3 | 5 | 96 / 100 | 25 | 0.0 | 30.3 | long_scoreboard 71, wait 8, barrier 5 | 0.036 | 2.2 |
+| tet_mesh::face_numbered | 0.033 | 0.2 % (100) | 1 | 0.016 | 11+8 | 1.23 | 90 | 29 | 30 | 0 | 0.0 | 0 | 82 / 100 | 19 | 0.0 | 32.0 | long_scoreboard 90, drain 3, wait 2 | 0.029 | 1.1 |
+| tet_mesh::face_low | 0.027 | 0.1 % (100) | 2 | 0.013 | 1+1 | 0.18 | 13 | 38 | 55 | 0 | 0.0 | 0 | 50 / 62 | 46 | 0.0 | 29.3 | barrier 19, long_scoreboard 15, wait 12 | 0.004 | 7.6 |
+| tet_repair::release | 0.023 | 0.1 % (100) | 7 | 0.011 | 0+0 | 0.06 | 4 | 14 | 83 | 0 | 0.0 | 0 | 10 / 100 | 16 | 0.0 | 29.8 | imc_miss 56, long_scoreboard 24, wait 8 | 0.001 | 24.7 |
+| tet_mesh::face_move | 0.018 | 0.1 % (100) | 1 | 0.009 | 0+1 | 0.09 | 6 | 48 | 74 | 0 | 0.0 | 0 | 5 / 100 | 32 | 0.0 | 20.9 | long_scoreboard 56, imc_miss 15, wait 15 | 0.001 | 15.9 |
+| tet_repair::retry_stuck | 0.010 | 0.0 % (100) | 1 | 0.005 | 1+1 | 0.38 | 27 | 1 | 45 | 0 | 0.0 | 0 | 8 / 100 | 24 | 0.0 | 15.5 | long_scoreboard 37, imc_miss 23, wait 19 | 0.003 | 3.6 |
+clock (time-weighted SM cycles/s): 1289 MHz

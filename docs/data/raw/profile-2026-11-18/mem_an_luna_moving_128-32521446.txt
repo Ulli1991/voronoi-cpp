@@ -1,0 +1,90 @@
+# kp_luna_moving_128-32521446.log, cells=2097152, segments=20 (0 = before the first step), median step 26.5 ms (host clock)
+run peak: 2300.5 B/cell (4.824 GB) at t=0.857 s, after kernel 'totals'
+segment 0 peak: 2300.5 B/cell at t=0.857 s after 'totals'
+segment 1 peak: 2300.5 B/cell at t=0.877 s after 'tet_mesh::cell_sort'
+segment 2 peak: 2300.5 B/cell at t=0.904 s after 'tet_mesh::cell_sort'
+segment 3 peak: 2300.5 B/cell at t=0.930 s after 'tet_mesh::cell_sort'
+segment 4 peak: 2300.5 B/cell at t=0.956 s after 'tet_mesh::cell_sort'
+segment 5 peak: 2300.5 B/cell at t=0.983 s after 'tet_mesh::cell_sort'
+segment 6 peak: 2300.5 B/cell at t=1.010 s after 'tet_mesh::cell_sort'
+segment 7 peak: 2300.5 B/cell at t=1.036 s after 'tet_mesh::cell_sort'
+segment 8 peak: 2300.5 B/cell at t=1.062 s after 'tet_mesh::cell_sort'
+segment 9 peak: 2300.5 B/cell at t=1.089 s after 'tet_mesh::cell_sort'
+segment 10 peak: 2300.5 B/cell at t=1.115 s after 'tet_mesh::cell_sort'
+segment 11 peak: 2300.5 B/cell at t=1.142 s after 'tet_mesh::cell_sort'
+segment 12 peak: 2300.5 B/cell at t=1.168 s after 'tet_mesh::cell_sort'
+segment 13 peak: 2300.5 B/cell at t=1.195 s after 'tet_mesh::cell_sort'
+segment 14 peak: 2300.5 B/cell at t=1.221 s after 'tet_mesh::cell_sort'
+segment 15 peak: 2300.5 B/cell at t=1.248 s after 'tet_mesh::cell_sort'
+segment 16 peak: 2300.5 B/cell at t=1.275 s after 'tet_mesh::cell_sort'
+segment 17 peak: 2300.5 B/cell at t=1.302 s after 'tet_mesh::cell_sort'
+segment 18 peak: 2300.5 B/cell at t=1.328 s after 'tet_mesh::cell_sort'
+segment 19 peak: 2300.5 B/cell at t=1.355 s after 'tet_mesh::cell_sort'
+segment 20 peak: 2300.5 B/cell at t=1.381 s after 'tet_mesh::cell_sort'
+steady peak (segment 2): 2300.5 B/cell after 'tet_mesh::cell_sort'
+live at end: 0.0 B/cell
+
+| label | allocations | in steps per step | freed | largest live B/cell | at run peak B/cell | at steady peak B/cell | live at end B/cell | median life ms |
+|---|---|---|---|---|---|---|---|---|
+| face_rings_pool | 3 | 0 | 3 | 638.1 | 638.1 | 638.1 | 0.0 | 1.18e+03 |
+| tet_centre | 3 | 0 | 3 | 472.9 | 250.3 | 250.3 | 0.0 | 61.7 |
+| face_area | 1 | 0 | 1 | 196.9 | 196.9 | 196.9 | 0.0 | 1.39e+03 |
+| face_centroid | 1 | 0 | 1 | 196.9 | 196.9 | 196.9 | 0.0 | 1.39e+03 |
+| face_ring | 2 | 0 | 2 | 333.8 | 0.0 | 0.0 | 0.0 | 54.1 |
+| cell_rings | 1 | 0 | 1 | 256.0 | 0.0 | 0.0 | 0.0 | 187 |
+| tet_vertex | 3 | 0 | 3 | 236.4 | 125.2 | 125.2 | 0.0 | 61.1 |
+| tet_adjacent | 3 | 0 | 3 | 236.4 | 125.2 | 125.2 | 0.0 | 61.4 |
+| hydro_cell_rows | 1 | 0 | 1 | 120.0 | 120.0 | 120.0 | 0.0 | 1.31e+03 |
+| face_particles | 2 | 0 | 2 | 166.9 | 0.0 | 0.0 | 0.0 | 45.9 |
+| cell_face | 2 | 0 | 2 | 65.6 | 65.6 | 65.6 | 0.0 | 696 |
+| tet_repair_lock | 2 | 0 | 2 | 62.6 | 62.6 | 62.6 | 0.0 | 704 |
+| face_rings_ids | 1 | 0 | 1 | 41.0 | 41.0 | 41.0 | 0.0 | 1.39e+03 |
+| hydro_Q | 1 | 0 | 1 | 40.0 | 40.0 | 40.0 | 0.0 | 1.31e+03 |
+| face_rings_ring_start | 1 | 0 | 1 | 32.8 | 32.8 | 32.8 | 0.0 | 1.4e+03 |
+| face_rings_ring_length | 1 | 0 | 1 | 32.8 | 32.8 | 32.8 | 0.0 | 1.4e+03 |
+| face_rings_owner | 1 | 0 | 1 | 32.8 | 32.8 | 32.8 | 0.0 | 1.4e+03 |
+| face_rings_neighbour | 1 | 0 | 1 | 32.8 | 32.8 | 32.8 | 0.0 | 1.4e+03 |
+| positions | 2 | 0 | 2 | 56.0 | 32.0 | 32.0 | 0.0 | 992 |
+| face_ring_start | 2 | 0 | 2 | 63.6 | 0.0 | 0.0 | 0.0 | 69.4 |
+| face_owner | 2 | 0 | 2 | 63.6 | 0.0 | 0.0 | 0.0 | 69.9 |
+| face_neighbour | 2 | 0 | 2 | 63.6 | 0.0 | 0.0 | 0.0 | 69.7 |
+| face_length | 2 | 0 | 2 | 63.6 | 0.0 | 0.0 | 0.0 | 69.6 |
+| face_rings_start | 1 | 0 | 1 | 31.3 | 31.3 | 31.3 | 0.0 | 1.4e+03 |
+| tet_repair_dirty | 2 | 0 | 2 | 31.3 | 31.3 | 31.3 | 0.0 | 704 |
+| tet_repair_listed | 2 | 0 | 2 | 31.3 | 31.3 | 31.3 | 0.0 | 704 |
+| cell_centroid | 2 | 0 | 2 | 24.0 | 24.0 | 24.0 | 0.0 | 791 |
+| hydro_x | 1 | 0 | 1 | 24.0 | 24.0 | 24.0 | 0.0 | 1.31e+03 |
+| hydro_w | 1 | 0 | 1 | 24.0 | 24.0 | 24.0 | 0.0 | 1.31e+03 |
+| hydro_old_centroid | 1 | 0 | 1 | 24.0 | 24.0 | 24.0 | 0.0 | 1.31e+03 |
+| tet_repair_point | 1 | 0 | 1 | 16.0 | 16.0 | 16.0 | 0.0 | 1.41e+03 |
+| face_first_tet | 2 | 0 | 2 | 31.8 | 0.0 | 0.0 | 0.0 | 47.2 |
+| slot_positions | 1 | 0 | 1 | 24.0 | 0.0 | 0.0 | 0.0 | 198 |
+| tet_repair_plans | 1 | 0 | 1 | 9.0 | 9.0 | 9.0 | 0.0 | 1.4e+03 |
+| cell_volume | 2 | 0 | 2 | 8.0 | 8.0 | 8.0 | 0.0 | 792 |
+| tet_start_point | 1 | 0 | 1 | 16.0 | 0.0 | 0.0 | 0.0 | 126 |
+| tet_repair_touched_list | 1 | 0 | 1 | 7.8 | 7.8 | 7.8 | 0.0 | 1.4e+03 |
+| tet_edges | 3 | 0 | 3 | 14.8 | 7.8 | 7.8 | 0.0 | 61.7 |
+| tet_repair_alive | 2 | 0 | 2 | 7.8 | 7.8 | 7.8 | 0.0 | 704 |
+| tet_repair_touched | 2 | 0 | 2 | 7.8 | 7.8 | 7.8 | 0.0 | 704 |
+| face_rings_numbered | 1 | 0 | 1 | 7.8 | 7.8 | 7.8 | 0.0 | 1.4e+03 |
+| face_start | 2 | 0 | 2 | 8.0 | 0.0 | 0.0 | 0.0 | 62.4 |
+| cell_face_start | 1 | 0 | 1 | 4.0 | 4.0 | 4.0 | 0.0 | 1.39e+03 |
+| cell_ring_start | 1 | 0 | 1 | 8.0 | 0.0 | 0.0 | 0.0 | 188 |
+| cell_face_cursor | 1 | 0 | 1 | 4.0 | 4.0 | 4.0 | 0.0 | 1.39e+03 |
+| tet_repair_work | 1 | 0 | 1 | 2.0 | 2.0 | 2.0 | 0.0 | 1.4e+03 |
+| tet_repair_stuck | 1 | 0 | 1 | 2.0 | 2.0 | 2.0 | 0.0 | 1.4e+03 |
+| cell_offsets | 1 | 0 | 1 | 4.0 | 0.0 | 0.0 | 0.0 | 200 |
+| particle_order | 1 | 0 | 1 | 4.0 | 0.0 | 0.0 | 0.0 | 201 |
+| slot_fine_keys | 1 | 0 | 1 | 4.0 | 0.0 | 0.0 | 0.0 | 196 |
+| cell_status | 1 | 0 | 1 | 4.0 | 0.0 | 0.0 | 0.0 | 194 |
+| cell_face_count | 1 | 0 | 1 | 4.0 | 0.0 | 0.0 | 0.0 | 193 |
+| cell_owned_count | 1 | 0 | 1 | 4.0 | 0.0 | 0.0 | 0.0 | 193 |
+| tet_start_marked | 1 | 0 | 1 | 4.0 | 0.0 | 0.0 | 0.0 | 125 |
+| tet_start_grown | 1 | 0 | 1 | 4.0 | 0.0 | 0.0 | 0.0 | 125 |
+| tet_start_todo | 1 | 0 | 1 | 4.0 | 0.0 | 0.0 | 0.0 | 125 |
+| tet_start_used | 2 | 0 | 2 | 4.0 | 0.0 | 0.0 | 0.0 | 6.1 |
+| tet_repair_freed | 1 | 0 | 1 | 1.0 | 1.0 | 1.0 | 0.0 | 1.4e+03 |
+| slot_levels | 1 | 0 | 1 | 1.0 | 0.0 | 0.0 | 0.0 | 194 |
+| tet_repair_free | 1 | 0 | 1 | 0.5 | 0.5 | 0.5 | 0.0 | 1.41e+03 |
+| cell_list_sort_scratch | 1 | 0 | 1 | 0.3 | 0.0 | 0.0 | 0.0 | 194 |
+| (labels under 0.05 B/cell each) | | | | | | 0.00 | | |

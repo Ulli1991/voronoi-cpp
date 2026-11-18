@@ -1,0 +1,1330 @@
+A	352668.0	Cuda	50331648	0x149ffc000000	positions	50331648
+P	352680.4	50331648
+F	352745.3	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	352955.7	for	Kokkos::View::initialization [positions] via memset
+F	353008.7	Kokkos::View::initialization via memset
+A	353121.9	Host	50331648	0x149ff8fff040	positions_mirror	50331648
+K	353126.3	for	Kokkos::View::initialization [positions_mirror] via memset
+F	360733.7	Kokkos::View::initialization via memset
+C	367710.5	Cuda	Host	50331648	positions	positions_mirror
+F	367716.5	Kokkos::deep_copy: copy between contiguous views, pre view equality check
+F	367718.4	Kokkos::deep_copy: copy between contiguous views, pre view equality check
+F	372709.0	Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+F	372712.6	Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+F	372793.3	HostSpace::impl_deallocate before free
+F	372794.2	HostSpace::impl_deallocate before free
+D	372799.1	Host	50331648	0x149ff8fff040	positions_mirror	50331648
+F	373029.4	Kokkos::Cuda::fence(): Unnamed Instance Fence
+A	373354.3	Cuda	67108864	0x149fee000000	positions	117440512
+P	373357.2	117440512
+F	373377.3	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	373393.0	for	Kokkos::View::initialization [positions] via memset
+F	373417.7	Kokkos::View::initialization via memset
+K	373498.2	for	voronoi::snap
+A	427371.8	Cuda	8388608	0x149ff2200000	particle_order	125829120
+P	427379.3	125829120
+F	427395.1	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+A	427526.6	Cuda	8388616	0x149ff2c00000	cell_offsets	134217736
+P	427528.6	134217736
+F	427538.1	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+A	427656.2	Cuda	50331648	0x14a006000000	slot_positions	184549384
+P	427658.3	184549384
+F	427667.4	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+A	427775.9	Cuda	8388608	0x149ff3600000	slot_fine_keys	192937992
+P	427777.5	192937992
+F	427786.6	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+A	427890.5	Cuda	2097152	0x149fff200000	slot_levels	195035144
+P	427892.3	195035144
+F	427900.8	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+A	428085.5	Cuda	567808	0x14a01b36a000	cell_list_sort_scratch	195602952
+F	428096.0	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	428153.9	for	cell_list::keys
+K	428481.6	for	cell_list::slots
+K	428550.6	for	cell_list::levels
+K	428601.2	for	cell_list::positions
+A	428790.1	Cuda	8388608	0x149fff600000	cell_status	203991560
+P	428792.5	203991560
+F	428805.2	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	429042.9	for	Kokkos::View::initialization [cell_status] via memset
+F	429057.0	Kokkos::View::initialization via memset
+A	429178.1	Cuda	8388608	0x14a009200000	cell_face_count	212380168
+P	429179.9	212380168
+F	429189.9	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	429200.2	for	Kokkos::View::initialization [cell_face_count] via memset
+F	429212.8	Kokkos::View::initialization via memset
+A	429313.1	Cuda	8388608	0x14a009c00000	cell_owned_count	220768776
+P	429314.9	220768776
+F	429323.9	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	429333.4	for	Kokkos::View::initialization [cell_owned_count] via memset
+F	429344.5	Kokkos::View::initialization via memset
+A	429509.1	Cuda	16777216	0x14a00a600000	cell_volume	237545992
+P	429510.7	237545992
+F	429519.6	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	429528.5	for	Kokkos::View::initialization [cell_volume] via memset
+F	429539.4	Kokkos::View::initialization via memset
+A	429648.0	Cuda	50331648	0x14a00b800000	cell_centroid	287877640
+P	429649.7	287877640
+F	429658.7	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	429667.9	for	Kokkos::View::initialization [cell_centroid] via memset
+F	429678.6	Kokkos::View::initialization via memset
+A	429844.8	Cuda	16777216	0x14a00ea00000	cell_ring_start	304654856
+P	429846.7	304654856
+F	429868.7	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	429876.5	for	Kokkos::View::initialization [cell_ring_start] via memset
+F	429889.2	Kokkos::View::initialization via memset
+A	429916.2	Cuda	8192	0x14a01b3f4c00	cell_ring_used	304663048
+F	429923.3	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	429931.7	for	Kokkos::View::initialization [cell_ring_used] via memset
+F	429939.8	Kokkos::View::initialization via memset
+A	430105.6	Cuda	536870912	0x149fb0000000	cell_rings	841533960
+P	430107.6	841533960
+F	430117.7	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+A	430249.5	Cuda	2456	0x14a01b3f6e00	shell_stencil	841536416
+F	430258.0	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	430268.3	for	Kokkos::View::initialization [shell_stencil] via memset
+F	430276.6	Kokkos::View::initialization via memset
+A	430362.5	Cuda	2456	0x14a01b3f7a00	shell_stencil_bound2	841538872
+F	430372.1	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	430381.5	for	Kokkos::View::initialization [shell_stencil_bound2] via memset
+F	430387.9	Kokkos::View::initialization via memset
+A	430403.8	Cuda	24	0x14a01b3f8600	shell_stencil_ends	841538896
+F	430410.1	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	430418.3	for	Kokkos::View::initialization [shell_stencil_ends] via memset
+F	430423.0	Kokkos::View::initialization via memset
+A	430468.9	Host	2456	0x2c02a640	shell_stencil_mirror	841538896
+K	430471.8	for	Kokkos::View::initialization [shell_stencil_mirror] via memset
+F	430473.1	Kokkos::View::initialization via memset
+A	430483.1	Host	2456	0x2c02b080	shell_stencil_bound2_mirror	841538896
+K	430485.5	for	Kokkos::View::initialization [shell_stencil_bound2_mirror] via memset
+F	430486.6	Kokkos::View::initialization via memset
+A	430488.4	Host	24	0x2c028340	shell_stencil_ends_mirror	841538896
+K	430490.0	for	Kokkos::View::initialization [shell_stencil_ends_mirror] via memset
+F	430491.0	Kokkos::View::initialization via memset
+C	430492.6	Host	Host	20	shell_stencil_ends_mirror	Scalar
+F	430505.3	Kokkos::deep_copy: scalar copy, pre copy fence
+F	430506.9	Kokkos::deep_copy: scalar copy, pre copy fence
+F	430523.9	Kokkos::deep_copy: scalar copy, post copy fence
+F	430524.6	Kokkos::deep_copy: scalar copy, post copy fence
+C	430555.0	Cuda	Host	2452	shell_stencil	shell_stencil_mirror
+C	430565.3	Cuda	Host	2452	shell_stencil_bound2	shell_stencil_bound2_mirror
+C	430571.9	Cuda	Host	20	shell_stencil_ends	shell_stencil_ends_mirror
+F	430578.0	HostSpace::impl_deallocate before free
+F	430578.8	HostSpace::impl_deallocate before free
+D	430585.0	Host	24	0x2c028340	shell_stencil_ends_mirror	841538896
+F	430586.9	HostSpace::impl_deallocate before free
+F	430587.5	HostSpace::impl_deallocate before free
+D	430590.6	Host	2456	0x2c02b080	shell_stencil_bound2_mirror	841538896
+F	430592.1	HostSpace::impl_deallocate before free
+F	430592.6	HostSpace::impl_deallocate before free
+D	430595.6	Host	2456	0x2c02a640	shell_stencil_mirror	841538896
+A	430606.2	Cuda	8	0x14a01b3f8800	shell_warp_next_cell	841538904
+F	430612.1	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	430620.6	for	Kokkos::View::initialization [shell_warp_next_cell] via memset
+F	433376.4	Kokkos::View::initialization via memset
+K	433410.8	reduce	shell_voronoi::off_base_levels
+F	433501.7	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	433526.4	Kokkos::parallel_reduce: fence due to result being value, not view
+C	433539.0	Cuda	Host	8192	cell_ring_used	(none)
+C	433558.0	Cuda	Host	4	shell_warp_next_cell	(none)
+K	433581.9	for	shell_voronoi::construct_warp_rings
+A	433591.1	Cuda	0	(nil)	Kokkos::CudaSpace::TeamScratchMemory	841538904
+K	433786.1	for	shell_voronoi::construct
+K	492152.3	reduce	shell_voronoi::count_overflows
+F	492214.9	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	492245.5	Kokkos::parallel_reduce: fence due to result being value, not view
+A	492269.7	Host	8192	0x2c05bcc0	cell_ring_used	841538904
+C	492277.7	Host	Cuda	8192	cell_ring_used	cell_ring_used
+F	492279.0	Kokkos::deep_copy: copy between contiguous views, pre view equality check
+F	492279.9	Kokkos::deep_copy: copy between contiguous views, pre view equality check
+F	492322.4	Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+F	492323.2	Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+F	492329.0	HostSpace::impl_deallocate before free
+F	492329.7	HostSpace::impl_deallocate before free
+D	492333.0	Host	8192	0x2c05bcc0	cell_ring_used	841538904
+D	492335.8	Cuda	8	0x14a01b3f8800	shell_warp_next_cell	841538896
+D	492350.2	Cuda	24	0x14a01b3f8600	shell_stencil_ends	841538872
+D	492357.8	Cuda	2456	0x14a01b3f7a00	shell_stencil_bound2	841536416
+D	492364.5	Cuda	2456	0x14a01b3f6e00	shell_stencil	841533960
+A	492498.7	Cuda	33554432	0x149fd4000000	tet_start_point	875088392
+P	492500.6	875088392
+F	492513.4	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	492523.5	for	Kokkos::View::initialization [tet_start_point] via memset
+F	492539.8	Kokkos::View::initialization via memset
+K	492595.2	for	tet_start::snap
+A	492712.0	Cuda	2456	0x14a01b3f6e00	shell_stencil	875090848
+F	492721.9	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	492765.5	for	Kokkos::View::initialization [shell_stencil] via memset
+F	492772.8	Kokkos::View::initialization via memset
+A	492789.0	Cuda	2456	0x14a01b3f7a00	shell_stencil_bound2	875093304
+F	492795.6	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	492804.4	for	Kokkos::View::initialization [shell_stencil_bound2] via memset
+F	492810.3	Kokkos::View::initialization via memset
+A	492825.5	Cuda	24	0x14a01b3f8600	shell_stencil_ends	875093328
+F	492831.3	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	492839.9	for	Kokkos::View::initialization [shell_stencil_ends] via memset
+F	492844.6	Kokkos::View::initialization via memset
+A	492857.8	Host	2456	0x2c061ac0	shell_stencil_mirror	875093328
+K	492859.7	for	Kokkos::View::initialization [shell_stencil_mirror] via memset
+F	492860.8	Kokkos::View::initialization via memset
+A	492863.7	Host	2456	0x2c062500	shell_stencil_bound2_mirror	875093328
+K	492865.3	for	Kokkos::View::initialization [shell_stencil_bound2_mirror] via memset
+F	492866.3	Kokkos::View::initialization via memset
+A	492867.8	Host	24	0x2a345b00	shell_stencil_ends_mirror	875093328
+K	492869.1	for	Kokkos::View::initialization [shell_stencil_ends_mirror] via memset
+F	492870.1	Kokkos::View::initialization via memset
+C	492871.3	Host	Host	20	shell_stencil_ends_mirror	Scalar
+F	492872.3	Kokkos::deep_copy: scalar copy, pre copy fence
+F	492873.1	Kokkos::deep_copy: scalar copy, pre copy fence
+F	492878.8	Kokkos::deep_copy: scalar copy, post copy fence
+F	492879.4	Kokkos::deep_copy: scalar copy, post copy fence
+C	492887.3	Cuda	Host	2452	shell_stencil	shell_stencil_mirror
+C	492894.4	Cuda	Host	2452	shell_stencil_bound2	shell_stencil_bound2_mirror
+C	492900.6	Cuda	Host	20	shell_stencil_ends	shell_stencil_ends_mirror
+F	492906.2	HostSpace::impl_deallocate before free
+F	492906.8	HostSpace::impl_deallocate before free
+D	492914.1	Host	24	0x2a345b00	shell_stencil_ends_mirror	875093328
+F	492915.5	HostSpace::impl_deallocate before free
+F	492916.0	HostSpace::impl_deallocate before free
+D	492919.1	Host	2456	0x2c062500	shell_stencil_bound2_mirror	875093328
+F	492920.3	HostSpace::impl_deallocate before free
+F	492920.9	HostSpace::impl_deallocate before free
+D	492924.0	Host	2456	0x2c061ac0	shell_stencil_mirror	875093328
+A	493034.7	Cuda	8388608	0x149faf200000	tet_start_marked	883481936
+F	493044.6	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	493054.5	for	Kokkos::View::initialization [tet_start_marked] via memset
+F	493068.0	Kokkos::View::initialization via memset
+A	493164.8	Cuda	8388608	0x149fd0200000	tet_start_grown	891870544
+P	493166.5	891870544
+F	493174.8	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	493184.5	for	Kokkos::View::initialization [tet_start_grown] via memset
+F	493196.1	Kokkos::View::initialization via memset
+A	493313.2	Cuda	8388608	0x149fd0c00000	tet_start_todo	900259152
+F	493323.6	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	493332.6	for	Kokkos::View::initialization [tet_start_todo] via memset
+F	493344.2	Kokkos::View::initialization via memset
+K	493362.5	for	tet_start::unfinished
+A	493512.8	Cuda	8388616	0x149fd1600000	face_start	908647768
+P	493514.9	908647768
+F	493524.4	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	493534.3	for	Kokkos::View::initialization [face_start] via memset
+F	493545.9	Kokkos::View::initialization via memset
+K	493585.3	scan	tet_mesh::face_start
+F	496617.2	Kokkos::parallel_scan: fence due to result being a value, not a view
+A	496733.2	Cuda	66722256	0x149fd6a00000	face_owner	975370024
+P	496735.5	975370024
+F	496745.0	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	496755.7	for	Kokkos::View::initialization [face_owner] via memset
+F	496770.0	Kokkos::View::initialization via memset
+A	496916.2	Cuda	66722256	0x149fdaa00000	face_neighbour	1042092280
+P	496918.0	1042092280
+F	496927.0	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	496936.9	for	Kokkos::View::initialization [face_neighbour] via memset
+F	496948.1	Kokkos::View::initialization via memset
+A	497087.3	Cuda	66722256	0x149fdea00000	face_length	1108814536
+P	497088.9	1108814536
+F	497097.3	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	497107.2	for	Kokkos::View::initialization [face_length] via memset
+F	497118.0	Kokkos::View::initialization via memset
+K	497183.6	for	tet_mesh::face_lengths
+A	497348.4	Cuda	66722256	0x149fe2a00000	face_ring_start	1175536792
+P	497350.5	1175536792
+F	497361.1	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	499450.5	for	Kokkos::View::initialization [face_ring_start] via memset
+F	499463.0	Kokkos::View::initialization via memset
+A	499610.7	Cuda	66722256	0x149fe6a00000	face_first_tet	1242259048
+P	499612.3	1242259048
+F	499621.2	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	499631.1	for	Kokkos::View::initialization [face_first_tet] via memset
+F	499641.9	Kokkos::View::initialization via memset
+K	499694.3	scan	tet_mesh::ring_start
+F	500334.2	Kokkos::parallel_scan: fence due to result being a value, not a view
+A	500506.5	Cuda	350001880	0x149f4e000000	face_particles	1592260928
+P	500508.6	1592260928
+F	500518.9	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	500555.3	for	tet_mesh::face_particles
+K	500634.7	scan	tet_mesh::first_tet
+F	510950.0	Kokkos::parallel_scan: fence due to result being a value, not a view
+A	511193.1	Cuda	233334592	0x149f40000000	tet_vertex	1825595520
+P	511195.2	1825595520
+F	511206.1	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	511216.2	for	Kokkos::View::initialization [tet_vertex] via memset
+F	511231.3	Kokkos::View::initialization via memset
+A	511525.2	Cuda	233334592	0x149f32000000	tet_adjacent	2058930112
+P	511527.1	2058930112
+F	511536.9	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	511549.0	for	Kokkos::View::initialization [tet_adjacent] via memset
+F	511561.7	Kokkos::View::initialization via memset
+A	511849.2	Cuda	466669184	0x149f16000000	tet_centre	2525599296
+P	511851.0	2525599296
+F	511860.4	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	511872.3	for	Kokkos::View::initialization [tet_centre] via memset
+F	511884.9	Kokkos::View::initialization via memset
+A	512308.8	Cuda	14583416	0x149f62e00000	tet_edges	2540182712
+F	512319.8	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	512329.4	for	Kokkos::View::initialization [tet_edges] via memset
+F	512341.7	Kokkos::View::initialization via memset
+A	512475.9	Cuda	350001880	0x149f00000000	face_ring	2890184592
+P	512477.8	2890184592
+F	512487.2	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	512496.5	for	Kokkos::View::initialization [face_ring] via memset
+F	512508.2	Kokkos::View::initialization via memset
+K	512774.2	reduce	tet_mesh::emit
+F	512845.1	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	528985.4	Kokkos::parallel_reduce: fence due to result being value, not view
+K	529006.9	reduce	tet_mesh::adjacency
+F	529069.4	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	544165.6	Kokkos::parallel_reduce: fence due to result being value, not view
+D	544172.5	Cuda	350001880	0x149f4e000000	face_particles	2540182712
+D	544464.2	Cuda	66722256	0x149fe6a00000	face_first_tet	2473460456
+A	544692.2	Cuda	8388608	0x149f14e00000	tet_start_used	2481849064
+F	544706.6	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	544717.0	for	Kokkos::View::initialization [tet_start_used] via memset
+F	544732.7	Kokkos::View::initialization via memset
+K	544777.2	reduce	tet_start::check
+F	544886.5	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	551071.6	Kokkos::parallel_reduce: fence due to result being value, not view
+F	551075.7	Kokkos::parallel_reduce: fence after copying values back
+K	551090.3	reduce	tet_start::unused
+F	551138.1	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	551167.6	Kokkos::parallel_reduce: fence due to result being value, not view
+D	551172.1	Cuda	8388608	0x149f14e00000	tet_start_used	2473460456
+C	551296.0	Cuda	Cuda	8388608	tet_start_grown	tet_start_marked
+K	551332.6	for	tet_start::grow
+K	551393.1	scan	tet_start::list
+F	551777.0	Kokkos::parallel_scan: fence due to result being a value, not a view
+K	551799.6	for	shell_voronoi::construct
+K	553753.6	reduce	shell_voronoi::count_overflows
+F	553809.2	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	555722.3	Kokkos::parallel_reduce: fence due to result being value, not view
+C	555731.0	Cuda	Host	8388608	tet_start_marked	(none)
+A	555917.6	Cuda	8388616	0x149efe400000	face_start	2481849072
+F	555930.5	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	555940.4	for	Kokkos::View::initialization [face_start] via memset
+F	555952.2	Kokkos::View::initialization via memset
+D	555963.9	Cuda	8388616	0x149fd1600000	face_start	2473460456
+K	556071.8	scan	tet_mesh::face_start
+F	556270.6	Kokkos::parallel_scan: fence due to result being a value, not a view
+A	556377.9	Cuda	66722256	0x149f4e000000	face_owner	2540182712
+F	556389.2	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	556398.7	for	Kokkos::View::initialization [face_owner] via memset
+F	556412.1	Kokkos::View::initialization via memset
+A	556553.3	Cuda	66722256	0x149f52000000	face_neighbour	2606904968
+F	556563.5	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	556573.1	for	Kokkos::View::initialization [face_neighbour] via memset
+F	556584.9	Kokkos::View::initialization via memset
+A	556724.3	Cuda	66722256	0x149f56000000	face_length	2673627224
+F	556733.8	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	556743.5	for	Kokkos::View::initialization [face_length] via memset
+F	556761.7	Kokkos::View::initialization via memset
+K	556814.9	for	tet_mesh::face_lengths
+A	556935.9	Cuda	66722264	0x149f5a000000	face_ring_start	2740349488
+F	556947.2	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	559066.6	for	Kokkos::View::initialization [face_ring_start] via memset
+F	559077.9	Kokkos::View::initialization via memset
+A	559229.1	Cuda	66722264	0x149f5e000000	face_first_tet	2807071752
+F	559239.0	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	559249.2	for	Kokkos::View::initialization [face_first_tet] via memset
+F	559259.4	Kokkos::View::initialization via memset
+K	559312.0	scan	tet_mesh::ring_start
+F	559911.1	Kokkos::parallel_scan: fence due to result being a value, not a view
+A	560018.4	Cuda	350001888	0x149f64000000	face_particles	3157073640
+P	560020.2	3157073640
+F	560028.9	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	560040.2	for	tet_mesh::face_particles
+K	560058.6	scan	tet_mesh::first_tet
+F	570571.6	Kokkos::parallel_scan: fence due to result being a value, not a view
+A	570713.7	Cuda	233334592	0x149f78e00000	tet_vertex	3390408232
+P	570715.5	3390408232
+F	570725.5	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	570739.3	for	Kokkos::View::initialization [tet_vertex] via memset
+F	570753.0	Kokkos::View::initialization via memset
+D	570913.3	Cuda	233334592	0x149f40000000	tet_vertex	3157073640
+A	571218.7	Cuda	233334592	0x149f86e00000	tet_adjacent	3390408232
+F	571230.1	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	571240.8	for	Kokkos::View::initialization [tet_adjacent] via memset
+F	571254.0	Kokkos::View::initialization via memset
+D	571416.2	Cuda	233334592	0x149f32000000	tet_adjacent	3157073640
+A	571745.0	Cuda	466669184	0x149e8e000000	tet_centre	3623742824
+P	571747.0	3623742824
+F	571757.3	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	571770.9	for	Kokkos::View::initialization [tet_centre] via memset
+F	571784.2	Kokkos::View::initialization via memset
+D	572101.4	Cuda	466669184	0x149f16000000	tet_centre	3157073640
+A	572529.6	Cuda	14583416	0x149efee00000	tet_edges	3171657056
+F	572541.4	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	572554.7	for	Kokkos::View::initialization [tet_edges] via memset
+F	572567.7	Kokkos::View::initialization via memset
+D	572585.0	Cuda	14583416	0x149f62e00000	tet_edges	3157073640
+D	572669.4	Cuda	66722256	0x149fd6a00000	face_owner	3090351384
+D	572768.4	Cuda	66722256	0x149fdaa00000	face_neighbour	3023629128
+D	572872.0	Cuda	66722256	0x149fe2a00000	face_ring_start	2956906872
+D	572969.6	Cuda	66722256	0x149fdea00000	face_length	2890184616
+A	573166.3	Cuda	350001888	0x149f94e00000	face_ring	3240186504
+F	573177.7	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	573205.4	for	Kokkos::View::initialization [face_ring] via memset
+F	573220.4	Kokkos::View::initialization via memset
+D	573459.2	Cuda	350001880	0x149f00000000	face_ring	2890184624
+K	573718.3	reduce	tet_mesh::emit
+F	573743.4	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	591263.4	Kokkos::parallel_reduce: fence due to result being value, not view
+K	591275.4	reduce	tet_mesh::adjacency
+F	591291.3	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	606975.2	Kokkos::parallel_reduce: fence due to result being value, not view
+D	606994.5	Cuda	350001888	0x149f64000000	face_particles	2540182736
+D	607686.0	Cuda	66722264	0x149f5e000000	face_first_tet	2473460472
+A	607891.7	Cuda	8388608	0x149f5e000000	tet_start_used	2481849080
+F	607919.1	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	607929.0	for	Kokkos::View::initialization [tet_start_used] via memset
+F	607955.3	Kokkos::View::initialization via memset
+K	607970.5	reduce	tet_start::check
+F	608003.6	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	613558.5	Kokkos::parallel_reduce: fence due to result being value, not view
+F	613562.1	Kokkos::parallel_reduce: fence after copying values back
+K	613567.2	reduce	tet_start::unused
+F	613584.5	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	613612.2	Kokkos::parallel_reduce: fence due to result being value, not view
+D	613616.3	Cuda	8388608	0x149f5e000000	tet_start_used	2473460472
+K	613710.0	for	tet_mesh::represent
+F	613811.5	Kokkos::Cuda::fence(): Unnamed Instance Fence
+D	617059.9	Cuda	8388616	0x149efe400000	face_start	2465071856
+D	617153.5	Cuda	8388608	0x149fd0c00000	tet_start_todo	2456683248
+D	617237.8	Cuda	8388608	0x149fd0200000	tet_start_grown	2448294640
+D	617310.3	Cuda	8388608	0x149faf200000	tet_start_marked	2439906032
+D	617383.6	Cuda	24	0x14a01b3f8600	shell_stencil_ends	2439906008
+D	617410.5	Cuda	2456	0x14a01b3f7a00	shell_stencil_bound2	2439903552
+D	617418.7	Cuda	2456	0x14a01b3f6e00	shell_stencil	2439901096
+D	617425.4	Cuda	33554432	0x149fd4000000	tet_start_point	2406346664
+D	617599.3	Cuda	567808	0x14a01b36a000	cell_list_sort_scratch	2405778856
+D	617607.7	Cuda	2097152	0x149fff200000	slot_levels	2403681704
+D	617684.6	Cuda	8388608	0x149ff3600000	slot_fine_keys	2395293096
+D	617757.8	Cuda	8388616	0x149ff2c00000	cell_offsets	2386904480
+D	617829.2	Cuda	8388608	0x149ff2200000	particle_order	2378515872
+D	617903.4	Cuda	50331648	0x14a006000000	slot_positions	2328184224
+D	617994.3	Cuda	8192	0x14a01b3f4c00	cell_ring_used	2328176032
+D	618003.4	Cuda	16777216	0x14a00ea00000	cell_ring_start	2311398816
+D	618078.0	Cuda	536870912	0x149fb0000000	cell_rings	1774527904
+D	618395.9	Cuda	50331648	0x14a00b800000	cell_centroid	1724196256
+D	618489.4	Cuda	16777216	0x14a00a600000	cell_volume	1707419040
+D	618564.4	Cuda	8388608	0x14a009c00000	cell_owned_count	1699030432
+D	618634.7	Cuda	8388608	0x14a009200000	cell_face_count	1690641824
+D	618711.8	Cuda	8388608	0x149fff600000	cell_status	1682253216
+D	618783.7	Cuda	66722256	0x149f56000000	face_length	1615530960
+D	618881.4	Cuda	66722264	0x149f5a000000	face_ring_start	1548808696
+D	618978.7	Cuda	66722256	0x149f52000000	face_neighbour	1482086440
+D	619073.4	Cuda	66722256	0x149f4e000000	face_owner	1415364184
+D	619209.6	Cuda	350001888	0x149f94e00000	face_ring	1065362296
+A	619553.2	Cuda	33554432	0x149f64000000	tet_repair_point	1098916728
+F	619568.0	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	619582.3	for	Kokkos::View::initialization [tet_repair_point] via memset
+F	619599.5	Kokkos::View::initialization via memset
+A	619649.8	Cuda	128	0x14a01b36a000	tet_repair_alive	1098916856
+F	619658.0	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+A	619675.0	Cuda	128	0x14a01b36a200	tet_repair_touched	1098916984
+F	619687.5	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+A	619702.0	Cuda	128	0x14a01b36a400	tet_repair_dirty	1098917112
+F	619707.8	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+A	619722.2	Cuda	128	0x14a01b36a600	tet_repair_listed	1098917240
+F	619728.1	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+A	619742.7	Cuda	128	0x14a01b36a800	tet_repair_lock	1098917368
+F	619748.3	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+A	619859.8	Cuda	1029496	0x149ea9e00000	tet_repair_free	1099946864
+F	619868.5	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	619878.6	for	Kokkos::View::initialization [tet_repair_free] via memset
+F	619892.3	Kokkos::View::initialization via memset
+A	620015.6	Cuda	262501408	0x149f66200000	tet_vertex	1362448272
+K	620027.5	for	Kokkos::View::initialization [tet_vertex] via memset
+K	620065.0	for	Kokkos::ViewCopy-2D
+F	620134.3	Kokkos::resize(View)
+F	620138.8	Kokkos::resize(View)
+D	621810.4	Cuda	233334592	0x149f78e00000	tet_vertex	1129113680
+A	622118.0	Cuda	262501408	0x149f75e00000	tet_adjacent	1391615088
+K	622132.7	for	Kokkos::View::initialization [tet_adjacent] via memset
+K	622148.4	for	Kokkos::ViewCopy-2D
+F	622162.7	Kokkos::resize(View)
+F	622163.7	Kokkos::resize(View)
+D	623911.2	Cuda	233334592	0x149f86e00000	tet_adjacent	1158280496
+A	624265.9	Cuda	525002816	0x149f85a00000	tet_centre	1683283312
+K	624281.0	for	Kokkos::View::initialization [tet_centre] via memset
+K	624312.9	for	Kokkos::ViewCopy-2D
+F	624365.8	Kokkos::resize(View)
+F	624367.1	Kokkos::resize(View)
+D	626432.3	Cuda	466669184	0x149e8e000000	tet_centre	1216614128
+A	626870.2	Cuda	16406344	0x149e8e000000	tet_edges	1233020472
+K	626884.9	for	Kokkos::View::initialization [tet_edges] via memset
+K	626912.1	for	Kokkos::ViewCopy-1D
+F	626963.6	Kokkos::resize(View)
+F	626964.7	Kokkos::resize(View)
+D	627062.2	Cuda	14583416	0x149efee00000	tet_edges	1218437056
+A	627261.5	Cuda	16406344	0x149e8f000000	tet_repair_alive	1234843400
+K	627275.6	for	Kokkos::View::initialization [tet_repair_alive] via memset
+K	627298.8	for	Kokkos::ViewCopy-1D
+F	627338.6	Kokkos::resize(View)
+F	627339.7	Kokkos::resize(View)
+D	627347.7	Cuda	128	0x14a01b36a000	tet_repair_alive	1234843272
+A	627447.1	Cuda	16406344	0x149e90000000	tet_repair_touched	1251249616
+K	627460.3	for	Kokkos::View::initialization [tet_repair_touched] via memset
+K	627474.1	for	Kokkos::ViewCopy-1D
+F	627476.0	Kokkos::resize(View)
+F	627476.7	Kokkos::resize(View)
+D	627491.3	Cuda	128	0x14a01b36a200	tet_repair_touched	1251249488
+A	627603.3	Cuda	65625352	0x149e91000000	tet_repair_dirty	1316874840
+K	627615.7	for	Kokkos::View::initialization [tet_repair_dirty] via memset
+K	627640.2	for	Kokkos::ViewCopy-1D
+F	627678.4	Kokkos::resize(View)
+F	627679.3	Kokkos::resize(View)
+D	627686.6	Cuda	128	0x14a01b36a400	tet_repair_dirty	1316874712
+A	627800.6	Cuda	65625352	0x149e95000000	tet_repair_listed	1382500064
+K	627813.5	for	Kokkos::View::initialization [tet_repair_listed] via memset
+K	627827.8	for	Kokkos::ViewCopy-1D
+F	627829.8	Kokkos::resize(View)
+F	627830.5	Kokkos::resize(View)
+D	627877.3	Cuda	128	0x14a01b36a600	tet_repair_listed	1382499936
+A	627980.0	Cuda	131250704	0x149e99000000	tet_repair_lock	1513750640
+K	627991.9	for	Kokkos::View::initialization [tet_repair_lock] via memset
+K	628018.7	for	Kokkos::ViewCopy-1D
+F	628051.7	Kokkos::resize(View)
+F	628052.6	Kokkos::resize(View)
+D	628104.2	Cuda	128	0x14a01b36a800	tet_repair_lock	1513750512
+A	628202.8	Cuda	4202496	0x149ea0e00000	tet_repair_work	1517953008
+F	628213.7	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	628253.1	for	Kokkos::View::initialization [tet_repair_work] via memset
+F	628274.5	Kokkos::View::initialization via memset
+A	628390.5	Cuda	18911232	0x149ea1400000	tet_repair_plans	1536864240
+F	628401.9	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+A	628510.1	Cuda	2101248	0x149ea2800000	tet_repair_freed	1538965488
+F	628520.1	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	628530.1	for	Kokkos::View::initialization [tet_repair_freed] via memset
+F	628543.4	Kokkos::View::initialization via memset
+A	628632.0	Cuda	4202496	0x149ea2c00000	tet_repair_stuck	1543167984
+F	628641.6	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	628651.4	for	Kokkos::View::initialization [tet_repair_stuck] via memset
+F	628662.4	Kokkos::View::initialization via memset
+A	628752.4	Cuda	16410432	0x149ea3200000	tet_repair_touched_list	1559578416
+F	628769.9	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	628779.3	for	Kokkos::View::initialization [tet_repair_touched_list] via memset
+F	628790.2	Kokkos::View::initialization via memset
+A	628815.3	Cuda	40	0x14a01b36a000	tet_repair_counters	1559578456
+F	628821.9	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	628831.2	for	Kokkos::View::initialization [tet_repair_counters] via memset
+F	628837.1	Kokkos::View::initialization via memset
+A	628872.2	CudaHostPinned	40	0x14a01b688200	tet_repair_host_counters	1559578456
+K	628886.5	for	Kokkos::View::initialization [tet_repair_host_counters] via memset
+F	628887.9	Kokkos::View::initialization via memset
+K	628897.3	for	exact_predicates::snap
+K	628963.4	for	tet_repair::orient
+A	629121.9	Cuda	65625360	0x149ea4200000	face_rings_start	1625203816
+F	629133.9	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	629482.9	for	Kokkos::View::initialization [face_rings_start] via memset
+F	629495.9	Kokkos::View::initialization via memset
+A	629629.0	Cuda	16406344	0x149ea8200000	face_rings_numbered	1641610160
+F	629639.0	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	629649.0	for	Kokkos::View::initialization [face_rings_numbered] via memset
+F	629660.1	Kokkos::View::initialization via memset
+A	629762.4	Cuda	68807328	0x149fa5000000	face_rings_ring_start	1710417488
+F	629777.8	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	629787.8	for	Kokkos::View::initialization [face_rings_ring_start] via memset
+F	629798.6	Kokkos::View::initialization via memset
+A	629934.3	Cuda	68807328	0x149fa9200000	face_rings_ring_length	1779224816
+F	629944.0	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	629953.6	for	Kokkos::View::initialization [face_rings_ring_length] via memset
+F	629964.3	Kokkos::View::initialization via memset
+A	630139.8	Cuda	525002832	0x149fb2000000	face_rings_pool	2304227648
+F	630150.4	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+A	630294.7	Cuda	525002832	0x149f44000000	face_rings_pool	2829230480
+F	630305.6	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+A	630404.8	Cuda	68807328	0x149fd6a00000	face_rings_owner	2898037808
+F	630414.2	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	630424.9	for	Kokkos::View::initialization [face_rings_owner] via memset
+F	630439.0	Kokkos::View::initialization via memset
+A	630578.1	Cuda	68807328	0x149fdac00000	face_rings_neighbour	2966845136
+F	630587.2	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	630597.6	for	Kokkos::View::initialization [face_rings_neighbour] via memset
+F	630608.4	Kokkos::View::initialization via memset
+A	630756.5	Cuda	86009152	0x149fdee00000	face_rings_ids	3052854288
+F	630766.4	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+A	630792.7	Cuda	32	0x14a01b36a200	face_rings_counts	3052854320
+F	630799.1	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	630811.9	for	Kokkos::View::initialization [face_rings_counts] via memset
+F	630819.3	Kokkos::View::initialization via memset
+A	630833.8	Cuda	8	0x14a01b36a400	face_rings_listed	3052854328
+F	630839.9	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	630848.9	for	Kokkos::View::initialization [face_rings_listed] via memset
+F	630855.7	Kokkos::View::initialization via memset
+A	631004.7	Cuda	412843944	0x149f2a000000	face_area	3465698272
+F	631015.1	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	631027.4	for	Kokkos::View::initialization [face_area] via memset
+F	631041.0	Kokkos::View::initialization via memset
+A	631464.5	Cuda	412843944	0x149f10000000	face_centroid	3878542216
+P	631466.4	3878542216
+F	631475.6	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	631488.8	for	Kokkos::View::initialization [face_centroid] via memset
+F	631501.4	Kokkos::View::initialization via memset
+A	631882.8	Cuda	16777216	0x149f28a00000	cell_volume	3895319432
+F	631892.9	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	631903.0	for	Kokkos::View::initialization [cell_volume] via memset
+F	631914.5	Kokkos::View::initialization via memset
+A	631941.2	Cuda	128	0x14a01b36a600	face_rows	3895319560
+F	631947.8	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+A	632044.4	Cuda	8388616	0x149f42a00000	cell_face_start	3903708176
+F	632057.0	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	632067.1	for	Kokkos::View::initialization [cell_face_start] via memset
+F	632078.7	Kokkos::View::initialization via memset
+A	632100.5	Cuda	128	0x14a01b36a800	cell_face	3903708304
+F	632106.8	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+A	632200.7	Cuda	8388608	0x149f43400000	cell_face_cursor	3912096912
+F	632209.8	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	632226.1	for	Kokkos::View::initialization [cell_face_cursor] via memset
+F	632237.3	Kokkos::View::initialization via memset
+A	632348.3	Cuda	50331648	0x149fe4200000	cell_centroid	3962428560
+P	632349.9	3962428560
+F	632358.9	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	632368.6	for	Kokkos::View::initialization [cell_centroid] via memset
+F	632379.6	Kokkos::View::initialization via memset
+K	632453.4	for	tet_mesh::circumcentres
+K	632620.3	scan	tet_mesh::face_numbers
+F	638769.1	Kokkos::parallel_scan: fence due to result being a value, not a view
+K	638796.8	for	tet_mesh::face_ids
+C	638845.9	Cuda	Host	4	face_rings_listed	(none)
+K	638877.6	reduce	tet_mesh::ring_entries
+F	638942.4	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	639061.2	Kokkos::parallel_reduce: fence due to result being value, not view
+K	639080.2	scan	tet_mesh::compact_rings
+F	643807.7	Kokkos::parallel_scan: fence due to result being a value, not a view
+A	644029.1	Cuda	68807328	0x149fe7400000	owner_faces	4031235888
+P	644031.1	4031235888
+F	644042.5	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+A	644142.2	Cuda	68807328	0x14a006000000	owner_faces	4100043216
+P	644143.8	4100043216
+F	644152.3	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+A	644252.7	Cuda	68807328	0x14a00a200000	owner_faces	4168850544
+P	644271.6	4168850544
+F	644281.4	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+A	644380.3	Cuda	68807328	0x14a00e400000	owner_faces	4237657872
+P	644381.9	4237657872
+F	644390.0	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+A	644485.9	Cuda	8388616	0x149f63600000	owned_start	4246046488
+F	644495.1	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	644506.7	for	Kokkos::View::initialization [owned_start] via memset
+F	644523.0	Kokkos::View::initialization via memset
+C	644534.8	Cuda	Host	8388612	owned_start	(none)
+K	644560.3	for	tet_mesh::owned_counts
+K	644618.4	scan	tet_mesh::owned_start
+K	644680.3	for	tet_mesh::owned_fill
+K	644722.9	for	tet_mesh::owned_sort
+K	644761.8	for	tet_mesh::owned_numbers
+C	644818.8	Cuda	Host	16777216	cell_volume	(none)
+K	644842.1	for	tet_mesh::faces
+K	644935.7	reduce	voronoi::total_volume
+F	644988.3	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	649429.7	Kokkos::parallel_reduce: fence due to result being value, not view
+F	649433.6	Kokkos::parallel_reduce: fence after copying values back
+C	649437.9	Cuda	Host	16406338	tet_repair_touched	(none)
+D	649467.4	Cuda	128	0x14a01b36a800	cell_face	4246046360
+A	649704.7	Cuda	137614656	0x14a012600000	cell_face	4383661016
+P	649706.4	4383661016
+F	649717.5	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+C	649726.5	Cuda	Host	8388612	cell_face_start	(none)
+K	649752.0	for	tet_mesh::cell_face_counts
+K	649826.9	scan	tet_mesh::cell_face_start
+K	649904.8	for	tet_mesh::cell_face_fill
+K	649964.0	for	tet_mesh::cell_sort
+A	649973.5	Cuda	0	(nil)	Kokkos::CudaSpace::TeamScratchMemory	4383661016
+K	650038.5	for	tet_mesh::cell_sums
+A	650046.4	Cuda	0	(nil)	Kokkos::CudaSpace::TeamScratchMemory	4383661016
+F	650103.7	Kokkos::Cuda::fence(): Unnamed Instance Fence
+D	654266.6	Cuda	50331648	0x149ffc000000	positions	4333329368
+A	654510.4	Host	67108864	0x149ffc7fc040	positions	4333329368
+C	654513.7	Host	Cuda	67108864	positions	positions
+F	654515.1	Kokkos::deep_copy: copy between contiguous views, pre view equality check
+F	654516.2	Kokkos::deep_copy: copy between contiguous views, pre view equality check
+F	672189.1	Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+F	672191.5	Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+A	672245.2	Host	16777216	0x2c130680	cell_volume	4333329368
+C	672253.5	Host	Cuda	16777216	cell_volume	cell_volume
+F	672254.6	Kokkos::deep_copy: copy between contiguous views, pre view equality check
+F	672255.2	Kokkos::deep_copy: copy between contiguous views, pre view equality check
+F	677229.8	Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+F	677231.7	Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+A	716397.1	Cuda	8	0x14a01b36a800	hydro_fallbacks	4333329376
+F	716425.5	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	716450.3	for	Kokkos::View::initialization [hydro_fallbacks] via memset
+F	716461.7	Kokkos::View::initialization via memset
+A	716478.1	Cuda	8	0x14a01b36aa00	hydro_fallbacks_second	4333329384
+F	716485.6	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	716493.7	for	Kokkos::View::initialization [hydro_fallbacks_second] via memset
+F	716499.1	Kokkos::View::initialization via memset
+A	717179.2	Cuda	83886080	0x149f0a000000	hydro_Q	4417215464
+F	717192.2	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	717201.8	for	Kokkos::View::initialization [hydro_Q] via memset
+F	717223.5	Kokkos::View::initialization via memset
+A	717328.3	Host	83886080	0x149f04fff040	hydro_Q_mirror	4417215464
+K	717331.2	for	Kokkos::View::initialization [hydro_Q_mirror] via memset
+F	730744.2	Kokkos::View::initialization via memset
+C	839818.9	Cuda	Host	83886080	hydro_Q	hydro_Q_mirror
+F	839826.5	Kokkos::deep_copy: copy between contiguous views, pre view equality check
+F	839828.4	Kokkos::deep_copy: copy between contiguous views, pre view equality check
+F	848357.2	Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+F	848361.0	Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+F	848399.0	HostSpace::impl_deallocate before free
+F	848399.8	HostSpace::impl_deallocate before free
+D	848403.8	Host	83886080	0x149f04fff040	hydro_Q_mirror	4417215464
+K	848657.0	reduce	totals
+F	848839.5	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	848933.0	Kokkos::parallel_reduce: fence due to result being value, not view
+F	848937.2	Kokkos::parallel_reduce: fence after copying values back
+D	848956.7	Cuda	525002832	0x149fb2000000	face_rings_pool	3892212632
+A	849605.1	Cuda	1068767896	0x149e4e000000	face_rings_pool	4960980528
+P	849607.7	4960980528
+F	849624.0	SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+K	849660.2	for	hydro::primitives
+F	849772.1	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	850083.8	for	hydro::sweep
+K	850173.1	reduce	hydro::cell_step
+F	850225.6	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	855657.6	Kokkos::parallel_reduce: fence
+K	855675.6	reduce	hydro::face_step
+F	855729.0	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	856378.5	Kokkos::parallel_reduce: fence
+F	856382.8	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	856403.5	Cuda	Host	8	hydro_fallbacks_second	(none)
+K	856439.4	reduce	hydro::fluxes
+F	856540.4	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	859362.1	for	hydro::update
+F	859422.3	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	861467.4	Host	Cuda	8	(none)	hydro_fallbacks
+C	861496.3	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	861512.2	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	861516.3	Host	Cuda	8	(none)	hydro_fallbacks
+C	861531.2	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	861545.7	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	861549.2	Host	Cuda	8	(none)	hydro_fallbacks
+C	861563.9	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	861578.6	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	861582.2	Host	Cuda	8	(none)	hydro_fallbacks
+C	861596.9	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	861611.2	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	861617.7	for	hydro::primitives
+F	861631.4	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	861940.3	for	hydro::sweep
+K	861951.9	reduce	hydro::cell_step
+F	861961.7	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	866422.5	Kokkos::parallel_reduce: fence
+K	866427.0	reduce	hydro::face_step
+F	866436.6	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	867018.5	Kokkos::parallel_reduce: fence
+F	867022.1	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	867026.6	Cuda	Host	8	hydro_fallbacks_second	(none)
+K	867041.9	reduce	hydro::fluxes
+F	867055.2	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	869633.5	for	hydro::update
+F	869646.9	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	871553.7	Host	Cuda	8	(none)	hydro_fallbacks
+C	871571.7	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	871586.3	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	871590.0	Host	Cuda	8	(none)	hydro_fallbacks
+C	871604.6	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	871618.5	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	871621.9	Host	Cuda	8	(none)	hydro_fallbacks
+C	871635.5	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	871648.9	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	871652.4	Host	Cuda	8	(none)	hydro_fallbacks
+C	871666.1	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	871679.4	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	871685.1	for	hydro::primitives
+F	871696.3	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	871999.4	for	hydro::sweep
+K	872009.9	reduce	hydro::cell_step
+F	872018.4	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	876414.7	Kokkos::parallel_reduce: fence
+K	876419.7	reduce	hydro::face_step
+F	876432.6	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	877034.8	Kokkos::parallel_reduce: fence
+F	877038.6	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	877042.7	Cuda	Host	8	hydro_fallbacks_second	(none)
+K	877053.6	reduce	hydro::fluxes
+F	877066.0	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	879640.4	for	hydro::update
+F	879650.7	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	881556.9	Host	Cuda	8	(none)	hydro_fallbacks
+C	881575.7	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	881590.0	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	881593.9	Host	Cuda	8	(none)	hydro_fallbacks
+C	881608.1	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	881621.8	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	881625.3	Host	Cuda	8	(none)	hydro_fallbacks
+C	881638.8	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	881652.2	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	881655.6	Host	Cuda	8	(none)	hydro_fallbacks
+C	881669.5	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	881683.0	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	881689.0	for	hydro::primitives
+F	881701.1	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	882004.2	for	hydro::sweep
+K	882014.0	reduce	hydro::cell_step
+F	882022.4	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	886418.2	Kokkos::parallel_reduce: fence
+K	886422.5	reduce	hydro::face_step
+F	886431.6	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	887015.9	Kokkos::parallel_reduce: fence
+F	887019.6	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	887024.3	Cuda	Host	8	hydro_fallbacks_second	(none)
+K	887033.8	reduce	hydro::fluxes
+F	887045.1	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	889618.3	for	hydro::update
+F	889628.9	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	891537.0	Host	Cuda	8	(none)	hydro_fallbacks
+C	891553.6	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	891567.9	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	891571.6	Host	Cuda	8	(none)	hydro_fallbacks
+C	891586.0	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	891599.6	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	891603.0	Host	Cuda	8	(none)	hydro_fallbacks
+C	891616.5	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	891630.2	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	891633.6	Host	Cuda	8	(none)	hydro_fallbacks
+C	891647.4	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	891661.0	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	891670.6	for	hydro::primitives
+F	891681.1	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	891985.5	for	hydro::sweep
+K	891999.7	reduce	hydro::cell_step
+F	892007.9	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	896403.6	Kokkos::parallel_reduce: fence
+K	896408.3	reduce	hydro::face_step
+F	896418.2	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	897000.5	Kokkos::parallel_reduce: fence
+F	897004.2	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	897008.2	Cuda	Host	8	hydro_fallbacks_second	(none)
+K	897017.8	reduce	hydro::fluxes
+F	897037.3	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	899612.0	for	hydro::update
+F	899622.3	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	901530.0	Host	Cuda	8	(none)	hydro_fallbacks
+C	901547.6	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	901562.3	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	901566.1	Host	Cuda	8	(none)	hydro_fallbacks
+C	901580.5	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	901593.9	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	901597.4	Host	Cuda	8	(none)	hydro_fallbacks
+C	901611.1	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	901624.5	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	901627.9	Host	Cuda	8	(none)	hydro_fallbacks
+C	901641.5	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	901654.8	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	901660.4	for	hydro::primitives
+F	901671.1	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	901975.0	for	hydro::sweep
+K	901983.9	reduce	hydro::cell_step
+F	901991.9	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	906387.7	Kokkos::parallel_reduce: fence
+K	906392.4	reduce	hydro::face_step
+F	906402.4	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	906982.3	Kokkos::parallel_reduce: fence
+F	906986.0	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	906989.9	Cuda	Host	8	hydro_fallbacks_second	(none)
+K	906999.1	reduce	hydro::fluxes
+F	907010.3	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	909584.3	for	hydro::update
+F	909594.8	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	911503.7	Host	Cuda	8	(none)	hydro_fallbacks
+C	911520.7	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	911535.1	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	911538.9	Host	Cuda	8	(none)	hydro_fallbacks
+C	911553.1	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	911567.0	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	911570.6	Host	Cuda	8	(none)	hydro_fallbacks
+C	911584.4	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	911597.7	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	911601.1	Host	Cuda	8	(none)	hydro_fallbacks
+C	911614.9	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	911629.1	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	911634.5	for	hydro::primitives
+F	911644.2	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	911947.2	for	hydro::sweep
+K	911956.0	reduce	hydro::cell_step
+F	911964.3	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	916358.0	Kokkos::parallel_reduce: fence
+K	916362.9	reduce	hydro::face_step
+F	916372.5	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	916956.5	Kokkos::parallel_reduce: fence
+F	916960.1	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	916964.0	Cuda	Host	8	hydro_fallbacks_second	(none)
+K	916973.4	reduce	hydro::fluxes
+F	916985.0	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	919564.6	for	hydro::update
+F	919574.3	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	921480.7	Host	Cuda	8	(none)	hydro_fallbacks
+C	921498.2	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	921512.4	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	921516.2	Host	Cuda	8	(none)	hydro_fallbacks
+C	921530.3	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	921544.2	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	921547.7	Host	Cuda	8	(none)	hydro_fallbacks
+C	921561.5	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	921574.9	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	921578.3	Host	Cuda	8	(none)	hydro_fallbacks
+C	921591.9	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	921605.4	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	921610.8	for	hydro::primitives
+F	921621.2	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	921926.1	for	hydro::sweep
+K	921935.9	reduce	hydro::cell_step
+F	921943.6	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	926332.7	Kokkos::parallel_reduce: fence
+K	926336.9	reduce	hydro::face_step
+F	926345.5	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	926932.2	Kokkos::parallel_reduce: fence
+F	926935.8	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	926939.7	Cuda	Host	8	hydro_fallbacks_second	(none)
+K	926949.0	reduce	hydro::fluxes
+F	926960.5	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	929536.2	for	hydro::update
+F	929546.9	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	931454.6	Host	Cuda	8	(none)	hydro_fallbacks
+C	931471.8	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	931485.9	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	931489.6	Host	Cuda	8	(none)	hydro_fallbacks
+C	931503.6	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	931516.9	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	931520.4	Host	Cuda	8	(none)	hydro_fallbacks
+C	931533.9	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	931547.4	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	931550.8	Host	Cuda	8	(none)	hydro_fallbacks
+C	931564.5	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	931577.7	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	931583.0	for	hydro::primitives
+F	931593.2	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	931899.7	for	hydro::sweep
+K	931909.2	reduce	hydro::cell_step
+F	931933.9	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	936309.2	Kokkos::parallel_reduce: fence
+K	936313.9	reduce	hydro::face_step
+F	936323.9	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	936909.0	Kokkos::parallel_reduce: fence
+F	936912.7	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	936916.6	Cuda	Host	8	hydro_fallbacks_second	(none)
+K	936926.6	reduce	hydro::fluxes
+F	936941.4	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	939516.7	for	hydro::update
+F	939527.1	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	941431.8	Host	Cuda	8	(none)	hydro_fallbacks
+C	941450.5	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	941464.6	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	941468.4	Host	Cuda	8	(none)	hydro_fallbacks
+C	941482.8	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	941496.2	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	941499.7	Host	Cuda	8	(none)	hydro_fallbacks
+C	941513.3	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	941526.7	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	941530.0	Host	Cuda	8	(none)	hydro_fallbacks
+C	941546.5	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	941560.0	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	941565.8	for	hydro::primitives
+F	941577.0	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	941882.3	for	hydro::sweep
+K	941892.0	reduce	hydro::cell_step
+F	941900.0	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	946302.3	Kokkos::parallel_reduce: fence
+K	946306.6	reduce	hydro::face_step
+F	946315.2	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	946925.0	Kokkos::parallel_reduce: fence
+F	946928.6	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	946932.5	Cuda	Host	8	hydro_fallbacks_second	(none)
+K	946941.8	reduce	hydro::fluxes
+F	946953.2	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	949529.5	for	hydro::update
+F	949539.6	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	951446.1	Host	Cuda	8	(none)	hydro_fallbacks
+C	951462.5	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	951476.5	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	951480.2	Host	Cuda	8	(none)	hydro_fallbacks
+C	951494.2	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	951507.5	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	951510.9	Host	Cuda	8	(none)	hydro_fallbacks
+C	951524.3	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	951537.9	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	951541.4	Host	Cuda	8	(none)	hydro_fallbacks
+C	951555.1	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	951568.4	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	951573.6	for	hydro::primitives
+F	951583.2	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	951891.6	for	hydro::sweep
+K	951901.1	reduce	hydro::cell_step
+F	951909.0	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	956300.0	Kokkos::parallel_reduce: fence
+K	956304.6	reduce	hydro::face_step
+F	956315.0	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	956898.6	Kokkos::parallel_reduce: fence
+F	956902.2	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	956906.1	Cuda	Host	8	hydro_fallbacks_second	(none)
+K	956915.5	reduce	hydro::fluxes
+F	956930.4	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	959503.3	for	hydro::update
+F	959513.6	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	961420.8	Host	Cuda	8	(none)	hydro_fallbacks
+C	961437.9	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	961455.8	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	961459.6	Host	Cuda	8	(none)	hydro_fallbacks
+C	961473.8	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	961487.5	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	961491.0	Host	Cuda	8	(none)	hydro_fallbacks
+C	961504.5	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	961517.8	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	961521.2	Host	Cuda	8	(none)	hydro_fallbacks
+C	961535.2	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	961548.5	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	961553.8	for	hydro::primitives
+F	961564.0	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	961868.5	for	hydro::sweep
+K	961877.4	reduce	hydro::cell_step
+F	961885.6	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	966283.4	Kokkos::parallel_reduce: fence
+K	966288.0	reduce	hydro::face_step
+F	966297.5	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	966883.6	Kokkos::parallel_reduce: fence
+F	966887.3	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	966891.1	Cuda	Host	8	hydro_fallbacks_second	(none)
+K	966900.5	reduce	hydro::fluxes
+F	966912.2	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	969487.3	for	hydro::update
+F	969497.8	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	971400.7	Host	Cuda	8	(none)	hydro_fallbacks
+C	971417.7	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	971432.1	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	971435.8	Host	Cuda	8	(none)	hydro_fallbacks
+C	971449.8	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	971463.1	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	971466.5	Host	Cuda	8	(none)	hydro_fallbacks
+C	971479.8	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	971493.0	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	971496.4	Host	Cuda	8	(none)	hydro_fallbacks
+C	971510.2	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	971523.8	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	971529.2	for	hydro::primitives
+F	971539.2	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	971844.2	for	hydro::sweep
+K	971853.7	reduce	hydro::cell_step
+F	971861.6	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	976250.9	Kokkos::parallel_reduce: fence
+K	976256.0	reduce	hydro::face_step
+F	976265.5	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	976847.4	Kokkos::parallel_reduce: fence
+F	976851.0	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	976855.0	Cuda	Host	8	hydro_fallbacks_second	(none)
+K	976864.4	reduce	hydro::fluxes
+F	976879.5	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	979456.4	for	hydro::update
+F	979468.2	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	981371.9	Host	Cuda	8	(none)	hydro_fallbacks
+C	981389.4	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	981403.4	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	981407.2	Host	Cuda	8	(none)	hydro_fallbacks
+C	981421.2	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	981434.8	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	981438.4	Host	Cuda	8	(none)	hydro_fallbacks
+C	981451.9	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	981465.1	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	981468.6	Host	Cuda	8	(none)	hydro_fallbacks
+C	981482.8	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	981496.2	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	981502.2	for	hydro::primitives
+F	981512.9	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	981817.8	for	hydro::sweep
+K	981827.1	reduce	hydro::cell_step
+F	981835.0	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	986226.0	Kokkos::parallel_reduce: fence
+K	986230.6	reduce	hydro::face_step
+F	986239.4	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	986820.1	Kokkos::parallel_reduce: fence
+F	986823.9	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	986827.7	Cuda	Host	8	hydro_fallbacks_second	(none)
+K	986836.9	reduce	hydro::fluxes
+F	986847.9	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	989419.2	for	hydro::update
+F	989430.5	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	991332.7	Host	Cuda	8	(none)	hydro_fallbacks
+C	991349.5	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	991370.2	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	991374.1	Host	Cuda	8	(none)	hydro_fallbacks
+C	991388.0	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	991401.6	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	991405.1	Host	Cuda	8	(none)	hydro_fallbacks
+C	991418.4	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	991432.3	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	991435.8	Host	Cuda	8	(none)	hydro_fallbacks
+C	991449.3	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	991462.8	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	991468.2	for	hydro::primitives
+F	991478.4	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	991782.9	for	hydro::sweep
+K	991793.7	reduce	hydro::cell_step
+F	991802.3	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	996194.2	Kokkos::parallel_reduce: fence
+K	996198.5	reduce	hydro::face_step
+F	996207.2	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	996791.2	Kokkos::parallel_reduce: fence
+F	996794.9	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	996798.8	Cuda	Host	8	hydro_fallbacks_second	(none)
+K	996808.4	reduce	hydro::fluxes
+F	996820.3	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	999395.2	for	hydro::update
+F	999404.9	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	1001314.0	Host	Cuda	8	(none)	hydro_fallbacks
+C	1001332.4	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	1001347.0	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	1001350.9	Host	Cuda	8	(none)	hydro_fallbacks
+C	1001364.9	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	1001378.4	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	1001381.9	Host	Cuda	8	(none)	hydro_fallbacks
+C	1001395.5	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	1001409.2	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	1001412.6	Host	Cuda	8	(none)	hydro_fallbacks
+C	1001426.9	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	1001440.4	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	1001446.4	for	hydro::primitives
+F	1001457.4	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	1001763.9	for	hydro::sweep
+K	1001773.5	reduce	hydro::cell_step
+F	1001781.5	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	1006176.4	Kokkos::parallel_reduce: fence
+K	1006180.7	reduce	hydro::face_step
+F	1006189.7	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	1006771.3	Kokkos::parallel_reduce: fence
+F	1006775.0	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	1006778.8	Cuda	Host	8	hydro_fallbacks_second	(none)
+K	1006787.9	reduce	hydro::fluxes
+F	1006799.0	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	1009372.3	for	hydro::update
+F	1009382.2	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	1011288.5	Host	Cuda	8	(none)	hydro_fallbacks
+C	1011304.8	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	1011318.9	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	1011322.5	Host	Cuda	8	(none)	hydro_fallbacks
+C	1011336.5	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	1011350.0	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	1011353.5	Host	Cuda	8	(none)	hydro_fallbacks
+C	1011367.1	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	1011380.3	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	1011383.8	Host	Cuda	8	(none)	hydro_fallbacks
+C	1011397.4	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	1011410.6	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	1011415.9	for	hydro::primitives
+F	1011425.9	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	1011731.4	for	hydro::sweep
+K	1011740.0	reduce	hydro::cell_step
+F	1011748.3	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	1016141.2	Kokkos::parallel_reduce: fence
+K	1016145.8	reduce	hydro::face_step
+F	1016155.2	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	1016762.1	Kokkos::parallel_reduce: fence
+F	1016766.8	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	1016771.1	Cuda	Host	8	hydro_fallbacks_second	(none)
+K	1016782.7	reduce	hydro::fluxes
+F	1016800.0	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	1019375.3	for	hydro::update
+F	1019385.7	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	1021293.3	Host	Cuda	8	(none)	hydro_fallbacks
+C	1021311.7	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	1021325.7	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	1021329.5	Host	Cuda	8	(none)	hydro_fallbacks
+C	1021343.5	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	1021360.8	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	1021364.3	Host	Cuda	8	(none)	hydro_fallbacks
+C	1021377.8	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	1021391.1	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	1021394.7	Host	Cuda	8	(none)	hydro_fallbacks
+C	1021408.4	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	1021422.1	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	1021430.2	for	hydro::primitives
+F	1021441.3	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	1021746.7	for	hydro::sweep
+K	1021756.5	reduce	hydro::cell_step
+F	1021764.5	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	1026157.8	Kokkos::parallel_reduce: fence
+K	1026162.5	reduce	hydro::face_step
+F	1026171.8	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	1026758.1	Kokkos::parallel_reduce: fence
+F	1026761.8	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	1026765.7	Cuda	Host	8	hydro_fallbacks_second	(none)
+K	1026775.3	reduce	hydro::fluxes
+F	1026786.9	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	1029364.5	for	hydro::update
+F	1029374.9	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	1031284.3	Host	Cuda	8	(none)	hydro_fallbacks
+C	1031301.1	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	1031315.6	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	1031319.2	Host	Cuda	8	(none)	hydro_fallbacks
+C	1031333.3	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	1031346.7	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	1031350.1	Host	Cuda	8	(none)	hydro_fallbacks
+C	1031364.1	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	1031378.0	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	1031381.4	Host	Cuda	8	(none)	hydro_fallbacks
+C	1031395.2	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	1031410.9	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	1031419.8	for	hydro::primitives
+F	1031430.4	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	1031734.6	for	hydro::sweep
+K	1031743.6	reduce	hydro::cell_step
+F	1031751.5	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	1036142.5	Kokkos::parallel_reduce: fence
+K	1036146.8	reduce	hydro::face_step
+F	1036155.9	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	1036739.6	Kokkos::parallel_reduce: fence
+F	1036743.6	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	1036747.4	Cuda	Host	8	hydro_fallbacks_second	(none)
+K	1036757.1	reduce	hydro::fluxes
+F	1036774.4	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	1039345.5	for	hydro::update
+F	1039355.6	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	1041263.5	Host	Cuda	8	(none)	hydro_fallbacks
+C	1041280.7	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	1041294.6	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	1041298.4	Host	Cuda	8	(none)	hydro_fallbacks
+C	1041312.4	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	1041325.6	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	1041329.1	Host	Cuda	8	(none)	hydro_fallbacks
+C	1041342.5	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	1041355.8	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	1041359.1	Host	Cuda	8	(none)	hydro_fallbacks
+C	1041372.8	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	1041386.3	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	1041391.7	for	hydro::primitives
+F	1041401.8	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	1041707.6	for	hydro::sweep
+K	1041716.9	reduce	hydro::cell_step
+F	1041725.1	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	1046130.7	Kokkos::parallel_reduce: fence
+K	1046135.5	reduce	hydro::face_step
+F	1046144.6	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	1046730.3	Kokkos::parallel_reduce: fence
+F	1046734.0	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	1046738.2	Cuda	Host	8	hydro_fallbacks_second	(none)
+K	1046747.6	reduce	hydro::fluxes
+F	1046759.0	Kokkos::Cuda::fence(): Unnamed Instance Fence
+K	1049331.8	for	hydro::update
+F	1049342.9	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	1051249.4	Host	Cuda	8	(none)	hydro_fallbacks
+C	1051266.3	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	1051280.5	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	1051284.2	Host	Cuda	8	(none)	hydro_fallbacks
+C	1051298.1	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	1051311.3	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	1051314.9	Host	Cuda	8	(none)	hydro_fallbacks
+C	1051328.4	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	1051341.7	Kokkos::Cuda::fence(): Unnamed Instance Fence
+C	1051362.6	Host	Cuda	8	(none)	hydro_fallbacks
+C	1051377.4	Host	Cuda	8	(none)	hydro_fallbacks_second
+F	1051390.6	Kokkos::Cuda::fence(): Unnamed Instance Fence
+F	1051394.3	Kokkos::Cuda::fence(): Unnamed Instance Fence
+A	1051437.5	Host	83886080	0x149fcd7bc040	hydro_Q	4960980528
+C	1051440.0	Host	Cuda	83886080	hydro_Q	hydro_Q
+F	1051441.4	Kokkos::deep_copy: copy between contiguous views, pre view equality check
+F	1051442.6	Kokkos::deep_copy: copy between contiguous views, pre view equality check
+F	1072291.9	Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+F	1072294.3	Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+A	1072327.5	Host	67108864	0x149fc97bb040	positions	4960980528
+C	1072330.2	Host	Cuda	67108864	positions	positions
+F	1072331.1	Kokkos::deep_copy: copy between contiguous views, pre view equality check
+F	1072331.7	Kokkos::deep_copy: copy between contiguous views, pre view equality check
+F	1089621.8	Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+F	1089623.9	Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+A	1089644.4	Host	16777216	0x2e959740	cell_volume	4960980528
+C	1089647.0	Host	Cuda	16777216	cell_volume	cell_volume
+F	1089648.2	Kokkos::deep_copy: copy between contiguous views, pre view equality check
+F	1089648.8	Kokkos::deep_copy: copy between contiguous views, pre view equality check
+F	1094479.6	Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+F	1094481.4	Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+F	1367680.0	HostSpace::impl_deallocate before free
+F	1367682.9	HostSpace::impl_deallocate before free
+D	1367711.6	Host	16777216	0x2e959740	cell_volume	4960980528
+F	1367714.4	HostSpace::impl_deallocate before free
+F	1367715.1	HostSpace::impl_deallocate before free
+D	1367719.4	Host	67108864	0x149fc97bb040	positions	4960980528
+F	1367948.8	HostSpace::impl_deallocate before free
+F	1367950.2	HostSpace::impl_deallocate before free
+D	1367959.7	Host	83886080	0x149fcd7bc040	hydro_Q	4960980528
+K	1368268.8	reduce	totals
+F	1368315.4	Kokkos::Impl::ParallelReduce<Cuda, RangePolicy>::execute: Result Not Device Accessible
+F	1368399.9	Kokkos::parallel_reduce: fence due to result being value, not view
+F	1368403.8	Kokkos::parallel_reduce: fence after copying values back
+A	1368465.4	Host	83886080	0x149fcd7bc040	hydro_Q	4960980528
+C	1368468.0	Host	Cuda	83886080	hydro_Q	hydro_Q
+F	1368469.3	Kokkos::deep_copy: copy between contiguous views, pre view equality check
+F	1368470.1	Kokkos::deep_copy: copy between contiguous views, pre view equality check
+F	1389621.4	Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+F	1389623.8	Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+A	1389647.0	Host	67108864	0x149fc97bb040	positions	4960980528
+C	1389649.7	Host	Cuda	67108864	positions	positions
+F	1389650.9	Kokkos::deep_copy: copy between contiguous views, pre view equality check
+F	1389651.8	Kokkos::deep_copy: copy between contiguous views, pre view equality check
+F	1406785.6	Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+F	1406787.6	Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+A	1406832.4	Host	16777216	0x38959880		4960980528
+C	1406835.0	Host	Cuda	16777216	-	-
+F	1406836.6	Kokkos::deep_copy: copy between contiguous views, pre view equality check
+F	1406837.4	Kokkos::deep_copy: copy between contiguous views, pre view equality check
+F	1411778.9	Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+F	1411780.7	Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+F	1695304.0	HostSpace::impl_deallocate before free
+F	1695310.6	HostSpace::impl_deallocate before free
+D	1695353.0	Host	16777216	0x38959880		4960980528
+F	1695355.6	HostSpace::impl_deallocate before free
+F	1695356.1	HostSpace::impl_deallocate before free
+D	1695359.5	Host	67108864	0x149fc97bb040	positions	4960980528
+F	1695593.7	HostSpace::impl_deallocate before free
+F	1695595.2	HostSpace::impl_deallocate before free
+D	1695605.2	Host	83886080	0x149fcd7bc040	hydro_Q	4960980528
+D	1695864.2	Cuda	83886080	0x149f0a000000	hydro_Q	4877094448
+D	1696263.3	Cuda	8	0x14a01b36aa00	hydro_fallbacks_second	4877094440
+D	1696284.2	Cuda	8	0x14a01b36a800	hydro_fallbacks	4877094432
+F	1696292.7	HostSpace::impl_deallocate before free
+F	1696293.6	HostSpace::impl_deallocate before free
+D	1696299.1	Host	16777216	0x2c130680	cell_volume	4877094432
+F	1696300.8	HostSpace::impl_deallocate before free
+F	1696301.5	HostSpace::impl_deallocate before free
+D	1696304.8	Host	67108864	0x149ffc7fc040	positions	4877094432
+D	1696542.0	Cuda	8388616	0x149f63600000	owned_start	4868705816
+D	1696664.0	Cuda	68807328	0x14a00e400000	owner_faces	4799898488
+D	1696769.9	Cuda	68807328	0x14a00a200000	owner_faces	4731091160
+D	1696871.2	Cuda	68807328	0x14a006000000	owner_faces	4662283832
+D	1696969.2	Cuda	68807328	0x149fe7400000	owner_faces	4593476504
+D	1697078.2	Cuda	50331648	0x149fe4200000	cell_centroid	4543144856
+D	1697171.6	Cuda	8388608	0x149f43400000	cell_face_cursor	4534756248
+D	1697246.8	Cuda	137614656	0x14a012600000	cell_face	4397141592
+D	1697377.3	Cuda	8388616	0x149f42a00000	cell_face_start	4388752976
+D	1697451.7	Cuda	128	0x14a01b36a600	face_rows	4388752848
+D	1697462.8	Cuda	16777216	0x149f28a00000	cell_volume	4371975632
+D	1697537.5	Cuda	412843944	0x149f10000000	face_centroid	3959131688
+D	1697819.8	Cuda	412843944	0x149f2a000000	face_area	3546287744
+D	1698093.7	Cuda	8	0x14a01b36a400	face_rings_listed	3546287736
+D	1698104.2	Cuda	32	0x14a01b36a200	face_rings_counts	3546287704
+D	1698112.4	Cuda	16406344	0x149ea8200000	face_rings_numbered	3529881360
+D	1698194.5	Cuda	86009152	0x149fdee00000	face_rings_ids	3443872208
+D	1698303.1	Cuda	1068767896	0x149e4e000000	face_rings_pool	2375104312
+D	1698873.4	Cuda	65625360	0x149ea4200000	face_rings_start	2309478952
+D	1698994.2	CudaHostPinned	40	0x14a01b688200	tet_repair_host_counters	2309478952
+D	1699020.8	Cuda	40	0x14a01b36a000	tet_repair_counters	2309478912
+D	1699028.3	Cuda	4202496	0x149ea2c00000	tet_repair_stuck	2305276416
+D	1699117.0	Cuda	2101248	0x149ea2800000	tet_repair_freed	2303175168
+D	1699187.9	Cuda	18911232	0x149ea1400000	tet_repair_plans	2284263936
+D	1699265.2	Cuda	4202496	0x149ea0e00000	tet_repair_work	2280061440
+D	1699335.3	Cuda	1029496	0x149ea9e00000	tet_repair_free	2279031944
+D	1699431.9	Cuda	131250704	0x149e99000000	tet_repair_lock	2147781240
+D	1699591.0	Cuda	65625352	0x149e95000000	tet_repair_listed	2082155888
+D	1699688.8	Cuda	65625352	0x149e91000000	tet_repair_dirty	2016530536
+D	1699785.6	Cuda	16410432	0x149ea3200000	tet_repair_touched_list	2000120104
+D	1699860.3	Cuda	16406344	0x149e90000000	tet_repair_touched	1983713760
+D	1699933.6	Cuda	16406344	0x149e8f000000	tet_repair_alive	1967307416
+D	1700007.0	Cuda	33554432	0x149f64000000	tet_repair_point	1933752984
+D	1700095.6	Cuda	16406344	0x149e8e000000	tet_edges	1917346640
+D	1700188.9	Cuda	525002832	0x149f44000000	face_rings_pool	1392343808
+D	1700511.9	Cuda	68807328	0x149fa9200000	face_rings_ring_length	1323536480
+D	1700616.8	Cuda	68807328	0x149fa5000000	face_rings_ring_start	1254729152
+D	1700713.0	Cuda	68807328	0x149fdac00000	face_rings_neighbour	1185921824
+D	1700810.7	Cuda	68807328	0x149fd6a00000	face_rings_owner	1117114496
+D	1700920.1	Cuda	525002816	0x149f85a00000	tet_centre	592111680
+D	1701236.2	Cuda	262501408	0x149f75e00000	tet_adjacent	329610272
+D	1701430.3	Cuda	262501408	0x149f66200000	tet_vertex	67108864
+D	1701632.3	Cuda	67108864	0x149fee000000	positions	0
+END	1702106.7	peak 4960980528

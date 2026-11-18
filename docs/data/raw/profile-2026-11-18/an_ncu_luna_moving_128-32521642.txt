@@ -1,0 +1,40 @@
+# ncu_luna_moving_128-32521642.csv: 75 launches, 1 window(s), kernel time per window 25.927 ms, cells=2097152; peaks 1.37 TB/s, 8.85 TFLOP/s
+| kernel | ms | share | launches | ns/cell | DRAM B/cell (rd+wr) | TB/s | % of peak BW | L1 hit | L2 hit | flop/cell | % FP64 peak | FP64 pipe | warps active / theoretical % | regs | local B/cell | threads/inst | top stalls (% of warp cycles) | t_bytes ms | x over t_bytes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| hydro::fluxes | 6.197 | 23.9 % (24) | 2 | 2.955 | 1715+810 | 0.85 | 62 | 89 | 68 | 6031 | 23.1 | 33 | 25 / 25 | 96 | 2530.9 | 31.9 | long_scoreboard 70, wait 14, selected 6 | 3.866 | 1.6 |
+| hydro::sweep | 4.960 | 19.1 % (43) | 1 | 2.365 | 667+87 | 0.32 | 23 | 78 | 80 | 1558 | 7.4 | 14 | 23 / 25 | 118 | 0.0 | 19.9 | long_scoreboard 66, wait 17, selected 6 | 1.154 | 4.3 |
+| hydro::update | 4.415 | 17.0 % (60) | 2 | 2.105 | 2218+188 | 1.14 | 83 | 60 | 61 | 485 | 2.6 | 4 | 60 / 62 | 44 | 0.0 | 25.0 | long_scoreboard 91, lg_throttle 7, wait 1 | 3.684 | 1.2 |
+| tet_mesh::faces | 2.209 | 8.5 % (69) | 1 | 1.053 | 579+394 | 0.92 | 67 | 76 | 72 | 1838 | 19.7 | 65 | 34 / 38 | 78 | 0.0 | 20.6 | long_scoreboard 57, math_pipe_throttle 14, wait 14 | 1.490 | 1.5 |
+| tet_mesh::cell_sums | 2.123 | 8.2 % (77) | 1 | 1.012 | 625+104 | 0.72 | 53 | 58 | 77 | 1020 | 11.4 | 18 | 47 / 50 | 60 | 0.0 | 27.5 | long_scoreboard 83, wait 7, selected 3 | 1.116 | 1.9 |
+| tet_repair::screen | 1.930 | 7.4 % (84) | 1 | 0.920 | 271+253 | 0.57 | 42 | 90 | 82 | 1552 | 19.1 | 47 | 47 / 50 | 64 | 166.9 | 22.1 | long_scoreboard 65, wait 16, selected 5 | 0.803 | 2.4 |
+| hydro::face_step | 0.621 | 2.4 % (87) | 1 | 0.296 | 206+9 | 0.73 | 53 | 88 | 47 | 708 | 27.0 | 35 | 59 / 75 | 38 | 0.0 | 31.8 | long_scoreboard 80, wait 9, selected 3 | 0.330 | 1.9 |
+| tet_repair::plan | 0.574 | 2.2 % (89) | 8 | 0.274 | 1+3 | 0.01 | 1 | 81 | 61 | 0 | 0.0 | 0 | 3 / 19 | 156 | 0.2 | 8.3 | long_scoreboard 35, no_instruction 26, wait 17 | 0.005 | 119.2 |
+| tet_mesh::face_touched | 0.470 | 1.8 % (91) | 2 | 0.224 | 14+4 | 0.08 | 6 | 64 | 33 | 0 | 0.0 | 0 | 60 / 62 | 46 | 0.0 | 29.7 | long_scoreboard 29, barrier 21, short_scoreboard 14 | 0.027 | 17.3 |
+| tet_mesh::cell_sort | 0.425 | 1.6 % (92) | 1 | 0.203 | 1+0 | 0.01 | 1 | 75 | 89 | 0 | 0.0 | 0 | 59 / 100 | 32 | 0.0 | 32.0 | long_scoreboard 43, wait 17, not_selected 14 | 0.002 | 192.4 |
+| tet_repair::apply | 0.421 | 1.6 % (94) | 8 | 0.201 | 0+2 | 0.01 | 1 | 84 | 75 | 0 | 0.0 | 0 | 3 / 50 | 58 | 0.2 | 4.2 | long_scoreboard 42, wait 24, imc_miss 13 | 0.003 | 122.7 |
+| hydro::keep_centroids | 0.277 | 1.1 % (95) | 1 | 0.132 | 73+65 | 1.04 | 76 | 70 | 78 | 204 | 17.5 | 22 | 68 / 75 | 38 | 0.0 | 32.0 | long_scoreboard 73, lg_throttle 8, wait 6 | 0.211 | 1.3 |
+| tet_mesh::cell_face_start | 0.211 | 0.8 % (96) | 2 | 0.101 | 10+6 | 0.16 | 12 | 64 | 50 | 0 | 0.0 | 0 | 58 / 62 | 46 | 0.0 | 28.7 | barrier 26, long_scoreboard 24, wait 13 | 0.025 | 8.4 |
+| tet_repair::find | 0.180 | 0.7 % (96) | 8 | 0.086 | 0+1 | 0.01 | 1 | 86 | 68 | 0 | 0.0 | 0 | 3 / 19 | 168 | 0.0 | 10.9 | long_scoreboard 49, wait 18, imc_miss 15 | 0.002 | 100.6 |
+| voronoi::snap | 0.169 | 0.7 % (97) | 1 | 0.081 | 54+43 | 1.19 | 87 | 63 | 70 | 51 | 7.1 | 10 | 82 / 100 | 32 | 0.0 | 32.0 | long_scoreboard 53, lg_throttle 14, drain 12 | 0.147 | 1.2 |
+| hydro::drift | 0.156 | 0.6 % (98) | 1 | 0.074 | 48+26 | 1.00 | 73 | 75 | 64 | 18 | 2.7 | 6 | 65 / 75 | 34 | 0.0 | 32.0 | long_scoreboard 58, drain 9, lg_throttle 9 | 0.113 | 1.4 |
+| hydro::cell_step | 0.148 | 0.6 % (98) | 1 | 0.071 | 80+10 | 1.27 | 93 | 59 | 44 | 39 | 6.2 | 10 | 95 / 100 | 29 | 0.0 | 30.1 | long_scoreboard 64, lg_throttle 12, mio_throttle 7 | 0.138 | 1.1 |
+| exact_predicates::snap | 0.110 | 0.4 % (99) | 1 | 0.053 | 46+23 | 1.31 | 95 | 59 | 60 | 48 | 10.3 | 15 | 86 / 100 | 32 | 0.0 | 32.0 | long_scoreboard 77, wait 5, drain 4 | 0.105 | 1.0 |
+| voronoi::total_volume | 0.080 | 0.3 % (99) | 1 | 0.038 | 15+9 | 0.63 | 46 | 19 | 16 | 1 | 0.3 | 5 | 95 / 100 | 25 | 0.0 | 30.3 | long_scoreboard 71, wait 8, barrier 5 | 0.036 | 2.2 |
+| tet_mesh::dirty_faces | 0.036 | 0.1 % (99) | 1 | 0.017 | 0+0 | 0.01 | 1 | 77 | 71 | 0 | 0.0 | 0 | 12 / 100 | 29 | 0.0 | 15.9 | long_scoreboard 41, barrier 24, wait 14 | 0.000 | 177.9 |
+| tet_mesh::append_rings | 0.035 | 0.1 % (99) | 1 | 0.017 | 0+0 | 0.01 | 1 | 83 | 73 | 0 | 0.0 | 0 | 12 / 75 | 39 | 0.0 | 19.6 | long_scoreboard 47, wait 16, barrier 14 | 0.000 | 119.0 |
+| tet_mesh::marked_fill | 0.026 | 0.1 % (99) | 1 | 0.012 | 1+1 | 0.19 | 14 | 10 | 23 | 0 | 0.0 | 0 | 56 / 100 | 24 | 0.0 | 31.9 | long_scoreboard 62, wait 17, imc_miss 5 | 0.004 | 7.3 |
+| tet_repair::unlist | 0.025 | 0.1 % (100) | 8 | 0.012 | 0+0 | 0.01 | 1 | 6 | 89 | 0 | 0.0 | 0 | 4 / 100 | 16 | 0.0 | 21.8 | imc_miss 60, long_scoreboard 20, no_instruction 9 | 0.000 | 125.1 |
+| tet_mesh::marked_counts | 0.021 | 0.1 % (100) | 1 | 0.010 | 1+1 | 0.16 | 12 | 6 | 27 | 0 | 0.0 | 0 | 57 / 100 | 32 | 0.0 | 32.0 | long_scoreboard 58, wait 16, imc_miss 5 | 0.003 | 8.4 |
+| tet_mesh::circumcentres | 0.018 | 0.1 % (100) | 2 | 0.009 | 0+0 | 0.04 | 3 | 81 | 58 | 0 | 0.0 | 0 | 3 / 25 | 126 | 0.0 | 12.2 | imc_miss 42, long_scoreboard 18, wait 16 | 0.000 | 36.1 |
+| tet_mesh::face_offsets | 0.015 | 0.1 % (100) | 2 | 0.007 | 0+0 | 0.01 | 1 | 35 | 82 | 0 | 0.0 | 0 | 6 / 56 | 49 | 0.0 | 27.2 | imc_miss 24, barrier 21, long_scoreboard 15 | 0.000 | 117.9 |
+| tet_repair::release | 0.014 | 0.1 % (100) | 5 | 0.007 | 0+0 | 0.00 | 0 | 0 | 96 | 0 | 0.0 | 0 | 4 / 100 | 16 | 0.0 | 18.0 | imc_miss 74, long_scoreboard 9, no_instruction 9 | 0.000 | 365.5 |
+| tet_mesh::face_low | 0.012 | 0.0 % (100) | 2 | 0.006 | 0+0 | 0.01 | 1 | 36 | 83 | 0 | 0.0 | 0 | 6 / 62 | 46 | 0.0 | 28.5 | barrier 23, imc_miss 21, wait 14 | 0.000 | 127.4 |
+| tet_mesh::face_move | 0.011 | 0.0 % (100) | 1 | 0.005 | 0+0 | 0.00 | 0 | 52 | 88 | 0 | 0.0 | 0 | 2 / 100 | 32 | 0.0 | 11.3 | long_scoreboard 41, imc_miss 26, wait 16 | 0.000 | 416.2 |
+| tet_mesh::face_assign | 0.008 | 0.0 % (100) | 1 | 0.004 | 0+0 | 0.01 | 1 | 43 | 87 | 0 | 0.0 | 0 | 3 / 100 | 32 | 0.0 | 11.8 | long_scoreboard 48, imc_miss 25, wait 10 | 0.000 | 176.1 |
+| tet_mesh::face_release | 0.007 | 0.0 % (100) | 1 | 0.003 | 0+0 | 0.02 | 1 | 32 | 84 | 0 | 0.0 | 0 | 6 / 100 | 24 | 0.0 | 15.7 | long_scoreboard 52, imc_miss 29, wait 7 | 0.000 | 86.4 |
+| tet_repair::retry_stuck | 0.006 | 0.0 % (100) | 1 | 0.003 | 0+0 | 0.00 | 0 | 0 | 91 | 0 | 0.0 | 0 | 2 / 100 | 24 | 0.0 | 7.6 | imc_miss 42, long_scoreboard 24, wait 15 | 0.000 | 411.0 |
+| tet_mesh::fresh_fill | 0.005 | 0.0 % (100) | 1 | 0.002 | 0+0 | 0.01 | 1 | 23 | 89 | 0 | 0.0 | 0 | 6 / 100 | 26 | 0.0 | 22.3 | long_scoreboard 53, imc_miss 29, wait 5 | 0.000 | 124.0 |
+| tet_mesh::mark_cells | 0.005 | 0.0 % (100) | 1 | 0.002 | 0+0 | 0.05 | 3 | 75 | 40 | 0 | 0.0 | 0 | 5 / 100 | 18 | 0.0 | 27.6 | long_scoreboard 49, imc_miss 34, wait 6 | 0.000 | 30.4 |
+| tet_mesh::fresh_counts | 0.004 | 0.0 % (100) | 1 | 0.002 | 0+0 | 0.01 | 1 | 7 | 91 | 0 | 0.0 | 0 | 6 / 100 | 16 | 0.0 | 25.3 | long_scoreboard 55, imc_miss 35, wait 6 | 0.000 | 193.3 |
+| tet_mesh::face_numbered | 0.004 | 0.0 % (100) | 1 | 0.002 | 0+0 | 0.01 | 0 | 31 | 91 | 0 | 0.0 | 0 | 5 / 100 | 19 | 0.0 | 27.7 | imc_miss 43, long_scoreboard 43, wait 7 | 0.000 | 222.3 |
+clock (time-weighted SM cycles/s): 1291 MHz

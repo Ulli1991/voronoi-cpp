@@ -1,0 +1,19 @@
+==================================================================
+  OLD voronoi-cpp: this luna-cpp uses voronoi-cpp 6ead5430be34, a newer one
+  exists (abd3d39d1b15). git submodule update --remote extern/voronoi-cpp
+==================================================================
+mesh: n=2097152 kind=jittered order=morton faces=16680564 faces_per_cell=7.95391 build_s=0.52785
+sedov: rho=0.00247077 P=0.203948 E=0.00502785 t_end=1.02271e-05 deposit_cells=8 deposit_volume=4.69017e-10 luna_volume=4.76837e-10 deposit_radius_max=0.00038358 p_inject=7.14666e+06
+snapshot: index=1 time=2.29934e-08 disturbed_radius=0.0026154 shortest_half_box=0.025
+run: precision=default order=1 update=face steps=20 limiter=face riemann=hllc mesh=static bulk=0 blast=1 t=2.29934e-08 wall_s=0.202469 s_per_step=0.0101235 gpu_s=0.199807
+fallbacks: total=26 steps_with=16 most_in_a_step=5 face_sides_per_step=33361128
+mesh_updates: updates=0 rebuilds=0 resorts=0 stuck=0 host_flips=0 device_flips=0
+phases_ms_median: primitives=0.317022 sweep=5.01931 fluxes=2.59713 update=1.91821 drift=0 mesh=0 cells=0 hydro=9.85166 step=9.85166 cell_updates_per_s=2.12873e+08
+throughput_M_per_s: primitives=6615.16 sweep=417.817 fluxes=807.49 update=1093.29 mesh=0 cells=0 hydro=212.873 step=212.873 hydro_G_face_updates_per_s=1.69317
+conservation: mass=-1.7141e-16 energy=1.71209e-16 momentum=(-6.61744e-24,4.96308e-24,3.30872e-24) momentum_scale=5.59401e-05
+checksum: steps=20 Q=3bcc27515d468302 x=7bddbea9da8676cc volume=373adf5a4f74bc55
+Collecting data...
+Generating '/tmp/nsys-uli/nsys-report-e1f5.qdstrm'
+[1/1] [0%                          ] nsys_luna_static_128-32521445.nsys-rep[1/1] [0%                          ] nsys_luna_static_128-32521445.nsys-rep[1/1] [1%                          ] nsys_luna_static_128-32521445.nsys-rep[1/1] [2%                          ] nsys_luna_static_128-32521445.nsys-rep[1/1] [5%                          ] nsys_luna_static_128-32521445.nsys-rep[1/1] [9%                          ] nsys_luna_static_128-32521445.nsys-rep[1/1] [==19%                       ] nsys_luna_static_128-32521445.nsys-rep[1/1] [==20%                       ] nsys_luna_static_128-32521445.nsys-rep[1/1] [=======36%                  ] nsys_luna_static_128-32521445.nsys-rep[1/1] [=======37%                  ] nsys_luna_static_128-32521445.nsys-rep[1/1] [=========45%                ] nsys_luna_static_128-32521445.nsys-rep[1/1] [==================76%       ] nsys_luna_static_128-32521445.nsys-rep[1/1] [=======================96%  ] nsys_luna_static_128-32521445.nsys-rep[1/1] [========================98% ] nsys_luna_static_128-32521445.nsys-rep[1/1] [========================100%] nsys_luna_static_128-32521445.nsys-rep[1/1] [========================100%] nsys_luna_static_128-32521445.nsys-rep
+Generated:
+	/raven/u/uli/voronoi-cpp-joblogs/profile-2026-11-18/nsys_luna_static_128-32521445.nsys-rep

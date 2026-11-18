@@ -1,0 +1,15 @@
+# ncu_vrebuild-32521166.csv: 38 launches, 2 window(s), kernel time per window 49.711 ms, cells=2097152; peaks 1.37 TB/s, 8.85 TFLOP/s
+| kernel | ms | share | launches | ns/cell | DRAM B/cell (rd+wr) | TB/s | % of peak BW | L1 hit | L2 hit | flop/cell | % FP64 peak | FP64 pipe | warps active / theoretical % | regs | local B/cell | threads/inst | top stalls (% of warp cycles) | t_bytes ms | x over t_bytes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| shell_voronoi::construct_warp | 48.893 | 98.4 % (98) | 1 | 23.314 | 70+541 | 0.03 | 2 | 51 | 99 | 27995 | 13.6 | 37 | 31 / 31 | 96 | 5981.6 | 23.3 | wait 36, short_scoreboard 16, selected 13 | 0.934 | 52.3 |
+| cub::DeviceRadixSort | 0.424 | 0.9 % (99) | 9 | 0.202 | 93+37 | 0.64 | 47 | 10 | 59 | 0 | 0.0 | 0 | 49 / 57 | 56 | 0.0 | 31.4 | long_scoreboard 28, barrier 21, short_scoreboard 12 | 0.199 | 2.1 |
+| cell_list::positions | 0.081 | 0.2 % (99) | 1 | 0.038 | 28+19 | 1.22 | 89 | 11 | 65 | 0 | 0.0 | 0 | 89 / 100 | 22 | 0.0 | 32.0 | long_scoreboard 96, wait 2, selected 1 | 0.072 | 1.1 |
+| shell_voronoi::construct | 0.066 | 0.1 % (100) | 1 | 0.032 | 8+4 | 0.37 | 27 | 33 | 23 | 0 | 0.0 | 0 | 22 / 25 | 112 | 0.0 | 32.0 | long_scoreboard 71, wait 13, branch_resolving 5 | 0.018 | 3.7 |
+| cell_list::keys | 0.063 | 0.1 % (100) | 1 | 0.030 | 24+8 | 1.08 | 79 | 0 | 46 | 48 | 18.1 | 20 | 65 / 75 | 39 | 0.0 | 32.0 | long_scoreboard 58, not_selected 12, math_pipe_throttle 11 | 0.049 | 1.3 |
+| shell_voronoi::count_failed | 0.037 | 0.1 % (100) | 1 | 0.018 | 8+4 | 0.68 | 50 | 45 | 24 | 0 | 0.0 | 0 | 95 / 100 | 27 | 0.0 | 29.2 | long_scoreboard 66, barrier 11, wait 6 | 0.018 | 2.0 |
+| shell_voronoi::count_heavy | 0.037 | 0.1 % (100) | 1 | 0.018 | 8+4 | 0.68 | 49 | 45 | 25 | 0 | 0.0 | 0 | 95 / 100 | 27 | 0.0 | 29.2 | long_scoreboard 67, barrier 12, wait 7 | 0.018 | 2.0 |
+| cell_list::levels | 0.034 | 0.1 % (100) | 1 | 0.016 | 12+1 | 0.78 | 57 | 55 | 15 | 63 | 43.5 | 57 | 87 / 100 | 28 | 0.0 | 32.0 | long_scoreboard 41, wait 16, not_selected 15 | 0.020 | 1.7 |
+| cell_list::slots | 0.032 | 0.1 % (100) | 1 | 0.015 | 12+6 | 1.15 | 84 | 41 | 59 | 0 | 0.0 | 0 | 87 / 100 | 20 | 0.0 | 32.0 | long_scoreboard 80, wait 8, not_selected 3 | 0.027 | 1.2 |
+| shell_voronoi::count_overflows | 0.023 | 0.0 % (100) | 1 | 0.011 | 4+0 | 0.39 | 28 | 12 | 14 | 0 | 0.0 | 0 | 90 / 100 | 27 | 0.0 | 29.0 | long_scoreboard 48, barrier 17, wait 10 | 0.007 | 3.5 |
+| shell_voronoi::off_base_levels | 0.020 | 0.0 % (100) | 1 | 0.010 | 1+0 | 0.12 | 8 | 46 | 34 | 0 | 0.0 | 0 | 89 / 100 | 27 | 0.0 | 28.9 | long_scoreboard 41, barrier 18, wait 11 | 0.002 | 11.8 |
+clock (time-weighted SM cycles/s): 1304 MHz

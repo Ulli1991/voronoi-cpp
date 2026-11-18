@@ -1,0 +1,92 @@
+# backend=Cuda n=2097152 distribution=jittered box=1,1,1 displacement=0.1 steps=6
+memory: phase=positions_and_bench_start_kernels current_MB=50.3316 peak_MB=128.494 peak_bytes_per_cell=61.2708 gpu_used_MB=580.977
+motion: jump_share=0 jump_spacings=4 fallback=cheapest
+layout: curve=1 every=0 far=0 owner_faces=0 owner_bit=0
+mesh: build_ms=328.957 resort_ms=0 geometry_ms=12.7091 cells_ms=4.84956 total_ms=341.666 faces=16680564 faces_per_cell=7.95391 cells_checksum=9118950859045097172
+memory: phase=start_and_prepare current_MB=4100.24 peak_MB=4100.24 peak_bytes_per_cell=1955.15 gpu_used_MB=5521.87
+  Kokkos::CudaSpace::TeamScratchMemory 0 MB 0 B/cell
+  Kokkos::InternalScratchSpace 0.196608 MB 0.09375 B/cell
+  cell_centroid 50.3316 MB 24 B/cell
+  cell_face 137.615 MB 65.6198 B/cell
+  cell_face_cursor 8.38861 MB 4 B/cell
+  cell_face_start 8.38862 MB 4 B/cell
+  cell_volume 16.7772 MB 8 B/cell
+  face_area 412.844 MB 196.859 B/cell
+  face_centroid 412.844 MB 196.859 B/cell
+  face_centroid32 0.000128 MB 6.10352e-05 B/cell
+  face_rings_counts 3.2e-05 MB 1.52588e-05 B/cell
+  face_rings_ids 86.0092 MB 41.0124 B/cell
+  face_rings_listed 8e-06 MB 3.8147e-06 B/cell
+  face_rings_neighbour 68.8073 MB 32.8099 B/cell
+  face_rings_numbered 16.4063 MB 7.82315 B/cell
+  face_rings_owner 68.8073 MB 32.8099 B/cell
+  face_rings_pool 1050.01 MB 500.682 B/cell
+  face_rings_ring_length 68.8073 MB 32.8099 B/cell
+  face_rings_ring_start 68.8073 MB 32.8099 B/cell
+  face_rings_start 65.6254 MB 31.2926 B/cell
+  face_rows 0.000128 MB 6.10352e-05 B/cell
+  positions 117.441 MB 56 B/cell
+  tet_adjacent 262.501 MB 125.17 B/cell
+  tet_centre 525.003 MB 250.341 B/cell
+  tet_edges 16.4063 MB 7.82315 B/cell
+  tet_repair_alive 16.4063 MB 7.82315 B/cell
+  tet_repair_counters 4e-05 MB 1.90735e-05 B/cell
+  tet_repair_dirty 65.6254 MB 31.2926 B/cell
+  tet_repair_free 1.0295 MB 0.490902 B/cell
+  tet_repair_freed 2.10125 MB 1.00195 B/cell
+  tet_repair_listed 65.6254 MB 31.2926 B/cell
+  tet_repair_lock 131.251 MB 62.5852 B/cell
+  tet_repair_plans 18.9112 MB 9.01758 B/cell
+  tet_repair_point 33.5544 MB 16 B/cell
+  tet_repair_stuck 4.2025 MB 2.00391 B/cell
+  tet_repair_touched 16.4063 MB 7.82315 B/cell
+  tet_repair_touched_list 16.4104 MB 7.8251 B/cell
+  tet_repair_work 4.2025 MB 2.00391 B/cell
+  tet_vertex 262.501 MB 125.17 B/cell
+gpuflips: step=1 gpu_ms=8.21616 rounds=8 flips=203510 stuck=0 host_ms=0 host_flips=0 host_rebuilt=0 local_ms=0 local_cells=0 local_tets=0 local_attempts=0 local_why=0 local_why_first=0 local_index_ms=0 local_select_ms=0 local_clip_ms=0 local_stitch_ms=0 local_check_ms=0 local_done=0 rebuilt=0 overlapped=0 miscounted=0 rebuild_ms=0 tets=14662076 faces=16679848 centres_faces_ms=6.96181 cells_ms=4.6579 resorted=0 resort_ms=0 step_ms=15.178 step_Mcells_s=138.171 all_ms=19.8359 advect_ms=37.1145 copy_ms=27.6348
+gpuflips: step=2 gpu_ms=8.16446 rounds=7 flips=203226 stuck=0 host_ms=0 host_flips=0 host_rebuilt=0 local_ms=0 local_cells=0 local_tets=0 local_attempts=0 local_why=0 local_why_first=0 local_index_ms=0 local_select_ms=0 local_clip_ms=0 local_stitch_ms=0 local_check_ms=0 local_done=0 rebuilt=0 overlapped=0 miscounted=0 rebuild_ms=0 tets=14662076 faces=16677532 centres_faces_ms=7.08044 cells_ms=4.69505 resorted=0 resort_ms=0 step_ms=15.2449 step_Mcells_s=137.564 all_ms=19.9399 advect_ms=34.6527 copy_ms=33.7469
+gpuflips: step=3 gpu_ms=8.5151 rounds=8 flips=202679 stuck=0 host_ms=0 host_flips=0 host_rebuilt=0 local_ms=0 local_cells=0 local_tets=0 local_attempts=0 local_why=0 local_why_first=0 local_index_ms=0 local_select_ms=0 local_clip_ms=0 local_stitch_ms=0 local_check_ms=0 local_done=0 rebuilt=0 overlapped=0 miscounted=0 rebuild_ms=0 tets=14662076 faces=16673395 centres_faces_ms=7.20255 cells_ms=4.73113 resorted=0 resort_ms=0 step_ms=15.7177 step_Mcells_s=133.427 all_ms=20.4488 advect_ms=33.3931 copy_ms=31.5127
+gpuflips: step=4 gpu_ms=8.57968 rounds=8 flips=201479 stuck=0 host_ms=0 host_flips=0 host_rebuilt=0 local_ms=0 local_cells=0 local_tets=0 local_attempts=0 local_why=0 local_why_first=0 local_index_ms=0 local_select_ms=0 local_clip_ms=0 local_stitch_ms=0 local_check_ms=0 local_done=0 rebuilt=0 overlapped=0 miscounted=0 rebuild_ms=0 tets=14662076 faces=16668014 centres_faces_ms=7.34462 cells_ms=4.76168 resorted=0 resort_ms=0 step_ms=15.9243 step_Mcells_s=131.695 all_ms=20.686 advect_ms=34.0354 copy_ms=31.2677
+gpuflips: step=5 gpu_ms=8.79353 rounds=9 flips=200051 stuck=0 host_ms=0 host_flips=0 host_rebuilt=0 local_ms=0 local_cells=0 local_tets=0 local_attempts=0 local_why=0 local_why_first=0 local_index_ms=0 local_select_ms=0 local_clip_ms=0 local_stitch_ms=0 local_check_ms=0 local_done=0 rebuilt=0 overlapped=0 miscounted=0 rebuild_ms=0 tets=14662076 faces=16662063 centres_faces_ms=7.36223 cells_ms=4.79625 resorted=0 resort_ms=0 step_ms=16.1558 step_Mcells_s=129.808 all_ms=20.952 advect_ms=32.7574 copy_ms=37.8795
+gpuflips: step=6 gpu_ms=8.92257 rounds=9 flips=198983 stuck=0 host_ms=0 host_flips=0 host_rebuilt=0 local_ms=0 local_cells=0 local_tets=0 local_attempts=0 local_why=0 local_why_first=0 local_index_ms=0 local_select_ms=0 local_clip_ms=0 local_stitch_ms=0 local_check_ms=0 local_done=0 rebuilt=0 overlapped=0 miscounted=0 rebuild_ms=0 tets=14662076 faces=16654516 centres_faces_ms=7.5114 cells_ms=4.8452 resorted=0 resort_ms=0 step_ms=16.434 step_Mcells_s=127.611 all_ms=21.2792 advect_ms=34.9896 copy_ms=37.2724
+memory: phase=steps current_MB=4100.24 peak_MB=4150.57 peak_bytes_per_cell=1979.15 gpu_used_MB=5521.87
+  Kokkos::CudaSpace::TeamScratchMemory 0 MB 0 B/cell
+  Kokkos::InternalScratchSpace 0.196608 MB 0.09375 B/cell
+  cell_centroid 50.3316 MB 24 B/cell
+  cell_face 137.615 MB 65.6198 B/cell
+  cell_face_cursor 8.38861 MB 4 B/cell
+  cell_face_start 8.38862 MB 4 B/cell
+  cell_volume 16.7772 MB 8 B/cell
+  face_area 412.844 MB 196.859 B/cell
+  face_centroid 412.844 MB 196.859 B/cell
+  face_centroid32 0.000128 MB 6.10352e-05 B/cell
+  face_rings_counts 3.2e-05 MB 1.52588e-05 B/cell
+  face_rings_ids 86.0092 MB 41.0124 B/cell
+  face_rings_listed 8e-06 MB 3.8147e-06 B/cell
+  face_rings_neighbour 68.8073 MB 32.8099 B/cell
+  face_rings_numbered 16.4063 MB 7.82315 B/cell
+  face_rings_owner 68.8073 MB 32.8099 B/cell
+  face_rings_pool 1050.01 MB 500.682 B/cell
+  face_rings_ring_length 68.8073 MB 32.8099 B/cell
+  face_rings_ring_start 68.8073 MB 32.8099 B/cell
+  face_rings_start 65.6254 MB 31.2926 B/cell
+  face_rows 0.000128 MB 6.10352e-05 B/cell
+  positions 167.772 MB 80 B/cell
+  tet_adjacent 262.501 MB 125.17 B/cell
+  tet_centre 525.003 MB 250.341 B/cell
+  tet_edges 16.4063 MB 7.82315 B/cell
+  tet_repair_alive 16.4063 MB 7.82315 B/cell
+  tet_repair_counters 4e-05 MB 1.90735e-05 B/cell
+  tet_repair_dirty 65.6254 MB 31.2926 B/cell
+  tet_repair_free 1.0295 MB 0.490902 B/cell
+  tet_repair_freed 2.10125 MB 1.00195 B/cell
+  tet_repair_listed 65.6254 MB 31.2926 B/cell
+  tet_repair_lock 131.251 MB 62.5852 B/cell
+  tet_repair_plans 18.9112 MB 9.01758 B/cell
+  tet_repair_point 33.5544 MB 16 B/cell
+  tet_repair_stuck 4.2025 MB 2.00391 B/cell
+  tet_repair_touched 16.4063 MB 7.82315 B/cell
+  tet_repair_touched_list 16.4104 MB 7.8251 B/cell
+  tet_repair_work 4.2025 MB 2.00391 B/cell
+  tet_vertex 262.501 MB 125.17 B/cell
+final_rebuild: build_ms=371.854 resort_ms=0 geometry_ms=12.6198 cells_ms=7.29429 total_ms=391.768 Mcells_s=5.35304
