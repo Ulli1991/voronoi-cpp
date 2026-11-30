@@ -30,7 +30,8 @@ namespace voronoi {
 namespace ep = exact_predicates;
 
 namespace detail {
-// Stage 1, snap: positions = x snapped to the grid (whole grid steps), so all later tests are exact.
+// Stage 1, snap: positions = x snapped to the grid (whole grid steps), so all later tests are exact. Whole rows are
+// written, the zero padding too: a row is one 32-byte sector, and a partly written sector is first read from DRAM.
 // Used by: Mesh::snap (from update, rebuild, clip).
 template <class ExecSpace, class X>
 void snap_positions(const ExecSpace& exec, const X& x, const ep::Box& box,
@@ -39,11 +40,13 @@ void snap_positions(const ExecSpace& exec, const X& x, const ep::Box& box,
     Kokkos::parallel_for(
         "voronoi::snap", Kokkos::RangePolicy<ExecSpace>(exec, 0, positions.extent(0)), KOKKOS_LAMBDA(int i) {
             for (int a = 0; a < 3; ++a) positions(i, a) = ep::snap(x(i, a), box, a) * unit;
+            positions(i, 3) = 0;
         });
 }
 
 // The same, and point = the whole grid steps of each position, in one pass (#69). Quantising k * step gives k back
-// (ep::snap), so point equals what the repair's own pass (ep::snap of the positions) would write.
+// (ep::snap), so point equals what the repair's own pass (ep::snap of the positions) would write. Both whole rows,
+// padding included, as above (a point row is half a sector, two neighbours write it whole).
 // Used by: Mesh::snap from update (point = the repair's tet_repair_point).
 template <class ExecSpace, class X>
 void snap_positions(const ExecSpace& exec, const X& x, const ep::Box& box,
@@ -57,6 +60,8 @@ void snap_positions(const ExecSpace& exec, const X& x, const ep::Box& box,
                 point(i, a) = k;
                 positions(i, a) = k * unit;
             }
+            point(i, 3) = 0;
+            positions(i, 3) = 0;
         });
 }
 

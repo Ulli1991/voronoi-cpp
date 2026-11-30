@@ -17,7 +17,7 @@ shift
 export OMP_NUM_THREADS=2 OMP_PROC_BIND=false UBSAN_OPTIONS=halt_on_error=1 ASAN_OPTIONS=detect_leaks=1
 python3 scripts/check_comments.py && echo "comments: ok"
 PATH=/mpcdf/soft/SLE_15/packages/x86_64/clang/18.1.8/bin:$PATH python3.11 scripts/check_format.py "$base" && echo "format: ok"
-for san in OFF ON; do
+for san in ${CI_SANITIZERS:-OFF ON}; do  # CI_SANITIZERS=OFF or ON: one half (e.g. two interactive jobs)
     dir=${CI_BUILD_ROOT:-build-jobs}/ci-$san  # about 8 GB each: set CI_BUILD_ROOT to a /ptmp directory
     cmake -S . -B $dir -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DVORONOI_SANITIZERS=$san \
         -DKokkos_DIR=/u/uli/kokkos-gcc15/lib64/cmake/Kokkos >/dev/null
@@ -25,6 +25,7 @@ for san in OFF ON; do
     echo "== ctest sanitizers $san"
     ctest --test-dir $dir --output-on-failure --parallel 8 2>&1 | tail -30
 done
+[[ "${CI_SANITIZERS:-OFF}" == *OFF* ]] || exit 0  # clang-tidy reads the ci-OFF build's compile commands
 echo "== clang-tidy 18"
 for source in "$@"; do
     /mpcdf/soft/SLE_15/packages/x86_64/clang/18.1.8/bin/clang-tidy -p "${CI_BUILD_ROOT:-build-jobs}/ci-OFF" "$source" 2>&1 |

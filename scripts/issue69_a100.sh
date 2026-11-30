@@ -4,14 +4,15 @@
 # build on the A100 (every update of every test compares its points with the former second pass), every step against
 # a fresh exact build on seven inputs, checksums of ref and new, step rates at 128³ and 256³ alternating, and ncu bytes
 # of the quantising kernels. From the branch:
-#   sbatch -o <log dir>/%x-%j.out scripts/issue69_a100.sh <ref source tree> <build root>
+#   sbatch -o <log dir>/%x-%j.out scripts/issue69_a100.sh <ref source tree> <build root> [ctest]
+# (ctest: only the check build and its ctest)
 #SBATCH -J i69
 #SBATCH -p gpu1
 #SBATCH --gres=gpu:a100:1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=18
 #SBATCH --mem=120G
-#SBATCH --time=02:00:00
+#SBATCH --time=01:45:00
 set -uo pipefail
 ref_src=$(realpath "$1")
 here=$(pwd)
@@ -24,28 +25,37 @@ hostname
 nvidia-smi --query-gpu=name,clocks.max.sm,clocks.current.sm,clocks.applications.graphics --format=csv,noheader
 echo "== ref $(cat "$ref_src/REF" 2>/dev/null), new $(git log --oneline -1 | cut -c1-60)$(git diff --quiet HEAD -- src || echo ' +changes')"
 # The check tree: the branch's sources with the gate included after move_screened.
-cp -r "$here/CMakeLists.txt" "$here/src" "$bin/check-src/"
+cp -r "$here/CMakeLists.txt" "$here/src" "$here/bench" "$bin/check-src/"
 mesh="$bin/check-src/src/voronoi_construct/voronoi_mesh.hpp"
 cp "$here/scripts/issue69_snap_check.inc" "$bin/check-src/src/voronoi_construct/"
 sed -i 's|^#include <string>$|#include <string>\n#include <cstdio>\n#include <cstdlib>|' "$mesh"
 sed -i 's|^\( *\)tet_repair::move_screened(exec_, positions_, box_, tets_, state_, true);$|&\n#include "issue69_snap_check.inc"|' "$mesh"
 grep -c issue69_snap_check "$mesh"
-for side in ref new check; do
+sides=(ref new check)
+[[ "${3:-}" == ctest ]] && sides=(check)
+for side in "${sides[@]}"; do
     src=$here
     [[ $side == ref ]] && src=$ref_src
     [[ $side == check ]] && src=$bin/check-src
     cmake -S "$src" -B "$bin/build-$side" -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=/u/uli/kokkos-cuda \
         -DCMAKE_CXX_COMPILER=/u/uli/kokkos-src/bin/nvcc_wrapper -DCMAKE_CXX_EXTENSIONS=OFF >"$bin/$side.configure.log" 2>&1
 done
-cmake --build "$bin/build-ref" --target voronoi_bench --parallel 4 >"$bin/ref.build.log" 2>&1 &
-cmake --build "$bin/build-new" --target voronoi_bench --parallel 4 >"$bin/new.build.log" 2>&1 &
+if [[ "${3:-}" != ctest ]]; then
+    cmake --build "$bin/build-ref" --target voronoi_bench --parallel 4 >"$bin/ref.build.log" 2>&1 &
+    cmake --build "$bin/build-new" --target voronoi_bench --parallel 4 >"$bin/new.build.log" 2>&1 &
+fi
 cmake --build "$bin/build-check" --parallel 10 >"$bin/check.build.log" 2>&1
 wait
 grep -E " error|error:" "$bin"/*.build.log | head
-for side in ref new check; do cp "$bin/build-$side/voronoi_bench" "$bin/voronoi_bench_$side"; done
+for side in "${sides[@]}"; do cp "$bin/build-$side/voronoi_bench" "$bin/voronoi_bench_$side"; done
 export SNAP69_LOG="$bin/snap69.log"
+gate() {  # the gate's counts over all processes so far
+    awk '{split($2,u,"=");split($3,p,"=");U+=u[2];P+=p[2];n++} END {print "snap69 processes=" n " updates=" U " points=" P}' "$SNAP69_LOG"
+}
 echo "== ctest (check: new + the gate)"
 ctest --test-dir "$bin/build-check" --output-on-failure 2>&1 | tail -40
+gate
+[[ "${3:-}" == ctest ]] && exit 0
 run() {  # run <tag> <args...>: one bench run, its lines prefixed
     local tag="$1"
     shift
@@ -58,7 +68,7 @@ for kind in jittered uniform clustered halo lattice wave cosmicweb; do
 done
 for d in 0.03 0.1 0.3; do run check step 2097152 jittered "$d" 3 --verify; done
 echo "== gate counts"
-awk '{split($2,u,"=");split($3,p,"=");U+=u[2];P+=p[2];n++} END {print "snap69 processes=" n " updates=" U " points=" P}' "$SNAP69_LOG"
+gate
 grep -vc "differ=0" "$SNAP69_LOG"
 echo "== bits"
 for kind in jittered uniform clustered halo lattice wave cosmicweb; do
