@@ -149,6 +149,7 @@ Kernel times fenced per kernel (`--kernels`), 128³ jittered unless stated, agai
 |---|---|---|---|---|
 | #45: circumcentres in grid steps | step −0.9 to −1.7 % | kept | equal centres must round equally | measurements.md, "After the fix of #45" |
 | #48: edge representatives from the tetrahedra, plus the face-count check | step −0.9 % | kept | a doubled face gave wrong cells; the check makes such errors impossible to miss | issue #48 |
+| #64: closure check, a rounded cell whose face area vectors do not sum to zero within 64 ε T R² is built again exactly (warp kernel and per-thread kernel) | warp rebuild −0.9 to −1.7 % at 128³ and 256³ (jittered 42.5 → 42.1 M cells/s at 128³), volumes only −0.7 to −3.4 % (128³), B/cell unchanged; the same bits on the six benchmark inputs and the #58 cases (nothing routed); sc / fcc / shells at 1e-9: 3905 / 1 / 303 cells routed, sc and fcc now pass the rebuild check | kept, on by default | a cut whose kept end lies within the removal tolerance outside places its vertex beyond the edge; the surface it leaves does not close, which costs four warp sums per cell to see | measurements.md, "Closure check (#64)"; jobs 33168786, 33168979, 33169582, 33169863 |
 
 ## Rounded clipping, a vertex on a cut edge (#64, 2026-11-23, measured, nothing changed)
 
