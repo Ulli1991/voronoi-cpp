@@ -29,7 +29,7 @@ cp -r "$here/CMakeLists.txt" "$here/src" "$here/bench" "$bin/check-src/"
 mesh="$bin/check-src/src/voronoi_construct/voronoi_mesh.hpp"
 cp "$here/scripts/issue69_snap_check.inc" "$bin/check-src/src/voronoi_construct/"
 sed -i 's|^#include <string>$|#include <string>\n#include <cstdio>\n#include <cstdlib>|' "$mesh"
-sed -i 's|^\( *\)tet_repair::move_screened(exec_, positions_, box_, tets_, state_, true);$|&\n#include "issue69_snap_check.inc"|' "$mesh"
+sed -i 's|^\( *\)tet_repair::move_screened(exec_, positions_, box_, tets_, state_, snapped);$|&\n#include "issue69_snap_check.inc"|' "$mesh"
 grep -c issue69_snap_check "$mesh"
 sides=(ref new check)
 [[ "${3:-}" == ctest ]] && sides=(check)

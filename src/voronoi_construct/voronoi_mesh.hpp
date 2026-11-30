@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <numeric>
 #include <sstream>
 #include <stdexcept>
@@ -30,38 +31,27 @@ namespace voronoi {
 namespace ep = exact_predicates;
 
 namespace detail {
-// Stage 1, snap: positions = x snapped to the grid (whole grid steps), so all later tests are exact. Whole rows are
-// written, the zero padding too: a row is one 32-byte sector, and a partly written sector is first read from DRAM.
-// Used by: Mesh::snap (from update, rebuild, clip).
-template <class ExecSpace, class X>
-void snap_positions(const ExecSpace& exec, const X& x, const ep::Box& box,
-                    const tet_mesh::Points4<typename ExecSpace::memory_space>& positions) {
-    const double unit = box.step;
-    Kokkos::parallel_for(
-        "voronoi::snap", Kokkos::RangePolicy<ExecSpace>(exec, 0, positions.extent(0)), KOKKOS_LAMBDA(int i) {
-            for (int a = 0; a < 3; ++a) positions(i, a) = ep::snap(x(i, a), box, a) * unit;
-            positions(i, 3) = 0;
-        });
-}
-
-// The same, and point = the whole grid steps of each position, in one pass (#69). Quantising k * step gives k back
-// (ep::snap), so point equals what the repair's own pass (ep::snap of the positions) would write. Both whole rows,
-// padding included, as above (a point row is half a sector, two neighbours write it whole).
-// Used by: Mesh::snap from update (point = the repair's tet_repair_point).
+// Stage 1, snap: positions = x quantised to the grid (whole grid steps), so all later tests are exact; with a `point`
+// of n rows, also its whole grid steps in the same pass (#69): quantising k * step gives k back (ep::snap), so point
+// equals what a pass of ep::snap over the positions would write. A thread per coordinate, the padding column too
+// (zero): consecutive threads write consecutive words, so every 32-byte sector is written whole by one instruction
+// and none is first read from DRAM (a thread per row wrote each sector in pieces).
+// Used by: Mesh::snap (from update with the repair's tet_repair_point; rebuild and clip without).
 template <class ExecSpace, class X>
 void snap_positions(const ExecSpace& exec, const X& x, const ep::Box& box,
                     const tet_mesh::Points4<typename ExecSpace::memory_space>& positions,
-                    const ep::Points<typename ExecSpace::memory_space>& point) {
+                    const ep::Points<typename ExecSpace::memory_space>& point = {}) {
     const double unit = box.step;
+    double* const out = positions.data();
+    int* const steps = point.extent(0) == positions.extent(0) ? point.view.data() : nullptr;
+    const std::int64_t words = 4 * static_cast<std::int64_t>(positions.extent(0));
     Kokkos::parallel_for(
-        "voronoi::snap", Kokkos::RangePolicy<ExecSpace>(exec, 0, positions.extent(0)), KOKKOS_LAMBDA(int i) {
-            for (int a = 0; a < 3; ++a) {
-                const int k = ep::snap(x(i, a), box, a);
-                point(i, a) = k;
-                positions(i, a) = k * unit;
-            }
-            point(i, 3) = 0;
-            positions(i, 3) = 0;
+        "voronoi::snap", Kokkos::RangePolicy<ExecSpace, Kokkos::IndexType<std::int64_t>>(exec, 0, words),
+        KOKKOS_LAMBDA(std::int64_t w) {
+            const int a = static_cast<int>(w & 3);
+            const int k = a < 3 ? ep::snap(x(w >> 2, a), box, a) : 0;
+            out[w] = k * unit;
+            if (steps) steps[w] = k;
         });
 }
 
@@ -264,8 +254,8 @@ public:
         ++since_sort_;
         local_ = tet_local::Stats{};
         Kokkos::Timer timer;
-        snap(x, true);
-        tet_repair::move_screened(exec_, positions_, box_, tets_, state_, true);
+        const bool snapped = snap(x, true);
+        tet_repair::move_screened(exec_, positions_, box_, tets_, state_, snapped);
         const tet_repair::Stats device = tet_repair::repair(exec_, tets_, state_, repair_rounds_);
         report.flips = device.flips23 + device.flips32;
         flips_since_sort_ += report.flips;
@@ -670,16 +660,16 @@ private:
     }
 
     // Stage 1: positions_ = x quantised to the grid (reallocated if the count changed); with `points` also the repair's
-    // grid steps state_.point in the same pass (update, where the mesh and its repair state exist).
-    // Used by: update, rebuild, clip.
+    // grid steps state_.point in the same pass, if it holds the n_ particles. Returns whether it wrote them.
+    // Used by: update (points), rebuild, clip.
     template <class X>
-    void snap(const X& x, bool points = false) {
+    bool snap(const X& x, bool points = false) {
         if (static_cast<int>(positions_.extent(0)) != n_)
-            positions_ = tet_mesh::Points4<Memory>("positions", n_);  // zeroed once: the 4th column is padding (#47)
-        if (points)
-            detail::snap_positions(exec_, x, box_, positions_, state_.point);
-        else
-            detail::snap_positions(exec_, x, box_, positions_);
+            positions_ = tet_mesh::Points4<Memory>(  // every word, padding too, is written below
+                Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("positions")), n_);
+        const bool both = points && static_cast<int>(state_.point.extent(0)) == n_;
+        detail::snap_positions(exec_, x, box_, positions_, both ? state_.point : ep::Points<Memory>());
+        return both;
     }
 
     // Stage 2: the cell list (spatial grid) of positions p, for the neighbour search of the clipping.
