@@ -42,6 +42,24 @@ void snap_positions(const ExecSpace& exec, const X& x, const ep::Box& box,
         });
 }
 
+// The same, and point = the whole grid steps of each position, in one pass (#69). Quantising k * step gives k back
+// (ep::snap), so point equals what the repair's own pass (ep::snap of the positions) would write.
+// Used by: Mesh::snap from update (point = the repair's tet_repair_point).
+template <class ExecSpace, class X>
+void snap_positions(const ExecSpace& exec, const X& x, const ep::Box& box,
+                    const tet_mesh::Points4<typename ExecSpace::memory_space>& positions,
+                    const ep::Points<typename ExecSpace::memory_space>& point) {
+    const double unit = box.step;
+    Kokkos::parallel_for(
+        "voronoi::snap", Kokkos::RangePolicy<ExecSpace>(exec, 0, positions.extent(0)), KOKKOS_LAMBDA(int i) {
+            for (int a = 0; a < 3; ++a) {
+                const int k = ep::snap(x(i, a), box, a);
+                point(i, a) = k;
+                positions(i, a) = k * unit;
+            }
+        });
+}
+
 // The sum of the cell volumes, and the live tetrahedra of the first `count` slots (count >= cells).
 // Used by: Mesh::geometry, for the checks that the mesh fills the box once and numbers each edge once.
 template <class ExecSpace, class Volume, class Alive>
@@ -241,8 +259,8 @@ public:
         ++since_sort_;
         local_ = tet_local::Stats{};
         Kokkos::Timer timer;
-        snap(x);
-        tet_repair::move_screened(exec_, positions_, box_, tets_, state_);
+        snap(x, true);
+        tet_repair::move_screened(exec_, positions_, box_, tets_, state_, true);
         const tet_repair::Stats device = tet_repair::repair(exec_, tets_, state_, repair_rounds_);
         report.flips = device.flips23 + device.flips32;
         flips_since_sort_ += report.flips;
@@ -646,13 +664,17 @@ private:
         timer.reset();
     }
 
-    // Stage 1: positions_ = x snapped to the grid (reallocated if the count changed).
+    // Stage 1: positions_ = x quantised to the grid (reallocated if the count changed); with `points` also the repair's
+    // grid steps state_.point in the same pass (update, where the mesh and its repair state exist).
     // Used by: update, rebuild, clip.
     template <class X>
-    void snap(const X& x) {
+    void snap(const X& x, bool points = false) {
         if (static_cast<int>(positions_.extent(0)) != n_)
             positions_ = tet_mesh::Points4<Memory>("positions", n_);  // zeroed once: the 4th column is padding (#47)
-        detail::snap_positions(exec_, x, box_, positions_);
+        if (points)
+            detail::snap_positions(exec_, x, box_, positions_, state_.point);
+        else
+            detail::snap_positions(exec_, x, box_, positions_);
     }
 
     // Stage 2: the cell list (spatial grid) of positions p, for the neighbour search of the clipping.

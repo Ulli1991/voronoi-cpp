@@ -665,15 +665,16 @@ State<typename ExecSpace::memory_space> prepare(const ExecSpace& exec, const X& 
     return s;
 }
 
-// New positions x: snaps them, computes the circumcentres (m.centre) of the live tetrahedra (slivers exactly in a
-// second pass) and lists those that may need repair: a neighbour's far vertex inside or near the circumsphere, or
-// badly shaped. The margin covers the snapping; repair decides exactly.
-// Used by: voronoi::Mesh<3>::update, before repair.
+// New positions x: quantises them into s.point (unless `snapped`: the caller wrote s.point from the same positions in
+// its own pass), computes the circumcentres (m.centre) of the live tetrahedra (slivers exactly in a second pass) and
+// lists those that may need repair: a neighbour's far vertex inside or near the circumsphere, or badly shaped. The
+// margin covers the quantisation; repair decides exactly.
+// Used by: voronoi::Mesh<3>::update, before repair (snapped: one pass for positions and points, #69).
 template <class ExecSpace, class X>
 void move_screened(const ExecSpace& exec, const X& x, const ep::Box& box,
-                   const tet_mesh::Mesh<typename ExecSpace::memory_space>& m,
-                   State<typename ExecSpace::memory_space>& s) {
-    ep::snap(exec, x, box, s.point);
+                   const tet_mesh::Mesh<typename ExecSpace::memory_space>& m, State<typename ExecSpace::memory_space>& s,
+                   bool snapped = false) {
+    if (!snapped) ep::snap(exec, x, box, s.point);
     Kokkos::deep_copy(exec, s.counters, 0);
     const auto& st = s;
     const auto vertex = m.vertex;
