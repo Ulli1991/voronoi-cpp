@@ -3,8 +3,10 @@
 
 #include "device_memory.hpp"
 #include "support.hpp"
+#include "tet_pass_prototype.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -19,7 +21,6 @@
 #endif
 #if defined(VORONOI_VERTEX64)
 #include "vertex64_report.hpp"
-#include "tet_pass_prototype.hpp"
 #endif
 #if defined(KOKKOS_ENABLE_CUDA)
 #include <nvtx3/nvToolsExt.h>
