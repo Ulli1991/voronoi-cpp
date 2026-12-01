@@ -1354,6 +1354,37 @@ alike in job 32904683 and run in the same A100 job; 128³):
 
 CI's host steps on the branch (job 32839650): comments, format, the test suite with sanitizers off and on (24 of 24 each). clang-tidy's two findings (a lambda form, an integer division in the bench) were fixed and checked again in jobs 32893973 and 32894405: comments, format, the test and the luna-cpp comparison pass, and the linter is clean on the new sources.
 
+## One quantising pass (#69)
+
+Branch `issue-69-one-snap` (2026-11-30), from main b72df83. Every update quantises the caller's positions to the 2³⁰ grid twice: `voronoi::snap` writes them as doubles (whole grid steps times the step) and the repair's `exact_predicates::snap` derived the integer grid steps from those doubles. Now one pass writes both. Quantising k × step gives k back (exact_predicates_test), so the integer points are the same bits.
+
+**Speed of light.** The pass reads the positions (24 B/cell) and writes the double rows (32 B, padding included) and the integer rows (16 B): 72 B/cell, about 60 µs at 128³ at 80 % of the A100's DRAM bandwidth. Nsight Compute, 128³ jittered, 0.1 spacings, one A100 at 1305 MHz, a step's quantising kernels (µs; DRAM B/cell read + written):
+
+| | main | one pass (f7c2af0) | + padding written (e73c89d) | + a thread per coordinate (41b26d6) |
+|---|---|---|---|---|
+| `voronoi::snap` | 171; 53.5 + 33.1 | 252; 69.5 + 53.2 | 245; 31.2 + 45.6 | 112; 24.0 + 38.7 |
+| `exact_predicates::snap` | 93; 45.5 + 13.5 | | | |
+| both | 264; 146 | 252; 123 | 245; 77 | 112; 63 |
+
+Main's rows were written three words of four, so L2 read each 32-byte sector from DRAM before the write (the +32 and +16 B/cell of reads). Writing the zero padding removed those reads, but not the time: with a thread per row, each store instruction wrote 8- or 4-byte words 32 or 16 bytes apart, a sector per thread (43 % of DRAM bandwidth, 0.35 instructions per cycle). With a thread per coordinate, consecutive threads write consecutive words and each instruction writes whole sectors: 76 % of DRAM bandwidth. (Fewer bytes written than 48 B/cell: rows still in L2 when the kernel ends.) The same kernel serves `rebuild` and `clip`, 175 → 98 µs there.
+
+**Step** (job 33170735, gpu1, one A100 at 1305 MHz for all 57 samples, main against 41b26d6 alternating, jittered, ten steps three times; M cells/s, median of steps 2 to 10):
+
+| cells | spacings | main | 41b26d6 | ratio |
+|---|---|---|---|---|
+| 128³ | 0.03 | 282.8 | 291.3 | 1.030 |
+| 128³ | 0.1 | 175.7 | 177.6 | 1.011 |
+| 128³ | 0.3 | 91.7 | 90.8 | 0.990 |
+| 256³ | 0.03 | 380.1 | 391.1 | 1.029 |
+| 256³ | 0.1 | 265.1 | 269.2 | 1.015 |
+| 256³ | 0.3 | 145.7 | 146.0 | 1.003 |
+
+The saving, 0.15 ms per step at 128³, is the same at every spacing; at 0.3 (11 ms steps) it is within the spread of the runs. The first two parts alone (job 33168975, same setup): step +0.1 to +0.4 % (one pass) and +0.2 to +0.9 % (padding written).
+
+**Bits.** Geometry, faces and lists checksums equal to main on 105 of 105 steps (seven inputs, three spacings, five steps, 128³); every step equal to a fresh exact build (93 of 93, `--verify`); a gate compiled into a copy of `update()` (scripts/issue69_snap_check.inc) compared each update's integer points with a separate `exact_predicates::snap` pass over the positions: equal on 3027 updates (52.4 M points: the ctest suite on the A100 and the verified steps). The gate itself crashes in `mesh_cases.repro` (a null call in its own kernel, in that test binary only), so that group ran without it: it passes on the branch (A100 at f7c2af0, job 33169147: two runs give the same bits, and Cuda and Serial agree; host at 41b26d6, the CI job below). CI's host steps (job 33170736): comments, format, 24 of 24 tests with sanitizers off and on, clang-tidy clean on repair_test.cpp and mesh_test.cpp. Scripts: scripts/issue69_a100.sh, scripts/issue69_rows_a100.sh.
+
+**Main before and after the HIP merge** (job 33168975, same A100, 7da61fb against b72df83 alternating): the step within ±1 % at all six points (b72df83 / 7da61fb 0.991 to 1.003); the clipping (`rebuild`, warp kernel) 1.1 to 1.5 % slower on b72df83 on all eight cases (jittered, uniform, clustered, halo at 128³ and 256³; median of three each, e.g. 128³ jittered 49.3 → 49.8 ms, 256³ uniform 751 → 762 ms); the exact start (one bench run each, median of three starts inside it) from 12 % faster to 3 % slower on b72df83, scattered both ways (128³ jittered 93.1 → 82.0 ms, halo 164.5 → 169.1 ms). Checksums of the step (105 of 105), the start's tetrahedra and the clipping's rings equal.
+
 
 ## Removed, and where to find it
 
