@@ -980,17 +980,13 @@ Stats repair(const ExecSpace& exec, tet_mesh::Mesh<typename ExecSpace::memory_sp
         for (bool again = true; again;) {
             clear(counter::work);
             const detail::Round<Memory> finding{m, s, work, stuck, plans, freed, capacity, work_capacity};
-#if defined(VORONOI_NO_SPLIT_FIND)
-            Kokkos::parallel_for(
-                "tet_repair::find", Range(exec, 0, dirty_count), KOKKOS_LAMBDA(int i) { finding.find(i); });
-#else
-            // Split by certainty (#68): the filters decide nearly every test in a light kernel; the rest go exact.
+            // Split by certainty (#68): the filters decide nearly every test in a light kernel (71 registers instead
+            // of 160); the few tetrahedra they cannot decide go to the exact kernel.
             Kokkos::parallel_for(
                 "tet_repair::find", Range(exec, 0, dirty_count), KOKKOS_LAMBDA(int i) { finding.find_filtered(i); });
             Kokkos::parallel_for(
                 "tet_repair::find_exact", Range(exec, 0, dirty_count),
                 KOKKOS_LAMBDA(int i) { finding.find_exact(i); });
-#endif
             if (ahead) break;
             read();
             again = host(counter::work) > work_capacity;
@@ -1027,18 +1023,13 @@ Stats repair(const ExecSpace& exec, tet_mesh::Mesh<typename ExecSpace::memory_sp
                 if (unlist_in_plan && i < dirty_count) dirty(listed(i)) = 0;
                 if (unlist_in_plan && i == 0)
                     for (int k = counter::listed; k < counter::created; ++k) counters(k) = 0;
-#if defined(VORONOI_NO_SPLIT_PLAN)
-                if (i < counters(counter::work)) voting.plan(i, token | detail::priority(i, bits));
-            });
-#else
                 if (i < counters(counter::work)) voting.template plan<true>(i, token | detail::priority(i, bits));
             });
-        // Split by certainty (#68): the plans the filtered kernel could not decide, exactly.
+        // Split by certainty (#68): the plans the filtered kernel (70 registers instead of 96) could not decide.
         Kokkos::parallel_for(
             "tet_repair::plan_exact", Range(exec, 0, bound), KOKKOS_LAMBDA(int i) {
                 if (i < counters(counter::work)) voting.plan_exact(i, token | detail::priority(i, bits));
             });
-#endif
         const int free_top = s.free_count;
         const int count = s.count;
         Kokkos::parallel_for(

@@ -1419,6 +1419,39 @@ The saving, 0.15 ms per step at 128³, is the same at every spacing; at 0.3 (11 
 
 **Main before and after the HIP merge** (job 33168975, same A100, 7da61fb against b72df83 alternating): the step within ±1 % at all six points (b72df83 / 7da61fb 0.991 to 1.003); the clipping (`rebuild`, warp kernel) 1.1 to 1.5 % slower on b72df83 on all eight cases (jittered, uniform, clustered, halo at 128³ and 256³; median of three each, e.g. 128³ jittered 49.3 → 49.8 ms, 256³ uniform 751 → 762 ms); the exact start (one bench run each, median of three starts inside it) from 12 % faster to 3 % slower on b72df83, scattered both ways (128³ jittered 93.1 → 82.0 ms, halo 164.5 → 169.1 ms). Checksums of the step (105 of 105), the start's tetrahedra and the clipping's rings equal. The slower clipping is not the HIP port: between the two commits main also took the #64 closure check (merge 973dac6), measured at −0.6 to −1.7 % on the rebuild, which accounts for it (a bisect, job 33194604, was cancelled unrun).
 
+The A100 ctest of main c057c98 (with #69, without the gate): 24 of 24, `mesh_cases.repro` included (job 33200328).
+
+## Repair kernels split by certainty (#68)
+
+Branch `issue-68-repair-split` (2026-12-01), from main c057c98. The repair's `find` (which triangles fail the in-sphere test) and `plan` (which flip repairs a failing triangle) held the registers of their exact fallbacks: the 256-bit in-sphere determinant and the 128-bit orientation, which almost no thread runs. Capping the registers spilled (tried.md); here each kernel is split by certainty instead. The filtered kernel decides every test in double with the error bound of the exact predicates; a tetrahedron (`find`) or a work item (`plan`) with a test the filter cannot decide does nothing there and is marked (its `listed` or `work` entry stored as ~t). A second kernel runs the unchanged exact code on the marked entries alone. Decided filters give the exact answers, so the decisions, and the mesh, are those of main.
+
+**Today's kernels** (Nsight Compute, step 3 of `update()`, 128³ jittered, one A100 at 1305 MHz, kernels named by their Kokkos labels; jobs 33199873 main, 33201929 branch). Registers; warps active of the SM's maximum; time of the step's launches; DRAM read + written:
+
+| kernel | 0.03 spacings | 0.1 | 0.3 | registers | warps active (0.1) | DRAM B/cell (0.1) |
+|---|---|---|---|---|---|---|
+| main `find` | 0.266 ms | 0.719 | 1.965 | 160 | 16 % | 213 |
+| branch `find` + `find_exact` | 0.268 + 0.020 | 0.718 + 0.048 | 1.591 + 0.106 | 71, 168 | 39 %, 14 % | 288 + 3 |
+| main `plan` | 0.287 | 0.893 | 2.584 | 96 | 25 % | 216 |
+| branch `plan` + `plan_exact` | 0.281 + 0.019 | 0.719 + 0.038 | 2.225 + 0.082 | 70, 96 | 33 %, 20 % | 193 + 2 |
+| `apply` (unchanged) | 0.487 | 1.357 | 3.910 | 72 | 36 % | 267 |
+
+The issue's 152 and 168 registers were those of 2026-11-12; `plan` had come down to 96 since (tried.md, levers 1b and 1c). All of these kernels are latency-bound (long-scoreboard stalls 68 to 85 % of the active warps) and run at 0.4 to 0.6 TB/s. More warps in flight do not turn that into bandwidth: the filtered `find` reads 35 % more from DRAM (as lever 1e did) and gains only at 0.3 spacings, and `apply`, at 72 registers and 36 % warps active, is no faster per byte than `find` was at 160. The exact kernels cost a launch and a read of the list (0.02 to 0.1 ms).
+
+**Step** (jobs 33202109 and 33202734, gpu1, 1305 MHz for all samples; main against the branch alternating, jittered, six steps a run; M cells/s, the median of steps 2 to 6 over six runs, 30 steps):
+
+| cells | spacings | main | branch | ratio | `find` split alone | `plan` split alone |
+|---|---|---|---|---|---|---|
+| 128³ | 0.03 | 294.4 | 295.5 | 1.004 | 1.008 | 0.992 |
+| 128³ | 0.1 | 181.2 | 183.9 | 1.015 | 1.002 | 1.003 |
+| 128³ | 0.3 | 81.7 | 84.1 | 1.029 | 1.009 | 0.991 |
+| 256³ | 0.03 | 395.9 | 395.6 | 0.999 | 0.999 | 0.996 |
+| 256³ | 0.1 | 275.6 | 276.6 | 1.003 | 1.001 | 0.991 |
+| 256³ | 0.3 | 151.0 | 153.5 | 1.017 | 1.007 | 0.994 |
+
+(The two "alone" columns are builds with one of the two splits, first job only, ten steps each.) With `update_cells()` the ratios are 1.003 / 1.011 / 1.025 (128³) and 1.000 / 1.003 / 1.014 (256³). `find` and `plan` are 8, 14 and 18 % of the step at 0.03, 0.1 and 0.3 spacings (128³), so the split cannot give more than a few per cent; it gives most where the step flips most.
+
+**Bits** (job 33202733): geometry, faces and lists checksums equal to main on 84 of 84 steps (seven inputs, three spacings, four steps, 128³); 36 of 36 steps equal to a fresh exact build (`--verify`, jittered, clustered, halo, lattice, 64³). ctest on the A100: 24 of 24 (job 33202112). Builds on a CPU node (scripts/issue68_build.sh), A100 jobs of 15 minutes (scripts/issue68_a100.sh).
+
 
 ## Removed, and where to find it
 
