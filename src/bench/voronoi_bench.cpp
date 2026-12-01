@@ -315,6 +315,39 @@ int rebuild(const std::vector<std::string>& args, const Box& box, bool check, in
                   << "\n";
         failures += check_cells(cells, x, std::cout, box);
     }
+    // #72: REPRO_RUNS=k builds k more times and prints each checksum; REPRO_DUMP=prefix writes the per-cell status,
+    // counts, volume and centroid of the last build (prefix.warp) and of an all-exact build (prefix.exact), by id.
+    if (const char* runs = std::getenv("REPRO_RUNS")) {
+        auto dump = [&](const shell_voronoi::Cells<Memory>& c, const std::string& path) {
+            const auto status = to_host(c.status);
+            const auto face_count = to_host(c.face_count);
+            const auto owned = to_host(c.owned_count);
+            const auto volume = to_host(c.volume);
+            const auto centroid = to_host(c.centroid);
+            std::ofstream out(path, std::ios::binary);
+            for (int i = 0; i < n; ++i) {
+                const int counts[3] = {status(i), face_count(i), owned(i)};
+                const double geometry[4] = {volume(i), centroid(i, 0), centroid(i, 1), centroid(i, 2)};
+                out.write(reinterpret_cast<const char*>(counts), sizeof counts);
+                out.write(reinterpret_cast<const char*>(geometry), sizeof geometry);
+            }
+        };
+        for (int r = 0; r < std::atoi(runs); ++r) {
+            shell_voronoi::construct_warp(exec, grid, cells, same_bits);
+            exec.fence();
+            std::cout << "repro: run=" << r << " clip_checksum=" << clip_checksum(cells)
+                      << " clip_topology=" << clip_checksum(cells, true) << " unclosed=" << cells.unclosed_cells()
+                      << "\n";
+        }
+        if (const char* prefix = std::getenv("REPRO_DUMP")) {
+            dump(cells, std::string(prefix) + ".warp");
+            shell_voronoi::Cells<Memory> exact(n, false);
+            shell_voronoi::construct(exec, grid, exact, {}, true);
+            exec.fence();
+            std::cout << "repro: exact clip_checksum=" << clip_checksum(exact) << "\n";
+            dump(exact, std::string(prefix) + ".exact");
+        }
+    }
 #if defined(VORONOI_VERTEX64)
     v64.clear();
     shell_voronoi::construct_warp(exec, grid, cells, same_bits);
