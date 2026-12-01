@@ -530,6 +530,12 @@ __device__ inline int clip(PolyhedronOf<V>& c, int& planes, Mask<V>& live, doubl
     if constexpr (checked)
         if (any(past)) return degenerate;
     sync_lanes();
+    // A plane twice on the hole (degenerate input) has two new vertices racing for its start or end: the cell is
+    // degenerate whichever lane wrote last, and is built again (#72; the per-thread kernel checks the same).
+    bool doubled = false;
+    for (int k = 0; k < per_lane; ++k)
+        if (made[k]) doubled |= c.starts[a[k]] != l + k * lanes || c.ends[b[k]] != l + k * lanes;
+    if (any(doubled)) return degenerate;
     // Across (a, b) is u, across (b, plane) the new vertex whose hole edge starts at b, across (plane, a) the one whose
     // hole edge ends at a.
     for (int k = 0; k < per_lane; ++k)
@@ -989,11 +995,15 @@ struct Kernel {
 
         // Faces: lane l walks planes l and l + 32, each from the vertex whose next neighbour has the least id. The
         // ring starts at that neighbour, and the bits of area and centroid do not depend on slots (#46).
+        // Two vertices of a face can have the same next neighbour on degenerate input (a plane of that particle twice,
+        // #48); the lowest slot among them starts the face, so no two lanes race for it (#72). `lowest` lives in
+        // c.side, free until the ring output.
         std::uint32_t* const least = c.crossing;
+        auto* const lowest = reinterpret_cast<std::uint32_t*>(c.side);
         for (int k = 0; k < per_lane; ++k)
             if (l + k * lanes < planes) {
                 least[l + k * lanes] = ~0u;
-                c.first[l + k * lanes] = none;
+                lowest[l + k * lanes] = ~0u;
             }
         sync_lanes();
         for (int k = 0; k < per_lane; ++k)
@@ -1008,7 +1018,13 @@ struct Kernel {
                 const std::uint32_t corner = c.corner[l + k * lanes];
                 for (int e = 0; e < 3; ++e)
                     if (std::uint32_t(c.neighbour[byte(corner, (e + 2) % 3)]) == least[byte(corner, e)])
-                        c.first[byte(corner, e)] = static_cast<std::uint8_t>(l + k * lanes);
+                        atomicMin(&lowest[byte(corner, e)], std::uint32_t(l + k * lanes));
+            }
+        sync_lanes();
+        for (int k = 0; k < per_lane; ++k)
+            if (l + k * lanes < planes) {
+                const std::uint32_t slot = lowest[l + k * lanes];
+                c.first[l + k * lanes] = slot == ~0u ? none : static_cast<std::uint8_t>(slot);
             }
         sync_lanes();
 
