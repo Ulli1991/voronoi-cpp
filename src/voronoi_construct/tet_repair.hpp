@@ -92,12 +92,8 @@ KOKKOS_INLINE_FUNCTION int at_particle(const int (&v)[4], const int (&a)[4], int
     return v[0] == x ? a[0] : v[1] == x ? a[1] : v[2] == x ? a[2] : a[3];
 }
 
-// Whether candidate c of triangle t|u (t = (a, f), far the particle of u that t lacks) is a valid flip, and if so the
-// flip packed in p: c = 0 the 2->3 flip, valid when segment a-far crosses the triangle (the three new tetrahedra share
-// one orientation); c = 1, 2, 3 the 3->2 flip around edge p-q = (f[c - 1], f[c % 3]), valid when exactly three
-// tetrahedra, u among them, share the edge and p and q lie on opposite sides of the triangle of their other particles.
-// Filtered: orientations by the double filter alone (no 128-bit arithmetic in the kernel); one it cannot decide sets
-// `undecided` and the answer is void. Used by: plan.
+// ep::orient(point, v); Filtered: by the double filter alone (no 128-bit arithmetic in the kernel), and an orientation
+// it cannot decide sets `undecided` (the caller's answer is then void). Used by: candidate.
 template <bool Filtered, class Point>
 KOKKOS_INLINE_FUNCTION int orientation(const Point& point, const int* v, bool& undecided) {
     if constexpr (!Filtered) {
@@ -108,6 +104,12 @@ KOKKOS_INLINE_FUNCTION int orientation(const Point& point, const int* v, bool& u
         return o == ep::undecided ? 0 : o;
     }
 }
+
+// Whether candidate c of triangle t|u (t = (a, f), far the particle of u that t lacks) is a valid flip, and if so the
+// flip packed in p: c = 0 the 2->3 flip, valid when segment a-far crosses the triangle (the three new tetrahedra share
+// one orientation); c = 1, 2, 3 the 3->2 flip around edge p-q = (f[c - 1], f[c % 3]), valid when exactly three
+// tetrahedra, u among them, share the edge and p and q lie on opposite sides of the triangle of their other particles.
+// Filtered: void when `undecided` is set (see orientation). Used by: plan.
 template <bool Filtered, class Mesh, class Point>
 KOKKOS_INLINE_FUNCTION bool candidate(const Mesh& m, const Point& point, int t, int u, int a, int far,
                                       const int (&f)[3], int c, Packed& s, bool& undecided) {
@@ -145,7 +147,8 @@ KOKKOS_INLINE_FUNCTION bool candidate(const Mesh& m, const Point& point, int t, 
     // The new tetrahedra (p, o) and (q, o) are flat exactly when p or q lies in the plane of o, and their orientations
     // are minus those of (o, p) and (o, q): two tests decide all four.
     const int side_p[4] = {o[0], o[1], o[2], p}, side_q[4] = {o[0], o[1], o[2], q};
-    const int sp = orientation<Filtered>(point, side_p, undecided), sq = orientation<Filtered>(point, side_q, undecided);
+    const int sp = orientation<Filtered>(point, side_p, undecided),
+              sq = orientation<Filtered>(point, side_q, undecided);
     s = {Packed::flip32, {t, r1, r2}, {p, q, o[0], o[1], o[2]}};
     return sp != 0 && sq != 0 && sp * sq < 0;
 }
@@ -985,8 +988,7 @@ Stats repair(const ExecSpace& exec, tet_mesh::Mesh<typename ExecSpace::memory_sp
             Kokkos::parallel_for(
                 "tet_repair::find", Range(exec, 0, dirty_count), KOKKOS_LAMBDA(int i) { finding.find_filtered(i); });
             Kokkos::parallel_for(
-                "tet_repair::find_exact", Range(exec, 0, dirty_count),
-                KOKKOS_LAMBDA(int i) { finding.find_exact(i); });
+                "tet_repair::find_exact", Range(exec, 0, dirty_count), KOKKOS_LAMBDA(int i) { finding.find_exact(i); });
             if (ahead) break;
             read();
             again = host(counter::work) > work_capacity;
