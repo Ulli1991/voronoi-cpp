@@ -19,6 +19,7 @@
 #endif
 #if defined(VORONOI_VERTEX64)
 #include "vertex64_report.hpp"
+#include "tet_pass_prototype.hpp"
 #endif
 #if defined(KOKKOS_ENABLE_CUDA)
 #include <nvtx3/nvToolsExt.h>
@@ -648,6 +649,72 @@ void closure(const Mesh& mesh, int s, double spacing) {
     std::cout << "closure: step=" << s << " ms=" << ms << " worst=" << worst / (spacing * spacing) << "\n";
 }
 
+// --tetpass (issue #67): the tetrahedron-centric pass (tet_pass_prototype.hpp) on the mesh of the last step, timed
+// (median of 7, one more in the NVTX range "tetpass") and compared with the mesh's faces and cells.
+// Used by: step.
+void tet_pass_bench(const Mesh& mesh, const Box& box, int n, double spacing) {
+    const Exec exec;
+    const auto& m = mesh.tetrahedra();
+    const auto& st = mesh.repair_state();
+    const int count = st.count, faces = mesh.faces();
+    const auto map = tet_pass::edge_faces(exec, m, count, faces);
+    const Kokkos::View<const int* [6], Kokkos::LayoutRight, Memory> edge_face = map;
+    const Kokkos::View<const char*, Memory> alive = st.alive;
+    int unmapped = 0;
+    Kokkos::parallel_reduce(
+        "bench::tetpass_unmapped", Kokkos::RangePolicy<Exec>(0, count),
+        KOKKOS_LAMBDA(int t, int& u) {
+            if (!alive(t)) return;
+            for (int e = 0; e < 6; ++e) u += edge_face(t, e) < 0;
+        },
+        unmapped);
+    tet_pass::Sums<Memory> sums{Kokkos::View<double* [8], Kokkos::LayoutRight, Memory>("tetpass_face", faces),
+                                Kokkos::View<double* [4], Kokkos::LayoutRight, Memory>("tetpass_cell", n),
+                                Kokkos::View<std::uint8_t*, Memory>("tetpass_dirty", count)};
+    const auto x = mesh.positions();
+    const double snap_move = box.step * 1.7320508075688772;
+    auto pass = [&] { tet_pass::run(exec, x, box, m, alive, count, edge_face, sums, snap_move); };
+    const double ms = median_ms(7, pass);
+    {
+        const Phase phase("tetpass");
+        pass();
+    }
+    exec.fence();
+    // Against the mesh: face areas relative to the face's area, centroids and cell centroids in spacings, volumes
+    // relative to the mean cell volume.
+    const auto face = to_host(sums.face);
+    const auto cell = to_host(sums.cell);
+    const auto area = to_host(mesh.area());
+    const auto centroid = to_host(mesh.face_centroid());
+    const auto volume = to_host(mesh.volume());
+    const auto cell_centroid = to_host(mesh.centroid());
+    double area_rel = 0, centroid_err = 0, volume_rel = 0, cell_centroid_err = 0, total = 0;
+    long long flipped = 0;
+    const double mean_volume = box.volume() / n;
+    for (int f = 0; f < faces; ++f) {
+        const double ax = area(f, 0), ay = area(f, 1), az = area(f, 2);
+        const double norm = std::sqrt(ax * ax + ay * ay + az * az);
+        const double dx = face(f, 0) - ax, dy = face(f, 1) - ay, dz = face(f, 2) - az;
+        flipped += face(f, 0) * ax + face(f, 1) * ay + face(f, 2) * az < 0;
+        if (norm > 1e-6 * spacing * spacing) area_rel = std::max(area_rel, std::sqrt(dx * dx + dy * dy + dz * dz) / norm);
+        if (face(f, 6) != 0 && norm > 1e-6 * spacing * spacing)
+            for (int a = 0; a < 3; ++a)
+                centroid_err = std::max(centroid_err, std::abs(face(f, 3 + a) / face(f, 6) - centroid(f, a)) / spacing);
+    }
+    for (int i = 0; i < n; ++i) {
+        total += cell(i, 0);
+        volume_rel = std::max(volume_rel, std::abs(cell(i, 0) - volume(i)) / mean_volume);
+        for (int a = 0; a < 3; ++a)
+            cell_centroid_err =
+                std::max(cell_centroid_err, std::abs(cell(i, 1 + a) / cell(i, 0) - cell_centroid(i, a)) / spacing);
+    }
+    std::cout << "tetpass: ms=" << ms << " Mcells_s=" << n / ms / 1e3 << " tets=" << count << " faces=" << faces
+              << " unmapped_edges=" << unmapped << " flipped_faces=" << flipped << " area_max_rel=" << area_rel
+              << " face_centroid_max_spacings=" << centroid_err << " volume_max_rel=" << volume_rel
+              << " cell_centroid_max_spacings=" << cell_centroid_err << " total_volume=" << total / box.volume()
+              << "\n";
+}
+
 // The `step` mode: build the mesh, then `steps` times advect the points, Mesh::update and update_cells, timing the
 // phases. args: step <n> <distribution> <displacement in spacings> [steps]. Returns the failure count (--verify).
 // Used by: main.
@@ -809,6 +876,7 @@ int step(const std::vector<std::string>& args, const Box& box, bool verify, bool
     }
     DeviceMemory<Memory>::phase("steps", n);
     KernelTimes::report(steps - 1, n);
+    if (flag_given("--tetpass")) tet_pass_bench(mesh, box, n, spacing);
     if (!dump.empty()) dump_cells(mesh, label, dump);
     {  // A rebuild of the last positions in the order the run left them (and its re-sort, if the layout has one).
         voronoi::Timings t;
