@@ -80,7 +80,8 @@ namespace detail {
 // f1, f2} for 2->3 (old t, u; new: a, far, f[e], f[e + 1]) or {p, q, o0, o1, o2} for 3->2 (old: the three around edge
 // p-q; new: p or q, o0, o1, o2). Used by: State::plans; plan, repair (plan and apply steps).
 struct Packed {
-    enum Kind : int { none = 0, flip23 = 2, flip32 = 3, unflippable = -1, rejected = -2 };
+    // deferred: a filtered plan met an orientation its double filter could not decide; the exact pass plans it.
+    enum Kind : int { none = 0, flip23 = 2, flip32 = 3, unflippable = -1, rejected = -2, deferred = -3 };
     int kind;
     int old[3];
     int v[5];
@@ -95,15 +96,26 @@ KOKKOS_INLINE_FUNCTION int at_particle(const int (&v)[4], const int (&a)[4], int
 // flip packed in p: c = 0 the 2->3 flip, valid when segment a-far crosses the triangle (the three new tetrahedra share
 // one orientation); c = 1, 2, 3 the 3->2 flip around edge p-q = (f[c - 1], f[c % 3]), valid when exactly three
 // tetrahedra, u among them, share the edge and p and q lie on opposite sides of the triangle of their other particles.
-// Used by: plan.
-template <class Mesh, class Point>
+// Filtered: orientations by the double filter alone (no 128-bit arithmetic in the kernel); one it cannot decide sets
+// `undecided` and the answer is void. Used by: plan.
+template <bool Filtered, class Point>
+KOKKOS_INLINE_FUNCTION int orientation(const Point& point, const int* v, bool& undecided) {
+    if constexpr (!Filtered) {
+        return ep::orient(point, v);
+    } else {
+        const int o = ep::orient_filter(point, v);
+        undecided |= o == ep::undecided;
+        return o == ep::undecided ? 0 : o;
+    }
+}
+template <bool Filtered, class Mesh, class Point>
 KOKKOS_INLINE_FUNCTION bool candidate(const Mesh& m, const Point& point, int t, int u, int a, int far,
-                                      const int (&f)[3], int c, Packed& s) {
+                                      const int (&f)[3], int c, Packed& s, bool& undecided) {
     if (c == 0) {
         int positive = 0, negative = 0;
         for (int e = 0; e < 3; ++e) {
             const int n[4] = {a, far, f[e], f[(e + 1) % 3]};
-            const int o = ep::orient(point, n);
+            const int o = orientation<Filtered>(point, n, undecided);
             positive += o > 0;
             negative += o < 0;
         }
@@ -133,7 +145,7 @@ KOKKOS_INLINE_FUNCTION bool candidate(const Mesh& m, const Point& point, int t, 
     // The new tetrahedra (p, o) and (q, o) are flat exactly when p or q lies in the plane of o, and their orientations
     // are minus those of (o, p) and (o, q): two tests decide all four.
     const int side_p[4] = {o[0], o[1], o[2], p}, side_q[4] = {o[0], o[1], o[2], q};
-    const int sp = ep::orient(point, side_p), sq = ep::orient(point, side_q);
+    const int sp = orientation<Filtered>(point, side_p, undecided), sq = orientation<Filtered>(point, side_q, undecided);
     s = {Packed::flip32, {t, r1, r2}, {p, q, o[0], o[1], o[2]}};
     return sp != 0 && sq != 0 && sp * sq < 0;
 }
@@ -196,8 +208,10 @@ KOKKOS_INLINE_FUNCTION bool closes32(const M& m, const int (&old)[3], int p, int
 // Plan the repair of triangle t|u, t's face opposite corner k, which fails the local Delaunay test (the find step
 // decided it on the same positions): the first candidate (2->3, then the 3->2 flips around the triangle's three edges)
 // that is valid and closes its cavity; else unflippable (none valid) or rejected (none of the valid ones closes). The
-// search and the check are loops a warp runs together, not one copy per candidate. Used by: repair (plan step).
-template <class Mesh, class Point>
+// search and the check are loops a warp runs together, not one copy per candidate. Filtered: orientations by the double
+// filter only, and `deferred` at the first it cannot decide (the exact pass plans that triangle again, from scratch).
+// Used by: repair (plan step, filtered and exact).
+template <bool Filtered = false, class Mesh, class Point>
 KOKKOS_INLINE_FUNCTION Packed plan(const Mesh& m, const Point& point, int t, int k, int u) {
     Packed s{Packed::none, {-1, -1, -1}, {0, 0, 0, 0, 0}};
     const int T[4] = {m.vertex(t, 0), m.vertex(t, 1), m.vertex(t, 2), m.vertex(t, 3)};
@@ -206,7 +220,7 @@ KOKKOS_INLINE_FUNCTION Packed plan(const Mesh& m, const Point& point, int t, int
     int f[3];
     tet_mesh::sorted_face(T, k, f);
     const int a = k == 0 ? T[0] : k == 1 ? T[1] : k == 2 ? T[2] : T[3];
-    bool rejected = false;
+    bool rejected = false, undecided = false;
     for (int from = 0; from < 4;) {
         int c = from;
         Packed p{};
@@ -214,7 +228,11 @@ KOKKOS_INLINE_FUNCTION Packed plan(const Mesh& m, const Point& point, int t, int
 #pragma unroll 1
 #endif
         for (; c < 4; ++c)
-            if (candidate(m, point, t, u, a, far, f, c, p)) break;
+            if (candidate<Filtered>(m, point, t, u, a, far, f, c, p, undecided) || undecided) break;
+        if (undecided) {
+            s.kind = Packed::deferred;
+            return s;
+        }
         if (c == 4) break;
         const bool two = p.kind == Packed::flip23;
         const int old[3] = {p.old[0], p.old[1], p.old[2]}, o[3] = {p.v[2], p.v[3], p.v[4]};
@@ -429,12 +447,70 @@ struct Round {
         }
     }
 
-    // 2-3. Plan work item i and vote with `vote` on the tetrahedra it rewrites and their neighbours.
+    // 1, filtered (#68): find(i) with the double filters only, so the kernel holds no 128- or 256-bit arithmetic. A
+    // tetrahedron with a test the filters cannot decide does nothing here: listed(i) is set to ~t and find_exact
+    // runs find(i) on it. Decided tests give the exact answers, so the work list holds the same triangles as find's.
+    KOKKOS_FORCEINLINE_FUNCTION void find_filtered(int i) const {
+        const int t = st.listed(i);
+        if (!st.alive(t)) return;
+        const auto& point = st.point;
+        const int v[4] = {m.vertex(t, 0), m.vertex(t, 1), m.vertex(t, 2), m.vertex(t, 3)};
+        const ep::Offset o[4] = {
+            {0, 0, 0}, ep::offset(point, v[0], v[1]), ep::offset(point, v[0], v[2]), ep::offset(point, v[0], v[3])};
+        const int orientation = ep::orient_filter(o[1], o[2], o[3]);
+        bool undecided = orientation == ep::undecided;
+        int failing = 0;  // bit k: the triangle opposite corner k fails
+        for (int k = 0; k < 4 && !undecided; ++k) {
+            const int u = m.adjacent(t, k);
+            if (u < 0 || (st.dirty(u) && u < t)) continue;
+            int far = -1;
+            for (int j = 0; j < 4; ++j) {
+                const int w = m.vertex(u, j);
+                if (far < 0 && w != v[0] && w != v[1] && w != v[2] && w != v[3]) far = w;
+            }
+            if (far < 0) continue;
+            const int inside = ep::in_sphere_filter(point, v, o, far);
+            undecided = inside < 0;
+            failing |= (inside > 0) << k;
+        }
+        if (undecided) {
+            st.listed(i) = ~t;
+            return;
+        }
+        if (orientation < 0) list_stuck(st.counters, stuck, t, inverted);
+        const int fails = (failing & 1) + (failing >> 1 & 1) + (failing >> 2 & 1) + (failing >> 3 & 1);
+        if (fails == 0) return;
+        int at = tet_mesh::claim(&st.counters(counter::work), fails);
+        for (int k = 0; k < 4; ++k)
+            if (failing >> k & 1) {
+                if (at < work_capacity) {
+                    work(at, 0) = t;
+                    work(at, 1) = k;
+                }
+                ++at;
+            }
+    }
+    // The tetrahedra find_filtered left (listed ~t): listed back to t, then find(i). Used by: repair (find step).
+    KOKKOS_FORCEINLINE_FUNCTION void find_exact(int i) const {
+        const int marked = st.listed(i);
+        if (marked >= 0) return;
+        st.listed(i) = ~marked;
+        find(i);
+    }
+
+    // 2-3. Plan work item i and vote with `vote` on the tetrahedra it rewrites and their neighbours. Filtered (#68):
+    // orientations by the double filter only; a plan it cannot decide does nothing (no plan, no vote, no stuck entry)
+    // and marks work(i, 0) as ~t for plan_exact.
+    template <bool Filtered = false>
     KOKKOS_FORCEINLINE_FUNCTION void plan(int i, unsigned vote) const {
         const int t = work(i, 0), k = work(i, 1);
         Packed p{Packed::none, {-1, -1, -1}, {0, 0, 0, 0, 0}};
         const int u = m.adjacent(t, k);
-        if (st.alive(t) && u >= 0 && st.alive(u)) p = detail::plan(m, st.point, t, k, u);
+        if (st.alive(t) && u >= 0 && st.alive(u)) p = detail::plan<Filtered>(m, st.point, t, k, u);
+        if (Filtered && p.kind == Packed::deferred) {
+            work(i, 0) = ~t;
+            return;
+        }
         plans(i) = p;
         if (p.kind < 0) list_stuck(st.counters, stuck, t, p.kind == Packed::rejected ? rejected : k);
         if (p.kind <= 0) return;  // never votes, so it cannot block other flips
@@ -447,6 +523,13 @@ struct Round {
                 if (w >= 0) Kokkos::atomic_max(&st.lock(w), vote);
             }
         }
+    }
+    // The work items plan<true> left (work(i, 0) = ~t): t back, then the exact plan. Used by: repair (plan step).
+    KOKKOS_FORCEINLINE_FUNCTION void plan_exact(int i, unsigned vote) const {
+        const int marked = work(i, 0);
+        if (marked >= 0) return;
+        work(i, 0) = ~marked;
+        plan(i, vote);
     }
 
     // 4. Apply plan i if it won every vote; losers stay dirty for the next round. Slots: the old ones, then a free one
@@ -897,8 +980,17 @@ Stats repair(const ExecSpace& exec, tet_mesh::Mesh<typename ExecSpace::memory_sp
         for (bool again = true; again;) {
             clear(counter::work);
             const detail::Round<Memory> finding{m, s, work, stuck, plans, freed, capacity, work_capacity};
+#if defined(VORONOI_NO_SPLIT_FIND)
             Kokkos::parallel_for(
                 "tet_repair::find", Range(exec, 0, dirty_count), KOKKOS_LAMBDA(int i) { finding.find(i); });
+#else
+            // Split by certainty (#68): the filters decide nearly every test in a light kernel; the rest go exact.
+            Kokkos::parallel_for(
+                "tet_repair::find", Range(exec, 0, dirty_count), KOKKOS_LAMBDA(int i) { finding.find_filtered(i); });
+            Kokkos::parallel_for(
+                "tet_repair::find_exact", Range(exec, 0, dirty_count),
+                KOKKOS_LAMBDA(int i) { finding.find_exact(i); });
+#endif
             if (ahead) break;
             read();
             again = host(counter::work) > work_capacity;
@@ -935,8 +1027,18 @@ Stats repair(const ExecSpace& exec, tet_mesh::Mesh<typename ExecSpace::memory_sp
                 if (unlist_in_plan && i < dirty_count) dirty(listed(i)) = 0;
                 if (unlist_in_plan && i == 0)
                     for (int k = counter::listed; k < counter::created; ++k) counters(k) = 0;
+#if defined(VORONOI_NO_SPLIT_PLAN)
                 if (i < counters(counter::work)) voting.plan(i, token | detail::priority(i, bits));
             });
+#else
+                if (i < counters(counter::work)) voting.template plan<true>(i, token | detail::priority(i, bits));
+            });
+        // Split by certainty (#68): the plans the filtered kernel could not decide, exactly.
+        Kokkos::parallel_for(
+            "tet_repair::plan_exact", Range(exec, 0, bound), KOKKOS_LAMBDA(int i) {
+                if (i < counters(counter::work)) voting.plan_exact(i, token | detail::priority(i, bits));
+            });
+#endif
         const int free_top = s.free_count;
         const int count = s.count;
         Kokkos::parallel_for(

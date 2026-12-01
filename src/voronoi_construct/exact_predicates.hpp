@@ -208,16 +208,50 @@ KOKKOS_INLINE_FUNCTION double det3_float(const Offset& a, const Offset& b, const
     return ax * m0 - ay * m1 + az * m2;
 }
 
-// Sign of the orientation of (o, a, b, c) given as offsets from o.
-// Used by: orient(Points, v), tet_flips, tet_start.
-KOKKOS_INLINE_FUNCTION int orient(const Offset& a, const Offset& b, const Offset& c) {
+// What a filter returns when the double evaluation cannot decide a sign (orient_filter).
+constexpr int undecided = 2;
+
+// The orientation of (o, a, b, c) by the double filter alone: 1, -1, or `undecided` (a flat tetrahedron is always
+// undecided). A decided sign is the exact one. Used by: orient, in_sphere_filter, tet_repair (filtered passes).
+KOKKOS_INLINE_FUNCTION int orient_filter(const Offset& a, const Offset& b, const Offset& c) {
     double permanent;
     const double d = det3_float(a, b, c, permanent);
     const double bound = 8 * epsilon * permanent;
-    if (d > bound) return 1;
-    if (d < -bound) return -1;
+    return d > bound ? 1 : d < -bound ? -1 : undecided;
+}
+
+// Sign of the orientation of (o, a, b, c) given as offsets from o.
+// Used by: orient(Points, v), tet_flips, tet_start.
+KOKKOS_INLINE_FUNCTION int orient(const Offset& a, const Offset& b, const Offset& c) {
+    const int filtered = orient_filter(a, b, c);
+    if (filtered != undecided) return filtered;
     const i128 exact = det3(a, b, c);
     return exact > 0 ? 1 : exact < 0 ? -1 : 0;
+}
+
+// The sign of the in-sphere determinant D = det [1 p_i |p_i|^2] of the frame (0, a, b, c, e) by the double filter
+// alone: 1, -1, or 0 when it cannot decide. Used by: in_sphere, in_sphere_filter.
+KOKKOS_INLINE_FUNCTION int lift_filter(const Offset& a, const Offset& b, const Offset& c, const Offset& e) {
+    auto lift_float = [](const Offset& x) {
+        return double(x[0]) * double(x[0]) + double(x[1]) * double(x[1]) + double(x[2]) * double(x[2]);
+    };
+    double pa, pb, pc, pe;
+    const double ta = det3_float(b, c, e, pa), tb = det3_float(a, c, e, pb), tc = det3_float(a, b, e, pc),
+                 te = det3_float(a, b, c, pe);
+    const double la = lift_float(a), lb = lift_float(b), lc = lift_float(c), le = lift_float(e);
+    const double value = -la * ta + lb * tb - lc * tc + le * te;
+    const double bound = 20 * epsilon * (la * pa + lb * pb + lc * pc + le * pe);
+    return value > bound ? 1 : value < -bound ? -1 : 0;
+}
+
+// in_sphere by the double filters alone: 1 inside, 0 outside, -1 undecided (then in_sphere decides exactly, with the
+// same answer whenever this one decides). Used by: in_sphere_filter(Points, ...), tet_repair (filtered find).
+KOKKOS_INLINE_FUNCTION int in_sphere_filter(const Offset* p) {
+    const Offset a = minus(p[1], p[0]), b = minus(p[2], p[0]), c = minus(p[3], p[0]), e = minus(p[4], p[0]);
+    const int o = orient_filter(a, b, c);
+    if (o == undecided) return -1;
+    const int d = lift_filter(a, b, c, e);
+    return d == 0 ? -1 : d * o < 0;
 }
 
 // Whether p[4] lies inside the circumsphere of tetrahedron p[0..3] (any orientation, not flat), in one frame; id are
@@ -227,20 +261,7 @@ KOKKOS_INLINE_FUNCTION bool in_sphere(const Offset* p, const int* id) {
     // D = det [1 p_i |p_i|^2] over the five points; e inside means sign(D) = -orientation.
     const Offset a = minus(p[1], p[0]), b = minus(p[2], p[0]), c = minus(p[3], p[0]), e = minus(p[4], p[0]);
     const int o = orient(a, b, c);
-    int d = 0;
-    {
-        auto lift_float = [](const Offset& x) {
-            return double(x[0]) * double(x[0]) + double(x[1]) * double(x[1]) + double(x[2]) * double(x[2]);
-        };
-        double pa, pb, pc, pe;
-        const double ta = det3_float(b, c, e, pa), tb = det3_float(a, c, e, pb), tc = det3_float(a, b, e, pc),
-                     te = det3_float(a, b, c, pe);
-        const double la = lift_float(a), lb = lift_float(b), lc = lift_float(c), le = lift_float(e);
-        const double value = -la * ta + lb * tb - lc * tc + le * te;
-        const double bound = 20 * epsilon * (la * pa + lb * pb + lc * pc + le * pe);
-        if (value > bound) d = 1;
-        if (value < -bound) d = -1;
-    }
+    int d = lift_filter(a, b, c, e);
     if (d == 0) {
         Wide w;
         add_product(w, det3(b, c, e), -lift(a));
@@ -324,6 +345,19 @@ KOKKOS_INLINE_FUNCTION bool in_sphere(const P& point, const int* v, const Offset
     const Offset p[5] = {o[0], o[1], o[2], o[3], offset(point, v[0], e)};
     const int id[5] = {v[0], v[1], v[2], v[3], e};
     return in_sphere(p, id);
+}
+
+// The same by the double filters alone: 1 inside, 0 outside, -1 undecided. Used by: tet_repair (filtered find).
+template <class P>
+KOKKOS_INLINE_FUNCTION int in_sphere_filter(const P& point, const int* v, const Offset* o, int e) {
+    const Offset p[5] = {o[0], o[1], o[2], o[3], offset(point, v[0], e)};
+    return in_sphere_filter(p);
+}
+
+// orient(point, v) by the double filter alone: 1, -1 or `undecided`. Used by: tet_repair (filtered plan).
+template <class P>
+KOKKOS_INLINE_FUNCTION int orient_filter(const P& point, const int* v) {
+    return orient_filter(offset(point, v[0], v[1]), offset(point, v[0], v[2]), offset(point, v[0], v[3]));
 }
 
 // The same, computing the offsets of v's corners from v[0] itself.
