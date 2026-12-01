@@ -12,10 +12,10 @@ Rates are M cells/s: million cells built or updated per second of GPU time. luna
 
 | M cells/s | 2,097,152 cells (128³) | 16,777,216 cells (256³) |
 |---|---|---|
-| Full rebuild (warp clipping), jittered | 42.6 | 42.8 |
-| Full rebuild, white noise | 22.2 | 22.5 |
+| Full rebuild (warp clipping), jittered (closure check, 2026-11-30) | 42.1 | 42.3 |
+| Full rebuild, white noise | 21.9 | 22.0 |
 | Full rebuild, clustered (Gaussian blobs, ~1:500) | 17.7 | 18.5 |
-| Full rebuild, halo (1:10⁴ core to edge) | 16.9 | 18.3 |
+| Full rebuild, halo (1:10⁴ core to edge) | 16.7 | 18.1 |
 | Full rebuild, lattice / wave | 55.1 / 40.9 | 57.7 / 41.0 |
 | Full rebuild, surface (shells and tori, 2026-11-16, [#60](https://github.com/Ulli1991/voronoi-cpp/issues/60)) | 0.29 | 0.100 |
 | Exact start (warp with rings + `tet_start::build`), jittered / blue noise | 25.3 / 23.1 | 22.2 / 20.6 |
@@ -620,6 +620,40 @@ P1 leaves only the clips that cut (it is the clip's own test) and halves the par
 With the R8 box in use the work falls as counted (job 32222999: particles read 76 to 31 jittered, 103 to 75 uniform; clips 48 to 39 uniform; no cell sent to the thread kernel), yet the time rises. Nsight Compute (job 32224827, uniform): 4.6 % more instructions, but stalls for instruction fetch (`no_instruction`) rise from 28 % to 43 % of samples, and local loads from 175M to 258M (stack frames of 176 to 208 bytes become 192 to 256, registers capped at 96). The warp kernel is limited by its instruction cache and registers, so any test added to the walk costs more than the work it removes; even the variant with the bounds compiled out is 2 to 5 % slower. Lattice input, where no grid cell is skipped, shows the fixed cost: 10 to 22 %.
 
 Rigour of the variants: a bound skipped a grid cell or particle only with a margin above rounding (the cell widened by 64 ε of the longest side; the ball box widened by 2^-14 R, above the rounding of 64 later cuts, which stay in the hull of the current vertices); a cut whose new vertex lies past its kept end (that end within the tolerance outside) would send a cell that skipped anything to the thread kernel. None of this is in the library: the branch keeps the counters only, and the plain build's kernel is the same SASS as main's.
+
+### Closure check (#64, 2026-11-30)
+
+Branch `closure-route` (29505df) against main 7da61fb in the same job, one A100 (gpu1, 1410 MHz max), plain warp
+rebuild with faces (`voronoi_bench rebuild n kind`), median of 5 timed builds at 128³ and 3 at 256³ (surface: 1), M
+cells/s; B/cell is the peak of Kokkos allocations in the warp phase (`--memory`). The check and its bound: design.md,
+"Closure check (#64)"; the measurement that led to it: issue #64 and branch `vertex-64`.
+
+| M cells/s | main 128³ | closure 128³ | main 256³ | closure 256³ | B/cell 128³ / 256³ (both) |
+|---|---|---|---|---|---|
+| jittered | 42.52 | 42.08 (−1.0 %) | 42.77 | 42.31 (−1.1 %) | 900 / 855 |
+| white noise | 22.26 | 21.93 (−1.5 %) | 22.34 | 22.01 (−1.5 %) | 896 / 850 |
+| halo | 16.86 | 16.68 (−1.1 %) | 18.31 | 18.11 (−1.1 %) | 896 / 850 |
+| cosmic web | 14.09 | 13.95 (−0.9 %) | 13.82 | 13.70 (−0.9 %) | 892 / 848 |
+| fcc solid | 32.18 | 31.64 (−1.7 %) | 32.79 | 32.23 (−1.7 %) | 878 / 833 |
+| surface | 0.287 | 0.285 (−0.6 %) | 0.0995 | 0.0987 (−0.8 %, another job) | 885 / 836 |
+
+`clip_checksum` (volumes, centroids, faces) is the same as main's on all twelve, and on uniform at 64³ (#58): no cell
+routed, `unclosed: cells_built_exactly=0`. Volumes and centroids only (`library_bench build --path=warp-vo`, 128³):
+the volume files are the same bytes as main's on all five inputs; time +3.1 % uniform, +1.4 % halo, +1.4 % cosmic
+web, +3.4 % fcc solid, +0.7 % jittered (fastest of six runs each, job 33170028; the first jittered runs of 33169863 were cold); the README's volumes-only rates are left as they were. Jobs 33168786 (128³), 33168979 and 33169582 (256³), 33169863 (volumes only). On the A100 ctest passes (24 of 24) and the moving step equals a fresh exact build on six inputs at 0.3 spacings (job 33170028).
+
+Inputs cospherical to 1e-9 (262,144 cells), where main's plain rebuild is wrong:
+
+| | main: total volume error, closure, faces = 2 × owned, check | closure: cells built exactly, total volume error, closure, pairing, check |
+|---|---|---|
+| sc@1e-9 | 1.5e-3, 0.35, no, FAIL | 3905, 0, 1.7e-15, yes, PASS |
+| fcc@1e-9 | 8.1e-8, 0.021, no, FAIL | 1, 7.4e-13, 1.0e-16, yes, PASS |
+| shells@1e-9 | 1.8e-4, 0.40, no, FAIL | 303, 4.6e-14, 4.7e-16, yes, FAIL (one face centroid 1.36e-9 off its bisector against the 1e-9 limit, as on main) |
+
+The rebuild takes 9 % longer on sc@1e-9 (9.77 → 8.89 M cells/s), 9 % on fcc@1e-9 and 8 % on shells@1e-9, for the exact
+cells. Not caught: on fcc@1e-9 a second cell (found on `vertex-64` by comparing every cell exactly) has its surface
+closed and its volume exact but a vertex misplaced on a degenerate face: centroid 2.4e-3 cell sizes off, radius 12 %
+too large. Its closure is at rounding, so no tolerance on the closure can see it.
 
 ### Canonical rings and a lean cut (2026-11-13)
 
