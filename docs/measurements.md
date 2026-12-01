@@ -655,6 +655,29 @@ cells. Not caught: on fcc@1e-9 a second cell (found on `vertex-64` by comparing 
 closed and its volume exact but a vertex misplaced on a degenerate face: centroid 2.4e-3 cell sizes off, radius 12 %
 too large. Its closure is at rounding, so no tolerance on the closure can see it.
 
+### Run-to-run bits on degenerate input (#72, 2026-12-01)
+
+Branch `repro-72` off main c057c98, one A100 (gpu1), the same binary five times on sc, shells and fcc at 1e-9 (262,144
+cells), per-cell dumps of the plain warp rebuild (`REPRO_RUNS`, `REPRO_DUMP`) and an exact build of every cell.
+
+- **The mesh is the same every run.** `voronoi_bench step 262144 <kind> 0.03 1 --checksum`: tetrahedra, geometry, faces
+  and lists checksums equal in 5 of 5 runs on all three inputs; only the start's rounded rings (`rings_checksum`) differ,
+  and the exact start removes that.
+- **The plain warp rebuild is not.** In 5 runs, 451 (sc), 13 (shells) and 3 (fcc) cells differ, by at most 6e-15 in
+  volume and 2e-15 cell sizes in centroid (one shells cell 1.1e-11); every run is within 1e-12 of the exact cells on sc
+  and fcc. The routed count varies too (sc 3890–3913). Job 33195031.
+- **Cause: two shared-memory races** (`compute-sanitizer --tool racecheck`, sc@1e-9 at 32768: 24 errors and 16
+  warnings, WAW on `Polyhedron::ends` and `first`; none on jittered). On degenerate input a cell can hold two planes of
+  one particle: two vertices of a face then share the next neighbour, and the lane that writes `first` last picks the
+  fan's start (rounding-level bits); and a cut's hole can meet one plane twice, so two new vertices write its
+  `starts`/`ends` entry and the adjacency depends on the winner (whether the cell closes and is routed).
+- **Fix on the branch** (4043374): the lowest slot among tied vertices starts the face (atomicMin), and a cut whose hole
+  writes a plane twice makes the cell degenerate (built again by the per-thread kernel, which checks the same). Five runs
+  then give the same bits on all three inputs; racecheck 8 errors left, both writes leading to the same verdict. Same
+  bits as main on the six benchmark inputs at 128³. Cost at 128³ (jobs 33195942, 33198916): −4.0 % jittered, −7.4 %
+  white noise, −5.6 % halo, −6.0 % cosmic web, −7.6 % fcc solid, 0 % surface; the face-start part alone −0.6 to +0.1 %,
+  the hole check the rest. A sticky per-cell flag instead of the vote was slower (−5.1 to −8.8 %, job 33199435).
+
 ### Canonical rings and a lean cut (2026-11-13)
 
 Branch `clip-canonical` against main (9e9ec03, and after the rebase 6ead543; with the bench's checksums only, `ref`), one A100, every comparison in one job. Script `scripts/clip_canonical_a100.sh`, tables by `scripts/clip_canonical_tables.py` and `scripts/clip_canonical_ncu.py`; logs were in `build-jobs/` of the `voronoi-cpp-canon` worktree on Raven (removed on 2026-11-21; rerun the script on the commits named here to regenerate them). `canon` is commit a53ed48 (canonical rings only), `final` the branch head.
