@@ -103,7 +103,7 @@ KOKKOS_INLINE_FUNCTION int orientation(const Point& point, const int* v, bool& u
     if constexpr (!Filtered) {
         return ep::orient(point, v);
     } else {
-        const int o = ep::orient_filter(point, v);
+        const int o = ep::orient_filtered(point, v);
         undecided |= o == ep::undecided;
         return o == ep::undecided ? 0 : o;
     }
@@ -457,7 +457,7 @@ struct Round {
         const int v[4] = {m.vertex(t, 0), m.vertex(t, 1), m.vertex(t, 2), m.vertex(t, 3)};
         const ep::Offset o[4] = {
             {0, 0, 0}, ep::offset(point, v[0], v[1]), ep::offset(point, v[0], v[2]), ep::offset(point, v[0], v[3])};
-        const int orientation = ep::orient_filter(o[1], o[2], o[3]);
+        const int orientation = ep::orient_filtered(o[1], o[2], o[3]);
         bool undecided = orientation == ep::undecided;
         int failing = 0;  // bit k: the triangle opposite corner k fails
         for (int k = 0; k < 4 && !undecided; ++k) {
@@ -469,7 +469,7 @@ struct Round {
                 if (far < 0 && w != v[0] && w != v[1] && w != v[2] && w != v[3]) far = w;
             }
             if (far < 0) continue;
-            const int inside = ep::in_sphere_filter(point, v, o, far);
+            const int inside = ep::in_sphere_filtered(point, v, o, far);
             undecided = inside < 0;
             failing |= (inside > 0) << k;
         }

@@ -208,12 +208,12 @@ KOKKOS_INLINE_FUNCTION double det3_float(const Offset& a, const Offset& b, const
     return ax * m0 - ay * m1 + az * m2;
 }
 
-// What a filter returns when the double evaluation cannot decide a sign (orient_filter).
+// What a filter returns when the double evaluation cannot decide a sign (orient_filtered).
 constexpr int undecided = 2;
 
 // The orientation of (o, a, b, c) by the double filter alone: 1, -1, or `undecided` (a flat tetrahedron is always
-// undecided). A decided sign is the exact one. Used by: orient, in_sphere_filter, tet_repair (filtered passes).
-KOKKOS_INLINE_FUNCTION int orient_filter(const Offset& a, const Offset& b, const Offset& c) {
+// undecided). A decided sign is the exact one. Used by: orient, in_sphere_filtered, tet_repair (filtered passes).
+KOKKOS_INLINE_FUNCTION int orient_filtered(const Offset& a, const Offset& b, const Offset& c) {
     double permanent;
     const double d = det3_float(a, b, c, permanent);
     const double bound = 8 * epsilon * permanent;
@@ -223,14 +223,14 @@ KOKKOS_INLINE_FUNCTION int orient_filter(const Offset& a, const Offset& b, const
 // Sign of the orientation of (o, a, b, c) given as offsets from o.
 // Used by: orient(Points, v), tet_flips, tet_start.
 KOKKOS_INLINE_FUNCTION int orient(const Offset& a, const Offset& b, const Offset& c) {
-    const int filtered = orient_filter(a, b, c);
+    const int filtered = orient_filtered(a, b, c);
     if (filtered != undecided) return filtered;
     const i128 exact = det3(a, b, c);
     return exact > 0 ? 1 : exact < 0 ? -1 : 0;
 }
 
 // The sign of the in-sphere determinant D = det [1 p_i |p_i|^2] of the frame (0, a, b, c, e) by the double filter
-// alone: 1, -1, or 0 when it cannot decide. Used by: in_sphere, in_sphere_filter.
+// alone: 1, -1, or 0 when it cannot decide. Used by: in_sphere, in_sphere_filtered.
 KOKKOS_INLINE_FUNCTION int lift_filter(const Offset& a, const Offset& b, const Offset& c, const Offset& e) {
     auto lift_float = [](const Offset& x) {
         return double(x[0]) * double(x[0]) + double(x[1]) * double(x[1]) + double(x[2]) * double(x[2]);
@@ -245,10 +245,10 @@ KOKKOS_INLINE_FUNCTION int lift_filter(const Offset& a, const Offset& b, const O
 }
 
 // in_sphere by the double filters alone: 1 inside, 0 outside, -1 undecided (then in_sphere decides exactly, with the
-// same answer whenever this one decides). Used by: in_sphere_filter(Points, ...), tet_repair (filtered find).
-KOKKOS_INLINE_FUNCTION int in_sphere_filter(const Offset* p) {
+// same answer whenever this one decides). Used by: in_sphere_filtered(Points, ...), tet_repair (filtered find).
+KOKKOS_INLINE_FUNCTION int in_sphere_filtered(const Offset* p) {
     const Offset a = minus(p[1], p[0]), b = minus(p[2], p[0]), c = minus(p[3], p[0]), e = minus(p[4], p[0]);
-    const int o = orient_filter(a, b, c);
+    const int o = orient_filtered(a, b, c);
     if (o == undecided) return -1;
     const int d = lift_filter(a, b, c, e);
     return d == 0 ? -1 : d * o < 0;
@@ -349,15 +349,15 @@ KOKKOS_INLINE_FUNCTION bool in_sphere(const P& point, const int* v, const Offset
 
 // The same by the double filters alone: 1 inside, 0 outside, -1 undecided. Used by: tet_repair (filtered find).
 template <class P>
-KOKKOS_INLINE_FUNCTION int in_sphere_filter(const P& point, const int* v, const Offset* o, int e) {
+KOKKOS_INLINE_FUNCTION int in_sphere_filtered(const P& point, const int* v, const Offset* o, int e) {
     const Offset p[5] = {o[0], o[1], o[2], o[3], offset(point, v[0], e)};
-    return in_sphere_filter(p);
+    return in_sphere_filtered(p);
 }
 
 // orient(point, v) by the double filter alone: 1, -1 or `undecided`. Used by: tet_repair (filtered plan).
 template <class P>
-KOKKOS_INLINE_FUNCTION int orient_filter(const P& point, const int* v) {
-    return orient_filter(offset(point, v[0], v[1]), offset(point, v[0], v[2]), offset(point, v[0], v[3]));
+KOKKOS_INLINE_FUNCTION int orient_filtered(const P& point, const int* v) {
+    return orient_filtered(offset(point, v[0], v[1]), offset(point, v[0], v[2]), offset(point, v[0], v[3]));
 }
 
 // The same, computing the offsets of v's corners from v[0] itself.
