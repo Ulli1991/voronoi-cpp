@@ -10,7 +10,9 @@
 
 #include <fcntl.h>
 #include <signal.h>
+#ifdef __linux__
 #include <sys/prctl.h>
+#endif
 #include <sys/mman.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
@@ -24,8 +26,10 @@
 #include <iostream>
 #include <set>
 
+#ifdef __linux__
 // NOLINTNEXTLINE(bugprone-reserved-identifier): gcov's own name, defined in a coverage build
 extern "C" void __gcov_dump() __attribute__((weak));
+#endif
 
 namespace {
 
@@ -993,13 +997,17 @@ int long_run(long long first, long long count, long long stride, const std::stri
         shared->beat = now_seconds();
         const pid_t child = fork();
         if (child == 0) {
+#ifdef __linux__
             prctl(PR_SET_PDEATHSIG, SIGKILL);  // no orphan past a killed job
+#endif
             const rlimit none{0, 0};
             setrlimit(RLIMIT_CORE, &none);
             Kokkos::initialize();
             work(shared, results, last, stride, deadline);
             Kokkos::finalize();
+#ifdef __linux__
             if (__gcov_dump) __gcov_dump();  // _exit skips it
+#endif
             _exit(0);
         }
         int status = 0;

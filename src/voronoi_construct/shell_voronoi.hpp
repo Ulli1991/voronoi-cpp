@@ -12,7 +12,9 @@
 #include <cmath>
 #include <atomic>
 #include <cstdint>
+#ifdef __linux__
 #include <sched.h>
+#endif
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -628,8 +630,12 @@ void huge_on_host(const Grid<HostMemory>& grid, const Cells<HostMemory>& out, co
     const auto stencil = make_stencil(Host{});
 #if defined(KOKKOS_ENABLE_SERIAL)
     if constexpr (std::is_same_v<Host, Kokkos::Serial>) {
+#ifdef __linux__
         cpu_set_t usable;
         const int cores = sched_getaffinity(0, sizeof usable, &usable) == 0 ? CPU_COUNT(&usable) : 1;
+#else
+        const int cores = std::max(1, static_cast<int>(std::thread::hardware_concurrency()));
+#endif
         std::vector<int> todo;
         for (int i = 0; i < selection.count(grid.n); ++i) {
             const int s = out.status(grid.order(selection.slot(i)));

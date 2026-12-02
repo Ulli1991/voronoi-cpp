@@ -136,7 +136,8 @@ int main(int argc, char** argv) {
                     const double h = c / double(1 << level_h(q));
                     // A ball wider than the walk's capped reach is not comparable.
                     const int side = 1 << std::max(2, int(level_h(q)));
-                    if (std::ceil(h * side) > (side - 1) / 2) continue;
+                    const int reach = (side - 1) / 2;
+                    if (std::ceil(h * side) > reach) continue;
                     int brute = 0;
                     for (int s = 0; s < n; ++s) {
                         double d2 = 0;
