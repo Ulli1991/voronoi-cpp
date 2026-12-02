@@ -12,13 +12,13 @@ Rates are M cells/s: million cells built or updated per second of GPU time. luna
 
 | M cells/s | 2,097,152 cells (128³) | 16,777,216 cells (256³) |
 |---|---|---|
-| Full rebuild (warp clipping), jittered (closure check, 2026-11-30) | 42.1 | 42.3 |
-| Full rebuild, white noise | 21.9 | 22.0 |
+| Full rebuild (warp clipping), jittered (with the #72 fix, 2026-12-02) | 40.4 | 40.6 |
+| Full rebuild, white noise | 20.3 | 20.4 |
 | Full rebuild, clustered (Gaussian blobs, ~1:500) | 17.7 | 18.5 |
-| Full rebuild, halo (1:10⁴ core to edge) | 16.7 | 18.1 |
+| Full rebuild, halo (1:10⁴ core to edge) | 15.8 | 17.1 |
 | Full rebuild, lattice / wave | 55.1 / 40.9 | 57.7 / 41.0 |
 | Full rebuild, surface (shells and tori, 2026-11-16, [#60](https://github.com/Ulli1991/voronoi-cpp/issues/60)) | 0.29 | 0.100 |
-| Exact start (warp with rings + `tet_start::build`), jittered / blue noise | 25.3 / 23.1 | 22.2 / 20.6 |
+| Exact start (warp with rings + `tet_start::build`), jittered / blue noise | 24.9 / 23.1 | 21.5 / 20.6 |
 | Exact start, white noise / clustered / halo | 12.3 / 10.3 / 11.9 | 12.6 / 12.5 / 12.1 |
 | Exact start, lattice / wave | 8.0 / 5.0 | 8.4 / 5.1 |
 | Moving-mesh update, 0.03 spacings per step | 223 | 318 (215 with `update_cells()`) |
@@ -27,6 +27,8 @@ Rates are M cells/s: million cells built or updated per second of GPU time. luna
 | `update_cells()` alone, 0.03 / 0.1 / 0.3 spacings | 559 / 440 / 432 | |
 | Update + `update_cells()`, 0.03 / 0.1 / 0.3 spacings (bit-reproducible; 2026-11-18, [step-2x](#the-2-step-branch-step-2x-2026-11-18)) | 179 / 109 / 61.9 | 244 / 170 / 93.6 |
 | The same over 500 steps of the flow, re-sorts paid (default every 25) | 194 / 142 / 84.4 | – / 196 / – |
+
+Rebuild rows for jittered, white noise and halo, and the jittered exact start, are remeasured with the #72 fix (2026-12-02, jobs 33206253, 33232736, 33232737, 33238615); the other rebuild and start rows predate it and would be 4 to 8 % lower ([Run-to-run bits on degenerate input](#run-to-run-bits-on-degenerate-input-72-2026-12-01)).
 
 With `Layout::same_bits_as_host` (the host's bits on the GPU; `Engine` hybrid) update + `update_cells()` is 3.4 to 5.1 / 1.7 to 4.6 / 0.7 to 2.8 % slower at 0.03 / 0.1 / 0.3 spacings (128³ and 256³), the rebuild at most 1 % and the exact start at most 1.5 %, 5 % on cosmicweb at 256³ ([below](#rounding-per-mode-2026-11-16-jobs-32422876-and-32429908)). Without it the GPU keeps main's arithmetic and speed.
 
@@ -654,6 +656,43 @@ The rebuild takes 9 % longer on sc@1e-9 (9.77 → 8.89 M cells/s), 9 % on fcc@1e
 cells. Not caught: on fcc@1e-9 a second cell (found on `vertex-64` by comparing every cell exactly) has its surface
 closed and its volume exact but a vertex misplaced on a degenerate face: centroid 2.4e-3 cell sizes off, radius 12 %
 too large. Its closure is at rounding, so no tolerance on the closure can see it.
+
+### Run-to-run bits on degenerate input (#72, 2026-12-01)
+
+Branch `repro-72` off main c057c98, one A100 (gpu1), the same binary five times on sc, shells and fcc at 1e-9 (262,144
+cells), per-cell dumps of the plain warp rebuild (`REPRO_RUNS`, `REPRO_DUMP`) and an exact build of every cell.
+
+- **The mesh is the same every run.** `voronoi_bench step 262144 <kind> 0.03 1 --checksum`: tetrahedra, geometry, faces
+  and lists checksums equal in 5 of 5 runs on all three inputs; only the start's rounded rings (`rings_checksum`) differ,
+  and the exact start removes that.
+- **The plain warp rebuild is not.** In 5 runs, 451 (sc), 13 (shells) and 3 (fcc) cells differ, by at most 6e-15 in
+  volume and 2e-15 cell sizes in centroid (one shells cell 1.1e-11); every run is within 1e-12 of the exact cells on sc
+  and fcc. The routed count varies too (sc 3890–3913). Job 33195031.
+- **Cause: two shared-memory races** (`compute-sanitizer --tool racecheck`, sc@1e-9 at 32768: 24 errors and 16
+  warnings, WAW on `Polyhedron::ends` and `first`; none on jittered). On degenerate input a cell can hold two planes of
+  one particle: two vertices of a face then share the next neighbour, and the lane that writes `first` last picks the
+  fan's start (rounding-level bits); and a cut's hole can meet one plane twice, so two new vertices write its
+  `starts`/`ends` entry and the adjacency depends on the winner (whether the cell closes and is routed).
+- **Fix on the branch** (4043374): the lowest slot among tied vertices starts the face (atomicMin), and a cut whose hole
+  writes a plane twice makes the cell degenerate (built again by the per-thread kernel, which checks the same). Five runs
+  then give the same bits on all three inputs; racecheck 8 errors left, both writes leading to the same verdict. Same
+  bits as main on the six benchmark inputs at 128³. Cost at 128³ (jobs 33195942, 33198916): −4.0 % jittered, −7.4 %
+  white noise, −5.6 % halo, −6.0 % cosmic web, −7.6 % fcc solid, 0 % surface; the face-start part alone −0.6 to +0.1 %,
+  the hole check the rest. A sticky per-cell flag instead of the vote was slower (−5.1 to −8.8 %, job 33199435).
+
+**The README's rates with the fix** (branch `main-72-68` against main c057c98, alternating in the same jobs, one A100, every clock sample at 1305 MHz; M cells/s). Rebuild: the bench's `rebuild n kind r --no-check`, two rounds of 5 (128³) or 3 (256³) timed builds, jobs 33206253 and 33232736. Exact start: `step n jittered 0.1 1` (start_ms, median of three starts), two rounds, jobs 33232737 and 33238615. Volumes and centroids only: `library_bench build --path=warp-vo`, device to device, fastest of the timed builds, job 33239058. The clipping's `unclosed` counts are equal to main's on all six rebuild cases. Script: scripts/readme_rates_a100.sh.
+
+| | main 128³ | fix 128³ | main 256³ | fix 256³ |
+|---|---|---|---|---|
+| rebuild, jittered | 42.1 | 40.4 (−4.0 %) | 42.3 | 40.6 (−3.9 %) |
+| rebuild, white noise | 21.9 | 20.3 (−7.4 %) | 22.0 | 20.4 (−7.4 %) |
+| rebuild, halo | 16.7 | 15.8 (−5.6 %) | 18.1 | 17.1 (−5.6 %) |
+| exact start, jittered | 25.7 | 24.9 (−3.1 %) | 22.1 | 21.5 (−2.9 %) |
+| volumes and centroids only, jittered | 42.7 | 41.0 (−4.0 %) | 44.1 | 42.3 (−4.1 %) |
+
+The moving step does not run the warp kernel: update + `update_cells()` at 128³ is the same within 0.2 % at 0.03 and 0.1 spacings and within the spread of the runs at 0.3 (job 33232737, steps 2 to 6). Figs. 6 and 8 move by less than their markers (−4 to −8 % is under 0.04 decades on Fig. 6's log axis and under 1.7 M cells/s on Fig. 8a) and are not redrawn.
+
+**faces = 2 × owned on white noise** (the clipping rebuild's own check, the bench's `rebuild n uniform 1`, five runs each of main and the fix, jobs 33238611 at 64³ and 33239050 at 256³, with a diagnostic build, not in the repository, that lists the cells whose faces to lower ids differ from the owned faces pointing at them). It fails the same way in every run and in both: at 64³ one cell (214535: 13 faces to lower ids, 14 lower cells with a face to it), at 256³ two (6467780 and 8744130: each one face to a lower id that the lower cell does not have). Every cell is certified, volumes sum to the box within 3e-13 and every cell closes to 3e-16. So it is not the race #72 fixes: it is the clipping's rounded topology, where two neighbouring cells can disagree on a near-degenerate face. The clipping rebuild alone has no exact check of its topology ([#30](https://github.com/Ulli1991/voronoi-cpp/issues/30)); the full rebuild (the exact start) checks every tetrahedron and repairs such faces. 128³ white noise passes.
 
 ### Canonical rings and a lean cut (2026-11-13)
 
@@ -1417,7 +1456,40 @@ The saving, 0.15 ms per step at 128³, is the same at every spacing; at 0.3 (11 
 
 **Bits.** Geometry, faces and lists checksums equal to main on 105 of 105 steps (seven inputs, three spacings, five steps, 128³); every step equal to a fresh exact build (93 of 93, `--verify`); a gate compiled into a copy of `update()` (scripts/issue69_snap_check.inc) compared each update's integer points with a separate `exact_predicates::snap` pass over the positions: equal on 3027 updates (52.4 M points: the ctest suite on the A100 and the verified steps). The gate itself crashes in `mesh_cases.repro` (a null call in its own kernel, in that test binary only), so that group ran without it: it passes on the branch (A100 at f7c2af0, job 33169147: two runs give the same bits, and Cuda and Serial agree; host at 41b26d6, the CI job below). CI's host steps (job 33170736): comments, format, 24 of 24 tests with sanitizers off and on, clang-tidy clean on repair_test.cpp and mesh_test.cpp. Scripts: scripts/issue69_a100.sh, scripts/issue69_rows_a100.sh.
 
-**Main before and after the HIP merge** (job 33168975, same A100, 7da61fb against b72df83 alternating): the step within ±1 % at all six points (b72df83 / 7da61fb 0.991 to 1.003); the clipping (`rebuild`, warp kernel) 1.1 to 1.5 % slower on b72df83 on all eight cases (jittered, uniform, clustered, halo at 128³ and 256³; median of three each, e.g. 128³ jittered 49.3 → 49.8 ms, 256³ uniform 751 → 762 ms); the exact start (one bench run each, median of three starts inside it) from 12 % faster to 3 % slower on b72df83, scattered both ways (128³ jittered 93.1 → 82.0 ms, halo 164.5 → 169.1 ms). Checksums of the step (105 of 105), the start's tetrahedra and the clipping's rings equal.
+**Main before and after the HIP merge** (job 33168975, same A100, 7da61fb against b72df83 alternating): the step within ±1 % at all six points (b72df83 / 7da61fb 0.991 to 1.003); the clipping (`rebuild`, warp kernel) 1.1 to 1.5 % slower on b72df83 on all eight cases (jittered, uniform, clustered, halo at 128³ and 256³; median of three each, e.g. 128³ jittered 49.3 → 49.8 ms, 256³ uniform 751 → 762 ms); the exact start (one bench run each, median of three starts inside it) from 12 % faster to 3 % slower on b72df83, scattered both ways (128³ jittered 93.1 → 82.0 ms, halo 164.5 → 169.1 ms). Checksums of the step (105 of 105), the start's tetrahedra and the clipping's rings equal. The slower clipping is not the HIP port: between the two commits main also took the #64 closure check (merge 973dac6), measured at −0.6 to −1.7 % on the rebuild, which accounts for it (a bisect, job 33194604, was cancelled unrun).
+
+The A100 ctest of main c057c98 (with #69, without the gate): 24 of 24, `mesh_cases.repro` included (job 33200328).
+
+## Repair kernels split by certainty (#68)
+
+Branch `issue-68-repair-split` (2026-12-01), from main c057c98; **dropped** by the owner on 2026-12-01: +0.4 to +2.9 % at 128³ does not pay for two more kernels, and the repair kernels wait on memory, not registers. The code stays on the branch. The repair's `find` (which triangles fail the in-sphere test) and `plan` (which flip repairs a failing triangle) held the registers of their exact fallbacks: the 256-bit in-sphere determinant and the 128-bit orientation, which almost no thread runs. Capping the registers spilled (tried.md); here each kernel is split by certainty instead. The filtered kernel decides every test in double with the error bound of the exact predicates; a tetrahedron (`find`) or a work item (`plan`) with a test the filter cannot decide does nothing there and is marked (its `listed` or `work` entry stored as ~t). A second kernel runs the unchanged exact code on the marked entries alone. Decided filters give the exact answers, so the decisions, and the mesh, are those of main.
+
+**Today's kernels** (Nsight Compute, step 3 of `update()`, 128³ jittered, one A100 at 1305 MHz, kernels named by their Kokkos labels; jobs 33199873 main, 33201929 branch). Registers; warps active of the SM's maximum; time of the step's launches; DRAM read + written:
+
+| kernel | 0.03 spacings | 0.1 | 0.3 | registers | warps active (0.1) | DRAM B/cell (0.1) |
+|---|---|---|---|---|---|---|
+| main `find` | 0.266 ms | 0.719 | 1.965 | 160 | 16 % | 213 |
+| branch `find` + `find_exact` | 0.268 + 0.020 | 0.718 + 0.048 | 1.591 + 0.106 | 71, 168 | 39 %, 14 % | 288 + 3 |
+| main `plan` | 0.287 | 0.893 | 2.584 | 96 | 25 % | 216 |
+| branch `plan` + `plan_exact` | 0.281 + 0.019 | 0.719 + 0.038 | 2.225 + 0.082 | 70, 96 | 33 %, 20 % | 193 + 2 |
+| `apply` (unchanged) | 0.487 | 1.357 | 3.910 | 72 | 36 % | 267 |
+
+The issue's 152 and 168 registers were those of 2026-11-12; `plan` had come down to 96 since (tried.md, levers 1b and 1c). All of these kernels are latency-bound (long-scoreboard stalls 68 to 85 % of the active warps) and run at 0.4 to 0.6 TB/s. More warps in flight do not turn that into bandwidth: the filtered `find` reads 35 % more from DRAM (as lever 1e did) and gains only at 0.3 spacings, and `apply`, at 72 registers and 36 % warps active, is no faster per byte than `find` was at 160. The exact kernels cost a launch and a read of the list (0.02 to 0.1 ms).
+
+**Step** (jobs 33202109 and 33202734, gpu1, 1305 MHz for all samples; main against the branch alternating, jittered, six steps a run; M cells/s, the median of steps 2 to 6 over six runs, 30 steps):
+
+| cells | spacings | main | branch | ratio | `find` split alone | `plan` split alone |
+|---|---|---|---|---|---|---|
+| 128³ | 0.03 | 294.4 | 295.5 | 1.004 | 1.008 | 0.992 |
+| 128³ | 0.1 | 181.2 | 183.9 | 1.015 | 1.002 | 1.003 |
+| 128³ | 0.3 | 81.7 | 84.1 | 1.029 | 1.009 | 0.991 |
+| 256³ | 0.03 | 395.9 | 395.6 | 0.999 | 0.999 | 0.996 |
+| 256³ | 0.1 | 275.6 | 276.6 | 1.003 | 1.001 | 0.991 |
+| 256³ | 0.3 | 151.0 | 153.5 | 1.017 | 1.007 | 0.994 |
+
+(The two "alone" columns are builds with one of the two splits, first job only, ten steps each.) With `update_cells()` the ratios are 1.003 / 1.011 / 1.025 (128³) and 1.000 / 1.003 / 1.014 (256³). `find` and `plan` are 8, 14 and 18 % of the step at 0.03, 0.1 and 0.3 spacings (128³), so the split cannot give more than a few per cent; it gives most where the step flips most.
+
+**Bits** (job 33202733): geometry, faces and lists checksums equal to main on 84 of 84 steps (seven inputs, three spacings, four steps, 128³); 36 of 36 steps equal to a fresh exact build (`--verify`, jittered, clustered, halo, lattice, 64³). ctest on the A100: 24 of 24 (job 33202112). Builds on a CPU node (scripts/issue68_build.sh), A100 jobs of 15 minutes (scripts/issue68_a100.sh).
 
 
 ## Removed, and where to find it
