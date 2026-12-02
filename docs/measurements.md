@@ -12,13 +12,13 @@ Rates are M cells/s: million cells built or updated per second of GPU time. luna
 
 | M cells/s | 2,097,152 cells (128³) | 16,777,216 cells (256³) |
 |---|---|---|
-| Full rebuild (warp clipping), jittered (closure check, 2026-11-30) | 42.1 | 42.3 |
-| Full rebuild, white noise | 21.9 | 22.0 |
+| Full rebuild (warp clipping), jittered (with the #72 fix, 2026-12-02) | 40.4 | 40.6 |
+| Full rebuild, white noise | 20.3 | 20.4 |
 | Full rebuild, clustered (Gaussian blobs, ~1:500) | 17.7 | 18.5 |
-| Full rebuild, halo (1:10⁴ core to edge) | 16.7 | 18.1 |
+| Full rebuild, halo (1:10⁴ core to edge) | 15.8 | 17.1 |
 | Full rebuild, lattice / wave | 55.1 / 40.9 | 57.7 / 41.0 |
 | Full rebuild, surface (shells and tori, 2026-11-16, [#60](https://github.com/Ulli1991/voronoi-cpp/issues/60)) | 0.29 | 0.100 |
-| Exact start (warp with rings + `tet_start::build`), jittered / blue noise | 25.3 / 23.1 | 22.2 / 20.6 |
+| Exact start (warp with rings + `tet_start::build`), jittered / blue noise | 24.9 / 23.1 | 21.5 / 20.6 |
 | Exact start, white noise / clustered / halo | 12.3 / 10.3 / 11.9 | 12.6 / 12.5 / 12.1 |
 | Exact start, lattice / wave | 8.0 / 5.0 | 8.4 / 5.1 |
 | Moving-mesh update, 0.03 spacings per step | 223 | 318 (215 with `update_cells()`) |
@@ -27,6 +27,8 @@ Rates are M cells/s: million cells built or updated per second of GPU time. luna
 | `update_cells()` alone, 0.03 / 0.1 / 0.3 spacings | 559 / 440 / 432 | |
 | Update + `update_cells()`, 0.03 / 0.1 / 0.3 spacings (bit-reproducible; 2026-11-18, [step-2x](#the-2-step-branch-step-2x-2026-11-18)) | 179 / 109 / 61.9 | 244 / 170 / 93.6 |
 | The same over 500 steps of the flow, re-sorts paid (default every 25) | 194 / 142 / 84.4 | – / 196 / – |
+
+Rebuild rows for jittered, white noise and halo, and the jittered exact start, are remeasured with the #72 fix (2026-12-02, jobs 33206253, 33232736, 33232737, 33238615); the other rebuild and start rows predate it and would be 4 to 8 % lower ([Run-to-run bits on degenerate input](#run-to-run-bits-on-degenerate-input-72-2026-12-01)).
 
 With `Layout::same_bits_as_host` (the host's bits on the GPU; `Engine` hybrid) update + `update_cells()` is 3.4 to 5.1 / 1.7 to 4.6 / 0.7 to 2.8 % slower at 0.03 / 0.1 / 0.3 spacings (128³ and 256³), the rebuild at most 1 % and the exact start at most 1.5 %, 5 % on cosmicweb at 256³ ([below](#rounding-per-mode-2026-11-16-jobs-32422876-and-32429908)). Without it the GPU keeps main's arithmetic and speed.
 
@@ -677,6 +679,20 @@ cells), per-cell dumps of the plain warp rebuild (`REPRO_RUNS`, `REPRO_DUMP`) an
   bits as main on the six benchmark inputs at 128³. Cost at 128³ (jobs 33195942, 33198916): −4.0 % jittered, −7.4 %
   white noise, −5.6 % halo, −6.0 % cosmic web, −7.6 % fcc solid, 0 % surface; the face-start part alone −0.6 to +0.1 %,
   the hole check the rest. A sticky per-cell flag instead of the vote was slower (−5.1 to −8.8 %, job 33199435).
+
+**The README's rates with the fix** (branch `main-72-68` against main c057c98, alternating in the same jobs, one A100, every clock sample at 1305 MHz; M cells/s). Rebuild: the bench's `rebuild n kind r --no-check`, two rounds of 5 (128³) or 3 (256³) timed builds, jobs 33206253 and 33232736. Exact start: `step n jittered 0.1 1` (start_ms, median of three starts), two rounds, jobs 33232737 and 33238615. Volumes and centroids only: `library_bench build --path=warp-vo`, device to device, fastest of the timed builds, job 33239058. The clipping's `unclosed` counts are equal to main's on all six rebuild cases. Script: scripts/readme_rates_a100.sh.
+
+| | main 128³ | fix 128³ | main 256³ | fix 256³ |
+|---|---|---|---|---|
+| rebuild, jittered | 42.1 | 40.4 (−4.0 %) | 42.3 | 40.6 (−3.9 %) |
+| rebuild, white noise | 21.9 | 20.3 (−7.4 %) | 22.0 | 20.4 (−7.4 %) |
+| rebuild, halo | 16.7 | 15.8 (−5.6 %) | 18.1 | 17.1 (−5.6 %) |
+| exact start, jittered | 25.7 | 24.9 (−3.1 %) | 22.1 | 21.5 (−2.9 %) |
+| volumes and centroids only, jittered | 42.7 | 41.0 (−4.0 %) | 44.1 | 42.3 (−4.1 %) |
+
+The moving step does not run the warp kernel: update + `update_cells()` at 128³ is the same within 0.2 % at 0.03 and 0.1 spacings and within the spread of the runs at 0.3 (job 33232737, steps 2 to 6). Figs. 6 and 8 move by less than their markers (−4 to −8 % is under 0.04 decades on Fig. 6's log axis and under 1.7 M cells/s on Fig. 8a) and are not redrawn.
+
+**faces = 2 × owned on white noise** (the clipping rebuild's own check, the bench's `rebuild n uniform 1`, five runs each of main and the fix, jobs 33238611 at 64³ and 33239050 at 256³, with a diagnostic build, not in the repository, that lists the cells whose faces to lower ids differ from the owned faces pointing at them). It fails the same way in every run and in both: at 64³ one cell (214535: 13 faces to lower ids, 14 lower cells with a face to it), at 256³ two (6467780 and 8744130: each one face to a lower id that the lower cell does not have). Every cell is certified, volumes sum to the box within 3e-13 and every cell closes to 3e-16. So it is not the race #72 fixes: it is the clipping's rounded topology, where two neighbouring cells can disagree on a near-degenerate face. The clipping rebuild alone has no exact check of its topology ([#30](https://github.com/Ulli1991/voronoi-cpp/issues/30)); the full rebuild (the exact start) checks every tetrahedron and repairs such faces. 128³ white noise passes.
 
 ### Canonical rings and a lean cut (2026-11-13)
 
