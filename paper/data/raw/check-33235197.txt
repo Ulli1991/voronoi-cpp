@@ -1,0 +1,54 @@
+== check jittered 2097152
+# backend=Cuda n=2097152 distribution=jittered box=1,1,1 tiles=1x1x1 grid=128^3_per_tile repeats=3
+warp: build_ms=0.699722 construct_ms=49.8396 construct_Mcells_s=42.078 pipeline_Mcells_s=41.4954
+unclosed: cells_built_exactly=0
+work0: mean=4 p99=4
+work1: mean=21.8912 p99=25
+work2: mean=15.968 p99=21
+clip_checksum=13686594205346499734 clip_topology=1112999687026462257
+  certified=2097152/2097152 statuses=2097152,0,0,0,0,0,0,0, volume_error=1.9762e-14 min_volume=3.60794e-07 max_closure=1.67152e-16 faces_per_cell=15.9078 faces=2*owned:yes centroid_checks=927 worst_centroid_error=4.27015e-14 violations=0 per_cell(rings,clipped,cuts)=4,21.8912,15.968  PASS
+== check uniform 2097152
+# backend=Cuda n=2097152 distribution=uniform box=1,1,1 tiles=1x1x1 grid=128^3_per_tile repeats=3
+warp: build_ms=0.967734 construct_ms=95.5131 construct_Mcells_s=21.9567 pipeline_Mcells_s=21.7365
+unclosed: cells_built_exactly=0
+work0: mean=6.22326 p99=9
+work1: mean=48.0459 p99=92
+work2: mean=17.9477 p99=28
+clip_checksum=2921508570962916943 clip_topology=16534567143518024571
+  certified=2097152/2097152 statuses=2097152,0,0,0,0,0,0,0, volume_error=1.45439e-14 min_volume=1.57005e-08 max_closure=2.27748e-16 faces_per_cell=15.5352 faces=2*owned:yes centroid_checks=971 worst_centroid_error=5.79413e-14 violations=0 per_cell(rings,clipped,cuts)=6.22326,48.0459,17.9477  PASS
+== check clustered 2097152
+# backend=Cuda n=2097152 distribution=clustered box=1,1,1 tiles=1x1x1 grid=128^3_per_tile repeats=3
+warp: build_ms=1.02296 construct_ms=119.902 construct_Mcells_s=17.4906 pipeline_Mcells_s=17.3426
+unclosed: cells_built_exactly=0
+work0: mean=6.64466 p99=18
+work1: mean=50.6767 p99=106
+work2: mean=19.7601 p99=34
+clip_checksum=8423643094966047066 clip_topology=17137261231311208803
+  certified=2097152/2097152 statuses=2097152,0,0,0,0,0,0,0, volume_error=8.38218e-14 min_volume=2.41877e-10 max_closure=2.415e-16 faces_per_cell=15.5314 faces=2*owned:yes centroid_checks=908 worst_centroid_error=1.65662e-13 violations=0 per_cell(rings,clipped,cuts)=6.64466,50.6767,19.7601  PASS
+== check halo 2097152
+# backend=Cuda n=2097152 distribution=halo box=1,1,1 tiles=1x1x1 grid=128^3_per_tile repeats=3
+warp: build_ms=1.0286 construct_ms=125.626 construct_Mcells_s=16.6936 pipeline_Mcells_s=16.5581
+unclosed: cells_built_exactly=0
+work0: mean=7.41043 p99=26
+work1: mean=53.6301 p99=210
+work2: mean=19.3527 p99=34
+clip_checksum=11274236621017364016 clip_topology=5391169937363065530
+  certified=2097152/2097152 statuses=2097152,0,0,0,0,0,0,0, volume_error=6.66134e-15 min_volume=4.0723e-12 max_closure=2.26793e-16 faces_per_cell=15.5236 faces=2*owned:yes centroid_checks=938 worst_centroid_error=3.51502e-13 violations=0 per_cell(rings,clipped,cuts)=7.41043,53.6301,19.3527  PASS
+== check lattice 2097152
+# backend=Cuda n=2097152 distribution=lattice box=1,1,1 tiles=1x1x1 grid=128^3_per_tile repeats=3
+warp: build_ms=0.648652 construct_ms=38.6912 construct_Mcells_s=54.2023 pipeline_Mcells_s=53.3086
+unclosed: cells_built_exactly=0
+work0: mean=4 p99=4
+work1: mean=26 p99=26
+work2: mean=6 p99=6
+clip_checksum=1906122470352873659 clip_topology=7609902227692907979
+  certified=2097152/2097152 statuses=2097152,0,0,0,0,0,0,0, volume_error=0 min_volume=4.76837e-07 max_closure=0 faces_per_cell=6 faces=2*owned:yes centroid_checks=360 worst_centroid_error=0 violations=0 per_cell(rings,clipped,cuts)=4,26,6  PASS
+== check wave 2097152
+# backend=Cuda n=2097152 distribution=wave box=1,1,1 tiles=1x1x1 grid=128^3_per_tile repeats=3
+warp: build_ms=0.680026 construct_ms=51.9754 construct_Mcells_s=40.3489 pipeline_Mcells_s=39.8278
+unclosed: cells_built_exactly=0
+work0: mean=4 p99=4
+work1: mean=26 p99=26
+work2: mean=16.1073 p99=21
+clip_checksum=3113362966098339236 clip_topology=14261300017572685180
+  certified=2097152/2097152 statuses=2097152,0,0,0,0,0,0,0, volume_error=4.84057e-14 min_volume=4.76824e-07 max_closure=1.87791e-16 faces_per_cell=16.0858 faces=2*owned:yes centroid_checks=940 worst_centroid_error=4.39647e-14 violations=0 per_cell(rings,clipped,cuts)=4,26,16.1073  PASS

@@ -1,0 +1,19 @@
+GPU 0: NVIDIA A100-SXM4-40GB (UUID: GPU-b209f913-ba21-bd12-f134-452b6660ef16)
+wrote 16777216 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/points/lattice_16777216.pts
+wrote 11 frames of 16777216 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/lattice_16777216_0.03-33232847.trj
+wrote 11 frames of 16777216 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/lattice_16777216_0.1-33232847.trj
+wrote 11 frames of 16777216 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/lattice_16777216_0.3-33232847.trj
+wrote 16777216 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/points/wave_16777216.pts
+wrote 11 frames of 16777216 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/wave_16777216_0.03-33232847.trj
+wrote 11 frames of 16777216 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/wave_16777216_0.1-33232847.trj
+terminate called after throwing an instance of 'std::runtime_error'
+  what():  Kokkos ERROR: Cuda memory space failed to allocate 1.809 GiB (label="tet_repair_stuck").
+/var/spool/slurmd/job33232847/slurm_script: line 48: 15234 Aborted                 "$bin/library_bench" step "$t"
+     15235 Done                    | sed "s/\"phase\":\"step\"/\"phase\":\"step\",\"spacings\":$d/"
+# failed: step 0.1 /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/points/wave_16777216.pts
+wrote 11 frames of 16777216 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/wave_16777216_0.3-33232847.trj
+terminate called after throwing an instance of 'std::runtime_error'
+  what():  Kokkos ERROR: Cuda memory space failed to allocate 1.901 GiB (label="tet_repair_stuck").
+/var/spool/slurmd/job33232847/slurm_script: line 48: 15460 Aborted                 "$bin/library_bench" step "$t"
+     15461 Done                    | sed "s/\"phase\":\"step\"/\"phase\":\"step\",\"spacings\":$d/"
+# failed: step 0.3 /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/points/wave_16777216.pts

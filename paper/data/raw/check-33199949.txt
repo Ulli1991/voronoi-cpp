@@ -1,0 +1,162 @@
+== check jittered 32768
+# backend=Cuda n=32768 distribution=jittered box=1,1,1 tiles=1x1x1 grid=32^3_per_tile repeats=3
+warp: build_ms=0.130834 construct_ms=1.11611 construct_Mcells_s=29.3592 pipeline_Mcells_s=26.2788
+unclosed: cells_built_exactly=0
+work0: mean=4 p99=4
+work1: mean=21.8641 p99=25
+work2: mean=15.9658 p99=21
+clip_checksum=4984202249942357835 clip_topology=18390148036004953685
+  certified=32768/32768 statuses=32768,0,0,0,0,0,0,0, volume_error=4.44089e-16 min_volume=2.37401e-05 max_closure=1.47821e-16 faces_per_cell=15.9059 faces=2*owned:yes centroid_checks=66172 worst_centroid_error=1.35619e-14 violations=0 per_cell(rings,clipped,cuts)=4,21.8641,15.9658  PASS
+== check uniform 32768
+# backend=Cuda n=32768 distribution=uniform box=1,1,1 tiles=1x1x1 grid=32^3_per_tile repeats=3
+warp: build_ms=0.132018 construct_ms=1.83715 construct_Mcells_s=17.8364 pipeline_Mcells_s=16.6406
+unclosed: cells_built_exactly=0
+work0: mean=6.22491 p99=9
+work1: mean=48.0294 p99=91
+work2: mean=17.9136 p99=29
+clip_checksum=16202799551351443386 clip_topology=6742852234287906990
+  certified=32768/32768 statuses=32768,0,0,0,0,0,0,0, volume_error=1.55431e-15 min_volume=1.84408e-06 max_closure=1.90955e-16 faces_per_cell=15.5267 faces=2*owned:yes centroid_checks=63732 worst_centroid_error=4.07395e-14 violations=0 per_cell(rings,clipped,cuts)=6.22491,48.0294,17.9136  PASS
+== check clustered 32768
+# backend=Cuda n=32768 distribution=clustered box=1,1,1 tiles=1x1x1 grid=32^3_per_tile repeats=3
+warp: build_ms=0.130513 construct_ms=9.32216 construct_Mcells_s=3.51506 pipeline_Mcells_s=3.46653
+unclosed: cells_built_exactly=0
+work0: mean=8.80963 p99=36
+work1: mean=93.3283 p99=817
+work2: mean=21.2567 p99=47
+clip_checksum=1476670129685515572 clip_topology=15415543024299780898
+  certified=32768/32768 statuses=32768,0,0,0,0,0,0,0, volume_error=2.44249e-15 min_volume=4.516e-08 max_closure=1.64364e-16 faces_per_cell=15.4484 faces=2*owned:yes centroid_checks=63464 worst_centroid_error=1.13397e-13 violations=0 per_cell(rings,clipped,cuts)=8.80963,93.3283,21.2567  PASS
+== check halo 32768
+# backend=Cuda n=32768 distribution=halo box=1,1,1 tiles=1x1x1 grid=32^3_per_tile repeats=3
+warp: build_ms=0.136277 construct_ms=7.32548 construct_Mcells_s=4.47315 pipeline_Mcells_s=4.39146
+unclosed: cells_built_exactly=0
+work0: mean=8.80328 p99=36
+work1: mean=83.3684 p99=641
+work2: mean=20.9127 p99=42
+clip_checksum=12834902464237096469 clip_topology=13269106918535932047
+  certified=32768/32768 statuses=32768,0,0,0,0,0,0,0, volume_error=5.55112e-16 min_volume=6.83364e-10 max_closure=1.97974e-16 faces_per_cell=15.4568 faces=2*owned:yes centroid_checks=63382 worst_centroid_error=4.13841e-13 violations=0 per_cell(rings,clipped,cuts)=8.80328,83.3684,20.9127  PASS
+== check lattice 32768
+# backend=Cuda n=32768 distribution=lattice box=1,1,1 tiles=1x1x1 grid=32^3_per_tile repeats=3
+warp: build_ms=0.120268 construct_ms=0.885451 construct_Mcells_s=37.0071 pipeline_Mcells_s=32.5817
+unclosed: cells_built_exactly=0
+work0: mean=4 p99=4
+work1: mean=26 p99=26
+work2: mean=6 p99=6
+clip_checksum=13008999790903918090 clip_topology=7057509613001154187
+  certified=32768/32768 statuses=32768,0,0,0,0,0,0,0, volume_error=2.22045e-16 min_volume=3.05176e-05 max_closure=0 faces_per_cell=6 faces=2*owned:yes centroid_checks=25600 worst_centroid_error=4.44089e-16 violations=0 per_cell(rings,clipped,cuts)=4,26,6  PASS
+== check wave 32768
+# backend=Cuda n=32768 distribution=wave box=1,1,1 tiles=1x1x1 grid=32^3_per_tile repeats=3
+warp: build_ms=0.125665 construct_ms=1.15216 construct_Mcells_s=28.4405 pipeline_Mcells_s=25.6436
+unclosed: cells_built_exactly=0
+work0: mean=4 p99=4
+work1: mean=26 p99=26
+work2: mean=16.0886 p99=21
+clip_checksum=4150467614591739458 clip_topology=1410807940447388499
+  certified=32768/32768 statuses=32768,0,0,0,0,0,0,0, volume_error=4.66294e-15 min_volume=3.05168e-05 max_closure=1.3471e-16 faces_per_cell=16.0785 faces=2*owned:yes centroid_checks=66950 worst_centroid_error=1.37668e-14 violations=0 per_cell(rings,clipped,cuts)=4,26,16.0886  PASS
+== check jittered 262144
+# backend=Cuda n=262144 distribution=jittered box=1,1,1 tiles=1x1x1 grid=64^3_per_tile repeats=3
+warp: build_ms=0.167776 construct_ms=6.53911 construct_Mcells_s=40.0886 pipeline_Mcells_s=39.0858
+unclosed: cells_built_exactly=0
+work0: mean=4 p99=4
+work1: mean=21.8834 p99=25
+work2: mean=15.9694 p99=21
+clip_checksum=12590586493661114021 clip_topology=13669845289676797867
+  certified=262144/262144 statuses=262144,0,0,0,0,0,0,0, volume_error=4.32987e-15 min_volume=2.9624e-06 max_closure=1.45383e-16 faces_per_cell=15.9095 faces=2*owned:yes centroid_checks=7599 worst_centroid_error=2.29784e-14 violations=0 per_cell(rings,clipped,cuts)=4,21.8834,15.9694  PASS
+== check uniform 262144
+# backend=Cuda n=262144 distribution=uniform box=1,1,1 tiles=1x1x1 grid=64^3_per_tile repeats=3
+warp: build_ms=0.179277 construct_ms=12.8863 construct_Mcells_s=20.3429 pipeline_Mcells_s=20.0637
+unclosed: cells_built_exactly=0
+work0: mean=6.21946 p99=9
+work1: mean=47.9974 p99=92
+work2: mean=17.949 p99=28
+clip_checksum=1933409858463841175 clip_topology=14689488962382335539
+  certified=262144/262144 statuses=262144,0,0,0,0,0,0,0, volume_error=1.88738e-14 min_volume=1.87791e-07 max_closure=2.00802e-16 faces_per_cell=15.5358 faces=2*owned:NO centroid_checks=7402 worst_centroid_error=7.06691e-14 violations=0 per_cell(rings,clipped,cuts)=6.21946,47.9974,17.949  FAIL
+== check clustered 262144
+# backend=Cuda n=262144 distribution=clustered box=1,1,1 tiles=1x1x1 grid=64^3_per_tile repeats=3
+warp: build_ms=0.182849 construct_ms=19.2931 construct_Mcells_s=13.5875 pipeline_Mcells_s=13.4599
+unclosed: cells_built_exactly=0
+work0: mean=7.23427 p99=28
+work1: mean=56.588 p99=180
+work2: mean=20.1261 p99=38
+clip_checksum=5630565221538565011 clip_topology=2178881064176925989
+  certified=262144/262144 statuses=262144,0,0,0,0,0,0,0, volume_error=2.62013e-14 min_volume=3.70707e-09 max_closure=1.853e-16 faces_per_cell=15.5108 faces=2*owned:yes centroid_checks=7564 worst_centroid_error=7.35848e-14 violations=0 per_cell(rings,clipped,cuts)=7.23427,56.588,20.1261  PASS
+== check halo 262144
+# backend=Cuda n=262144 distribution=halo box=1,1,1 tiles=1x1x1 grid=64^3_per_tile repeats=3
+warp: build_ms=0.187602 construct_ms=21.5501 construct_Mcells_s=12.1644 pipeline_Mcells_s=12.0594
+unclosed: cells_built_exactly=0
+work0: mean=7.65046 p99=28
+work1: mean=60.731 p99=349
+work2: mean=19.808 p99=37
+clip_checksum=7418358053763473734 clip_topology=11473323778892881565
+  certified=262144/262144 statuses=262144,0,0,0,0,0,0,0, volume_error=3.10862e-14 min_volume=4.4721e-11 max_closure=1.79499e-16 faces_per_cell=15.5077 faces=2*owned:yes centroid_checks=7432 worst_centroid_error=2.7716e-13 violations=0 per_cell(rings,clipped,cuts)=7.65046,60.731,19.808  PASS
+== check lattice 262144
+# backend=Cuda n=262144 distribution=lattice box=1,1,1 tiles=1x1x1 grid=64^3_per_tile repeats=3
+warp: build_ms=0.15144 construct_ms=4.94656 construct_Mcells_s=52.9952 pipeline_Mcells_s=51.4209
+unclosed: cells_built_exactly=0
+work0: mean=4 p99=4
+work1: mean=26 p99=26
+work2: mean=6 p99=6
+clip_checksum=7001647258285116365 clip_topology=15333307995208264427
+  certified=262144/262144 statuses=262144,0,0,0,0,0,0,0, volume_error=1.11022e-16 min_volume=3.8147e-06 max_closure=0 faces_per_cell=6 faces=2*owned:yes centroid_checks=2868 worst_centroid_error=3.55271e-15 violations=0 per_cell(rings,clipped,cuts)=4,26,6  PASS
+== check wave 262144
+# backend=Cuda n=262144 distribution=wave box=1,1,1 tiles=1x1x1 grid=64^3_per_tile repeats=3
+warp: build_ms=0.155402 construct_ms=6.80991 construct_Mcells_s=38.4945 pipeline_Mcells_s=37.6356
+unclosed: cells_built_exactly=0
+work0: mean=4 p99=4
+work1: mean=26 p99=26
+work2: mean=16.1078 p99=21
+clip_checksum=10381810791124529504 clip_topology=16761990552282294282
+  certified=262144/262144 statuses=262144,0,0,0,0,0,0,0, volume_error=8.88178e-15 min_volume=3.8146e-06 max_closure=1.50325e-16 faces_per_cell=16.0936 faces=2*owned:yes centroid_checks=7676 worst_centroid_error=2.19823e-14 violations=0 per_cell(rings,clipped,cuts)=4,26,16.1078  PASS
+== check jittered 2097152
+# backend=Cuda n=2097152 distribution=jittered box=1,1,1 tiles=1x1x1 grid=128^3_per_tile repeats=3
+warp: build_ms=0.696894 construct_ms=49.875 construct_Mcells_s=42.0482 pipeline_Mcells_s=41.4687
+unclosed: cells_built_exactly=0
+work0: mean=4 p99=4
+work1: mean=21.8912 p99=25
+work2: mean=15.968 p99=21
+clip_checksum=13686594205346499734 clip_topology=1112999687026462257
+  certified=2097152/2097152 statuses=2097152,0,0,0,0,0,0,0, volume_error=1.9762e-14 min_volume=3.60794e-07 max_closure=1.67152e-16 faces_per_cell=15.9078 faces=2*owned:yes centroid_checks=927 worst_centroid_error=4.27015e-14 violations=0 per_cell(rings,clipped,cuts)=4,21.8912,15.968  PASS
+== check uniform 2097152
+# backend=Cuda n=2097152 distribution=uniform box=1,1,1 tiles=1x1x1 grid=128^3_per_tile repeats=3
+warp: build_ms=0.969291 construct_ms=95.6589 construct_Mcells_s=21.9232 pipeline_Mcells_s=21.7033
+unclosed: cells_built_exactly=0
+work0: mean=6.22326 p99=9
+work1: mean=48.0459 p99=92
+work2: mean=17.9477 p99=28
+clip_checksum=2921508570962916943 clip_topology=16534567143518024571
+  certified=2097152/2097152 statuses=2097152,0,0,0,0,0,0,0, volume_error=1.45439e-14 min_volume=1.57005e-08 max_closure=2.27748e-16 faces_per_cell=15.5352 faces=2*owned:yes centroid_checks=971 worst_centroid_error=5.79413e-14 violations=0 per_cell(rings,clipped,cuts)=6.22326,48.0459,17.9477  PASS
+== check clustered 2097152
+# backend=Cuda n=2097152 distribution=clustered box=1,1,1 tiles=1x1x1 grid=128^3_per_tile repeats=3
+warp: build_ms=1.01398 construct_ms=119.946 construct_Mcells_s=17.4841 pipeline_Mcells_s=17.3376
+unclosed: cells_built_exactly=0
+work0: mean=6.64466 p99=18
+work1: mean=50.6767 p99=106
+work2: mean=19.7601 p99=34
+clip_checksum=8423643094966047066 clip_topology=17137261231311208803
+  certified=2097152/2097152 statuses=2097152,0,0,0,0,0,0,0, volume_error=8.38218e-14 min_volume=2.41877e-10 max_closure=2.415e-16 faces_per_cell=15.5314 faces=2*owned:yes centroid_checks=908 worst_centroid_error=1.65662e-13 violations=0 per_cell(rings,clipped,cuts)=6.64466,50.6767,19.7601  PASS
+== check halo 2097152
+# backend=Cuda n=2097152 distribution=halo box=1,1,1 tiles=1x1x1 grid=128^3_per_tile repeats=3
+warp: build_ms=1.0228 construct_ms=125.737 construct_Mcells_s=16.6789 pipeline_Mcells_s=16.5443
+unclosed: cells_built_exactly=0
+work0: mean=7.41043 p99=26
+work1: mean=53.6301 p99=210
+work2: mean=19.3527 p99=34
+clip_checksum=11274236621017364016 clip_topology=5391169937363065530
+  certified=2097152/2097152 statuses=2097152,0,0,0,0,0,0,0, volume_error=6.66134e-15 min_volume=4.0723e-12 max_closure=2.26793e-16 faces_per_cell=15.5236 faces=2*owned:yes centroid_checks=938 worst_centroid_error=3.51502e-13 violations=0 per_cell(rings,clipped,cuts)=7.41043,53.6301,19.3527  PASS
+== check lattice 2097152
+# backend=Cuda n=2097152 distribution=lattice box=1,1,1 tiles=1x1x1 grid=128^3_per_tile repeats=3
+warp: build_ms=0.641626 construct_ms=38.893 construct_Mcells_s=53.921 pipeline_Mcells_s=53.0459
+unclosed: cells_built_exactly=0
+work0: mean=4 p99=4
+work1: mean=26 p99=26
+work2: mean=6 p99=6
+clip_checksum=1906122470352873659 clip_topology=7609902227692907979
+  certified=2097152/2097152 statuses=2097152,0,0,0,0,0,0,0, volume_error=0 min_volume=4.76837e-07 max_closure=0 faces_per_cell=6 faces=2*owned:yes centroid_checks=360 worst_centroid_error=0 violations=0 per_cell(rings,clipped,cuts)=4,26,6  PASS
+== check wave 2097152
+# backend=Cuda n=2097152 distribution=wave box=1,1,1 tiles=1x1x1 grid=128^3_per_tile repeats=3
+warp: build_ms=0.663775 construct_ms=51.9881 construct_Mcells_s=40.3391 pipeline_Mcells_s=39.8305
+unclosed: cells_built_exactly=0
+work0: mean=4 p99=4
+work1: mean=26 p99=26
+work2: mean=16.1073 p99=21
+clip_checksum=3113362966098339236 clip_topology=14261300017572685180
+  certified=2097152/2097152 statuses=2097152,0,0,0,0,0,0,0, volume_error=4.84057e-14 min_volume=4.76824e-07 max_closure=1.87791e-16 faces_per_cell=16.0858 faces=2*owned:yes centroid_checks=940 worst_centroid_error=4.39647e-14 violations=0 per_cell(rings,clipped,cuts)=4,26,16.1073  PASS

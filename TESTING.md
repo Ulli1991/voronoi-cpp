@@ -1,6 +1,6 @@
 # Testing voronoi-cpp
 
-Ten CTest programs in `src/test/` specify the library (`mesh_cases`
+Fifteen CTest programs in `src/test/` specify the library (`mesh_cases`
 runs as ten groups, each case also on its own by name); `voronoi_bench`
 (`src/bench/`) adds the large-scale checks that are too slow for CTest.
 Every test prints one `ok` or `FAIL` line per expectation and exits non-zero
@@ -19,14 +19,14 @@ On Raven, `scripts/bench_a100.sh <build-cuda>` runs the CUDA tests and the
 A100 checks below in one gpu1 job:
 
 ```sh
-ctest --test-dir build-cuda --output-on-failure         # A100: ~5 minutes
+ctest --test-dir build-cuda --output-on-failure         # A100: ~8 minutes
 OMP_NUM_THREADS=1 ctest --test-dir build-omp            # one CPU core
 sbatch -o build-cuda/bench-%j.out scripts/bench_a100.sh build-cuda   # ctest + A100 checks
 ```
 
 ## The programs at a glance
 
-Fourteen CTest programs, 23 tests; the details follow.
+Fifteen CTest programs, 24 tests; the details follow.
 
 | Test | Specifies |
 |---|---|

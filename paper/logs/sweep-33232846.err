@@ -1,0 +1,8 @@
+GPU 0: NVIDIA A100-SXM4-40GB (UUID: GPU-b4fcc4f4-a14e-f1e9-3f5a-94c2e327b369)
+wrote 11 frames of 16777216 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/clustered_16777216_0.03-33232846.trj
+wrote 11 frames of 16777216 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/clustered_16777216_0.1-33232846.trj
+wrote 11 frames of 16777216 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/clustered_16777216_0.3-33232846.trj
+# failed: check halo 16777216
+wrote 11 frames of 16777216 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/halo_16777216_0.03-33232846.trj
+wrote 11 frames of 16777216 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/halo_16777216_0.1-33232846.trj
+wrote 11 frames of 16777216 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/halo_16777216_0.3-33232846.trj

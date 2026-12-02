@@ -1,0 +1,11 @@
+GPU 0: NVIDIA A100-SXM4-40GB (UUID: GPU-3fd1f1fa-817a-a8d7-f8ec-602ed17124b1)
+wrote 11 frames of 16777216 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/jittered_16777216_0.03-33200215.trj
+wrote 11 frames of 16777216 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/jittered_16777216_0.1-33200215.trj
+wrote 11 frames of 16777216 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/jittered_16777216_0.3-33200215.trj
+wrote 11 frames of 16777216 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/bluenoise_16777216_0.03-33200215.trj
+wrote 11 frames of 16777216 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/bluenoise_16777216_0.1-33200215.trj
+wrote 11 frames of 16777216 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/bluenoise_16777216_0.3-33200215.trj
+# failed: check uniform 16777216
+wrote 11 frames of 16777216 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/uniform_16777216_0.03-33200215.trj
+wrote 11 frames of 16777216 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/uniform_16777216_0.1-33200215.trj
+wrote 11 frames of 16777216 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/uniform_16777216_0.3-33200215.trj

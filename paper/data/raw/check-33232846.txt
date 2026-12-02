@@ -1,0 +1,18 @@
+== check clustered 16777216
+# backend=Cuda n=16777216 distribution=clustered box=1,1,1 tiles=1x1x1 grid=256^3_per_tile repeats=3
+warp: build_ms=8.18112 construct_ms=918.631 construct_Mcells_s=18.2633 pipeline_Mcells_s=18.1021
+unclosed: cells_built_exactly=0
+work0: mean=6.51496 p99=16
+work1: mean=49.542 p99=98
+work2: mean=19.6166 p99=33
+clip_checksum=17041168763816299485 clip_topology=11211335323646870648
+  certified=16777216/16777216 statuses=16777216,0,0,0,0,0,0,0, volume_error=1.44551e-13 min_volume=9.62545e-12 max_closure=2.43828e-16 faces_per_cell=15.5345 faces=2*owned:yes centroid_checks=135 worst_centroid_error=1.77883e-13 violations=0 per_cell(rings,clipped,cuts)=6.51496,49.542,19.6166  PASS
+== check halo 16777216
+# backend=Cuda n=16777216 distribution=halo box=1,1,1 tiles=1x1x1 grid=256^3_per_tile repeats=3
+warp: build_ms=8.20855 construct_ms=925.695 construct_Mcells_s=18.1239 pipeline_Mcells_s=17.9646
+unclosed: cells_built_exactly=0
+work0: mean=7.27584 p99=18
+work1: mean=50.9183 p99=117
+work2: mean=19.23 p99=33
+clip_checksum=18191891323383144143 clip_topology=15231736977288044424
+  certified=16777216/16777216 statuses=16777216,0,0,0,0,0,0,0, volume_error=9.05942e-14 min_volume=2.18467e-13 max_closure=2.46217e-16 faces_per_cell=15.5279 faces=2*owned:NO centroid_checks=135 worst_centroid_error=1.67673e-13 violations=0 per_cell(rings,clipped,cuts)=7.27584,50.9183,19.23  FAIL

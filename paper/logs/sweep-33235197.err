@@ -1,0 +1,15 @@
+GPU 0: NVIDIA A100-SXM4-40GB (UUID: GPU-6b2d8b2e-2dd8-d517-be97-069f75cd978a)
+wrote 11 frames of 2097152 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/jittered_2097152_0.01-33235197.trj
+wrote 11 frames of 2097152 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/jittered_2097152_1-33235197.trj
+wrote 11 frames of 2097152 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/bluenoise_2097152_0.01-33235197.trj
+wrote 11 frames of 2097152 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/bluenoise_2097152_1-33235197.trj
+wrote 11 frames of 2097152 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/uniform_2097152_0.01-33235197.trj
+wrote 11 frames of 2097152 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/uniform_2097152_1-33235197.trj
+wrote 11 frames of 2097152 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/clustered_2097152_0.01-33235197.trj
+wrote 11 frames of 2097152 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/clustered_2097152_1-33235197.trj
+wrote 11 frames of 2097152 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/halo_2097152_0.01-33235197.trj
+wrote 11 frames of 2097152 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/halo_2097152_1-33235197.trj
+wrote 11 frames of 2097152 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/lattice_2097152_0.01-33235197.trj
+wrote 11 frames of 2097152 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/lattice_2097152_1-33235197.trj
+wrote 11 frames of 2097152 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/wave_2097152_0.01-33235197.trj
+wrote 11 frames of 2097152 points to /ptmp/uli/voronoi-cpp-geomderiv/libbench-data/tmp/wave_2097152_1-33235197.trj

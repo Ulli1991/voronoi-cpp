@@ -1,6 +1,6 @@
 # voronoi-cpp
 
-voronoi-cpp computes exact Voronoi tessellations, and their dual Delaunay triangulations, of points in a periodic box on GPUs, in 3D, 2D and 1D (`voronoi::Mesh<D, Exec>`). For every cell it returns the volume, the centroid and the faces with their neighbours, area vectors and centroids; when the points move, it repairs the mesh with exact flips instead of rebuilding it, and the result stays exact. It is a header-only C++17 library on Kokkos: CUDA (validated on an A100 40 GB), plus OpenMP and Serial builds that run the same code.
+voronoi-cpp computes exact Voronoi tessellations, and their dual Delaunay triangulations, of points in a periodic box on GPUs, in 3D, 2D and 1D (`voronoi::Mesh<D, Exec>`). For every cell it returns the volume, the centroid and the faces with their neighbours, area vectors and centroids; when the points move, it repairs the mesh with exact flips instead of rebuilding it, and the result stays exact. It is a header-only C++17 library on Kokkos: CUDA (validated on an A100 40 GB) and HIP (the port of 2026-11-27, run on an AMD MI300A; every rate and test result quoted here is from the A100 or a CPU node), plus OpenMP and Serial builds that run the same code.
 
 Uses include mesh generation, neighbour graphs, density estimates, Lloyd relaxation and moving meshes; the finite-volume hydro code [luna-cpp](https://github.com/Ulli1991/luna-cpp) is one application: it builds against this repository's latest `main` by default (fetched at configure time; a fixed commit or a local checkout on request) and takes only the mesh, through `voronoi_library` and `voronoi::Mesh` (this repository contains no solver). The topology is exact, and so is the geometry up to rounding in every box tested, except two fuzz cases not yet explained ([#45](https://github.com/Ulli1991/voronoi-cpp/issues/45)).
 
@@ -61,7 +61,7 @@ One NVIDIA A100 40 GB at 1305 MHz, double precision, periodic unit box, unless s
 
 ![One step of the moving mesh](paper/figures/fig10_moving_step.png?v=1126b)
 
-**Fig. 11: Speed of the mesh update (the mesh alone, no solver).** (a) Against problem size, per input, with the points moving 0.1 Δ per step. (b) At 128³ against how far the points move per step; the grey band is the exact start, the cost of building again instead. The cost that grows with the displacement is the flipping and reconnecting of the mesh; the check, the geometry and the per-cell results stay about the same (jittered: 6.6 ns per cell at 0.03 Δ, 17.9 ns at 0.3 Δ).
+**Fig. 11: Speed of the mesh update (the mesh alone, no solver).** (a) Against problem size, per input, with the points moving 0.1 Δ per step (c057c98, A100 at 1305 MHz, 2026-12-02); wave has no point at 256³, where the update runs out of memory on the 40 GB A100 (issue #57). (b) At 128³ against how far the points move per step; the grey band is the exact start, the cost of building again instead. The cost that grows with the displacement is the flipping and reconnecting of the mesh; the check, the geometry and the per-cell results stay about the same (jittered: 6.6 ns per cell at 0.03 Δ, 17.9 ns at 0.3 Δ).
 
 ![Speed of the mesh update](paper/figures/fig11_mesh_update.png?v=1126c)
 
@@ -208,10 +208,10 @@ Peak GPU memory: 701 B/cell for a plain rebuild, 1911 B/cell for a moving step w
 
 ## Tests
 
-Fourteen CTest programs (23 tests) specify the library against exact references that share no code with it: predicates, clipping, the start, the repair after every step, the `voronoi::Mesh` contract, special cases, distortion flows, 2D and 1D, fuzzing and metamorphic tests, and the geometry derivatives against central differences. What each specifies, run times and what PASS means are in [TESTING.md](TESTING.md).
+Fifteen CTest programs (24 tests) specify the library against exact references that share no code with it: predicates, clipping, the start, the repair after every step, the `voronoi::Mesh` contract, special cases, distortion flows, 2D and 1D, fuzzing and metamorphic tests, and the geometry derivatives against central differences. What each specifies, run times and what PASS means are in [TESTING.md](TESTING.md).
 
 ```sh
-ctest --test-dir build-cuda --output-on-failure         # A100: ~5 minutes
+ctest --test-dir build-cuda --output-on-failure         # A100: ~8 minutes
 OMP_NUM_THREADS=1 ctest --test-dir build-omp            # one CPU core
 ```
 
