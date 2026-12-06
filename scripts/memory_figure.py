@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Draws docs/figures/memory_pools.png: device memory per cell at a rebuild, a start and a step against one A100, how
 each pool is sized and grown and what happens when it is short, and where 32-bit offsets overflow. Rules are read
-from the code of main; bytes per cell come from docs/measurements.md, docs/measure_2026-11-10.md and the README."""
+from the code of main; bytes per cell come from docs/measurements.md, research_notes/voronoi-cpp/docs/measure_2026-11-10.md and the README."""
 from diagram import FAINT, INK, MONO, REBUILD, REFUSE, REPAIR, SETUP, TEST, canvas, figstyle, finish, rect, save
 
 A100 = 40e9  # bytes of one A100 40 GB
@@ -11,7 +11,7 @@ SIZES = [(128, "128³"), (256, "256³"), (384, "384³"), (512, "512³"), (768, "
 PEAKS = [
     ("plain warp rebuild", 701, "docs/measurements.md, 128³"),
     ("start, mesh only", 1728, "README, mesh within a luna-cpp run"),
-    ("step peak, mesh", 1950, "docs/measure_2026-11-10.md C, 128³"),
+    ("step peak, mesh", 1950, "research_notes/voronoi-cpp/docs/measure_2026-11-10.md C, 128³"),
     ("step peak with the bench", 1998, "the same, + 48 B/cell of the bench's input"),
     ("luna-cpp moving run, double", 2319, "README, the mesh and its hydro"),
 ]
@@ -114,7 +114,7 @@ def main():
     y = top - 0.55 - ph - 0.7
     ax.text(0.2, y, "Lines: 40 × 10⁹ B / cells. The start's peak of the mesh is lower than a step's; the step peak is "
             "where the arrays of the step and update_cells()\nall live at once. Offsets: 2³¹ / entries per cell, the "
-            "entries from the measured bytes per cell (docs/measure_2026-11-10.md C): 62.6 per\npool, 43.5 in use, "
+            "entries from the measured bytes per cell (research_notes/voronoi-cpp/docs/measure_2026-11-10.md C): 62.6 per\npool, 43.5 in use, "
             "16.5 list entries and 7.8 tetrahedra per cell. Red: overflows below 384³. ideas.md lists the first and "
             "third as open.", fontsize=9.3, va="top", color=FAINT, linespacing=1.3)
     y -= 1.15

@@ -1,4 +1,4 @@
-"""Nsight Compute rows per kernel label (research_notes/profile_2026-11-18.md).
+"""Nsight Compute rows per kernel label (research_notes/voronoi-cpp/research_notes/profile_2026-11-18.md).
 
     python3 profile_ncu.py <csv> <cells> [repeats] [--peak-tbs 1.37] [--peak-tflops 8.85]
 

@@ -1,5 +1,5 @@
 #!/bin/bash
-# The measurements of docs/measure_2026-11-12.md on one A100: sbatch -o build-nvtx/jobs/%x-%j.out scripts/ceiling_a100.sh <mode>
+# The measurements of research_notes/voronoi-cpp/docs/measure_2026-11-12.md on one A100: sbatch -o build-nvtx/jobs/%x-%j.out scripts/ceiling_a100.sh <mode>
 #SBATCH -J ceiling
 #SBATCH -p gpudev
 #SBATCH --gres=gpu:a100:1

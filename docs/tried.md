@@ -23,7 +23,7 @@ Reason gives the structural cause, not "method X is worse".
 | kNN-first, k = 24 / 32 / 48, on our octree | −6 to −58 % | dropped | order of operations: find-all-then-clip with a fixed k against the interleaved walk, which clips as it goes and stops once certified. At k = 32, 79 % of uniform, clustered and halo cells cannot be certified from the list and walk anyway; clipping from the list alone is already 92 % of the walk | measurements.md, "kNN-first clipping, hybrids and a vertex-ball filter" |
 | kNN hybrids (continue with the walk; by density; k = 24 then 48 then the walk) | −6 to −55 % | dropped | same order-of-operations cost | same |
 | Vertex-ball filter on the walk | −2 to −16 % | dropped | halves the candidate tests (uniform 48 → 24, halo p99 211 → 46), but the filter costs as many instructions as it saves | same |
-| Delaunay-first: lattice plus motion through `update()` | jittered 3.5 against 17.4 (start); stuck on uniform, clustered, halo | dropped | lattice ties force a full re-triangulation; large shifts stall the repair | branch `delaunay-first`, research_notes/delaunay_first_2026-11-12.md |
+| Delaunay-first: lattice plus motion through `update()` | jittered 3.5 against 17.4 (start); stuck on uniform, clustered, halo | dropped | lattice ties force a full re-triangulation; large shifts stall the repair | branch `delaunay-first`, research_notes/voronoi-cpp/research_notes/delaunay_first_2026-11-12.md |
 | Delaunay-first: batched insertion with exact flips | 0.38 when it finishes; falls back on most inputs | dropped | floored by flips: about 13.5 flips per cell at 17–21 M flips/s | same |
 | Overflowed warp cells straight to big thread cells (skip the 48/64 thread pass they overflow again) | rebuild 128³: halo +5.3 %, clustered +1.2 %, uniform +1.2 %, jittered, lattice, wave, blue noise −0.1 to 0 %; 256³: 0 to +0.7 %; start within its 5–8 % spread | kept | the thread pass for the 33–261 cells the warp gives up was twice the work it needed; it is still the time of its slowest cell on one thread (10 ms of 129 on halo) | measurements.md, "Hard cells on clustered and halo input, and #49"; `cbfd8b3` |
 | Queue of hard cells (below the base level) first, their overflows on a concurrent stream | halo −6 %, clustered −2 % against the row above | dropped | the persistent warp kernel holds every SM slot until it ends, so the overlapped thread pass cannot start; a third of the halo overflows are on finer levels anyway; the tail is under 1 % of the warp cycles | same; `f6535fc` |
@@ -139,7 +139,7 @@ Kernel times fenced per kernel (`--kernels`), 128³ jittered unless stated, agai
 
 | Change | Effect | Kept? | Reason | Where |
 |---|---|---|---|---|
-| Float face rows as default | breaks cell closure (2–4e-8); small-amplitude waves 4–770× worse | rejected as default | closure must be exact for conservation | measure_2026-11-12.md, part 2 |
+| Float face rows as default | breaks cell closure (2–4e-8); small-amplitude waves 4–770× worse | rejected as default | closure must be exact for conservation | research_notes/voronoi-cpp/docs/measure_2026-11-12.md, part 2 |
 | Float circumcentres as offsets from a corner | geometry error 4e-8 to 1e-7 of h²; closure exact | yes geometrically; not yet adopted | needs a hydro check | same |
 | Float circumcentres in absolute coordinates; float face arithmetic | error grows with N; closure 1e-7 | rejected | precision lost | same |
 | `Layout::float_centroids`: face centroids stored as float (relative to the owner), areas double; face row 56 → 44 B | job 32373869, 128³ step 3: 3300 → 3096 B/cell at 0.03 spacings (`faces` −95, `cell_sums` −110), 5247 → 5036 at 0.1; `update()` + `update_cells()` +1.8 % (162.8 → 165.8 M cells/s) at 0.03, +1.1 % at 0.1, +0.7 % at 0.3; 256³ +1.9 %, +1.6 %, +1.3 %; step peak memory 1979 → 1881 B/cell; areas, volumes and topology bit for bit; cell centroids within 8e-9 spacings of double (mean 1.8e-9) | kept, opt-in, off by default; default is the owner's decision | closure and volumes use only the areas, which stay double; a float centroid relative to the owner rounds at 6e-8 of a face's offset, below every error the method has | measurements.md (Float face centroids) |
@@ -160,7 +160,7 @@ Kernel times fenced per kernel (`--kernels`), 128³ jittered unless stated, agai
 
 ## Rounded clipping, a vertex on a cut edge (#64, 2026-11-23, measured, nothing changed)
 
-Plain warp rebuild (`construct_warp` with faces), one A100; derivation, counts and job ids in research_notes/vertex64_2026-11-23.md. Raw logs: /ptmp/uli/voronoi-cpp-vertex64/, job outputs in voronoi-cpp-joblogs/vertex64/.
+Plain warp rebuild (`construct_warp` with faces), one A100; derivation, counts and job ids in research_notes/voronoi-cpp/research_notes/vertex64_2026-11-23.md. Raw logs: /ptmp/uli/voronoi-cpp-vertex64/, job outputs in voronoi-cpp-joblogs/vertex64/.
 
 | Change | Effect | Kept? | Reason | Where |
 |---|---|---|---|---|

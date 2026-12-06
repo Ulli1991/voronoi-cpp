@@ -2,7 +2,7 @@
 
 // Diagnostic build only (-DVORONOI_VERTEX64, off by default): issue #64, the rounded clipping's new vertex on a cut
 // edge. Each new vertex of a rounded cut is classified by its two ends' signed distances to the cutting plane: global
-// counters, flags and the worst vertex per cell. Bound and results: research_notes/vertex64_2026-11-23.md.
+// counters, flags and the worst vertex per cell. Bound and results: research_notes/voronoi-cpp/research_notes/vertex64_2026-11-23.md.
 #if defined(VORONOI_VERTEX64)
 
 #include <Kokkos_Core.hpp>
@@ -64,7 +64,7 @@ KOKKOS_INLINE_FUNCTION const Sinks& sinks() {
     KOKKOS_IF_ON_HOST((return host_sinks();))
 }
 
-// The bound on the rounding of side = d.x - |d|^2 / 2 for the stored d and x (research_notes/vertex64_2026-11-23.md):
+// The bound on the rounding of side = d.x - |d|^2 / 2 for the stored d and x (research_notes/voronoi-cpp/research_notes/vertex64_2026-11-23.md):
 // gamma_8 (S + o) with
 // S = sum |d_k x_k|, o = |d|^2 / 2, taken as 9 u (S + o), u = 2^-53, so that rounding the bound itself is covered.
 KOKKOS_INLINE_FUNCTION double side_bound(double dx, double dy, double dz, double x, double y, double z, double offset) {

@@ -56,7 +56,7 @@ struct Cells {
     Kokkos::View<long long, Kokkos::HostSpace> unclosed_cells{"cell_unclosed_cells"};
 #if defined(VORONOI_MEASURE)
     // Measurement build only: per-cell counters of the warp kernel (measure::*), and the candidates of every
-    // sample_every-th slot in clipping order, at most sample_cap each (docs/measure_2026-11-10.md).
+    // sample_every-th slot in clipping order, at most sample_cap each (research_notes/voronoi-cpp/docs/measure_2026-11-10.md).
     Kokkos::View<long long**, MemorySpace> measure;
     Kokkos::View<double* [3], MemorySpace> sample;
     Kokkos::View<int*, MemorySpace> sample_count;

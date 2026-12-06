@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tables of docs/measure_2026-11-12.md from the jobs of scripts/ceiling_a100.sh: per kernel label DRAM bytes, bandwidth,
+"""Tables of research_notes/voronoi-cpp/docs/measure_2026-11-12.md from the jobs of scripts/ceiling_a100.sh: per kernel label DRAM bytes, bandwidth,
 occupancy, registers and bound (Nsight Compute), and per phase launches, synchronisations and kernel time (Nsight
 Systems). Usage: ceiling_tables.py <jobs dir> [--json out.json]"""
 import csv

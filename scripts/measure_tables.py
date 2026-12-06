@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tables and figures of docs/measure_2026-11-10.md from the job logs in build-measure/jobs (scripts/measure_a100.sh).
+"""Tables and figures of research_notes/voronoi-cpp/docs/measure_2026-11-10.md from the job logs in build-measure/jobs (scripts/measure_a100.sh).
 Usage: python scripts/measure_tables.py build-measure/jobs [figures-dir]. Needs numpy, scipy, matplotlib (python-waterboa)."""
 import csv
 import glob

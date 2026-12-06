@@ -1,4 +1,4 @@
-// A Kokkos Tools connector for profiling without touching the code under test (research_notes/profile_2026-11-18.md).
+// A Kokkos Tools connector for profiling without touching the code under test (research_notes/voronoi-cpp/research_notes/profile_2026-11-18.md).
 //   KOKKOS_TOOLS_LIBS=libkp_profile.so  KP_NVTX=1  KP_LOG=<file>  <program>
 // KP_NVTX=1: an NVTX range per parallel_for/reduce/scan named by its Kokkos label, and per Kokkos profile region, so
 //   Nsight Systems and Nsight Compute name each kernel. It asks Kokkos for no global fences (requires_global_fencing =

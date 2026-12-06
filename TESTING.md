@@ -238,7 +238,7 @@ voronoi_bench step 262144 <kind> 0.3 3 --verify              # jittered uniform 
 ```
 
 and on non-cubic boxes (not in `bench_a100.sh`; job script in
-research_notes/box3_2026-10-31.md):
+research_notes/voronoi-cpp/research_notes/box3_2026-10-31.md):
 
 ```sh
 voronoi_bench step 262144 <kind> 0.3 3 --verify --box=2,2,0.25   # 128 x 128 x 16: jittered uniform clustered sc@1e-6
@@ -253,4 +253,4 @@ A branch that changes the moving step proves itself against the code it starts f
 
 The finite-volume solver is not in this repository. Its tests, the 1D comparisons against LUNA and the 3D gate runs
 are in [luna-cpp](https://github.com/Ulli1991/luna-cpp), which calls this library for the mesh. Their earlier
-descriptions are in research_notes/stage1_1d_2026-11-04.md and the git history.
+descriptions are in research_notes/voronoi-cpp/research_notes/stage1_1d_2026-11-04.md and the git history.

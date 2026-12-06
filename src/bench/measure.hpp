@@ -1,6 +1,6 @@
 #pragma once
 // Measurement build only (-DVORONOI_MEASURE): cost per cell of the warp clipping, the shuffle test of clipping order,
-// and what a moving step changes. Used by voronoi_bench (--measure); results in docs/measure_2026-11-10.md.
+// and what a moving step changes. Used by voronoi_bench (--measure); results in research_notes/voronoi-cpp/docs/measure_2026-11-10.md.
 
 #include "support.hpp"
 

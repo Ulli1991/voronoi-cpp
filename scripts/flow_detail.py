@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Draws docs/figures/flow_step.png and flow_rebuild.png: each stage of Mesh<3>::update and of Mesh<3>::rebuild with
 its kernels, what they read and write, GPU or host, where the host waits, and measured times. Times are copied from
-docs/measure_2026-11-10.md (before the incremental numbering of boxes 6 and 7); everything else is read from the code
+research_notes/voronoi-cpp/docs/measure_2026-11-10.md (before the incremental numbering of boxes 6 and 7); everything else is read from the code
 of main (cited file: function)."""
 from diagram import (FAINT, HOSTC, INK, REBUILD, REFUSE, REPAIR, SETUP, TEST, WAIT, arrow, canvas, card, card_height,
                      diamond, finish, legend_chips, rect, save, wait)
 
 # Kernel times per step, ms: 128³ jittered at 0.1 spacings per step, Kokkos Tools, median of steps 2 to 6
-# (docs/measure_2026-11-10.md, "Cost of a moving step"). The rows sum to the table's total, 22.98 ms.
+# (research_notes/voronoi-cpp/docs/measure_2026-11-10.md, "Cost of a moving step"). The rows sum to the table's total, 22.98 ms.
 STEP_MS = {
     "snap": 0.37, "screen": 2.28, "repair": 6.38, "centres": 0.14, "numbers": 1.20, "dirty": 4.42,
     "compact": 0.79, "faces": 2.63, "lists": 1.75, "sort": 1.24, "sums": 1.79,
@@ -172,7 +172,7 @@ def step_figure():
     ax.text(x0, b, f"Times: Kokkos Tools kernel times, median of steps 2 to 6, 128³ jittered at 0.1 spacings per step; "
             f"the rows sum to {STEP_TOTAL} ms.\nNsight Systems on the same input: 61 launches and 33 host "
             "synchronisations per step, 21.75 ms on the GPU in 22.2 ms of wall time.\nThe fractions (2.0, 3.3, 10.4 %), "
-            "rounds, stuck counts and fallback times are from the same note, docs/measure_2026-11-10.md;\nthe re-sort and the "
+            "rounds, stuck counts and fallback times are from the same note, research_notes/voronoi-cpp/docs/measure_2026-11-10.md;\nthe re-sort and the "
             "numbering by owner from docs/measure_resort_2026-11-10.md.",
             fontsize=9.5, color=FAINT, va="top", linespacing=1.35)
     b -= 1.2
@@ -249,7 +249,7 @@ def rebuild_figure():
             "clustered and halo input at 128³; the thread kernel for the cells it gives\nup adds 0.5 % (jittered) to "
             "10 % (halo) of a rebuild. Steps rarely rebuild: none of the measured steps at 0.03 to 0.3 spacings\ndid. "
             "At 1.0 spacings, 12 stuck entries exceed n / 200000 at 128³ and the rebuild takes 250 to 590 ms, 7 to 15 "
-            "steps' worth.\nSources: docs/measure_2026-11-10.md (A, ranked list) and the README table.",
+            "steps' worth.\nSources: research_notes/voronoi-cpp/docs/measure_2026-11-10.md (A, ranked list) and the README table.",
             fontsize=9.5, color=FAINT, va="top", linespacing=1.35)
     b -= 1.9
     legend_chips(ax, x0, b, [(REBUILD, "rebuild"), (TEST, "decision"), (REFUSE, "refusal"), (HOSTC, "host")],

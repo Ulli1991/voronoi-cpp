@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Draws docs/figures/data_arrays.png: every persistent array of Mesh<3>, where it lives, its bytes per cell at the
-peak of a moving step (docs/measure_2026-11-10.md, section C), who writes and reads it, and how long it is valid.
+peak of a moving step (research_notes/voronoi-cpp/docs/measure_2026-11-10.md, section C), who writes and reads it, and how long it is valid.
 Writers, readers and lifetimes are read from the code of main; the index of each group is in mesh_order.py."""
 import mesh_order
 from diagram import FAINT, HOSTC, INK, MONO, canvas, finish, rect, save
@@ -116,7 +116,7 @@ def main():
         ax.text(1.85, yy, text, fontsize=9.5, va="center", color=INK)
     y -= 0.3 * len(LIFE_TEXT) + 0.15
     ax.text(0.2, y, "B/cell: Kokkos allocations at the peak of four steps, 128³ jittered at 0.1 spacings per step "
-            "(job 32145254; 256³ agrees to 0.1 B), docs/measure_2026-11-10.md,\nsection C. Writers and readers: "
+            "(job 32145254; 256³ agrees to 0.1 B), research_notes/voronoi-cpp/docs/measure_2026-11-10.md,\nsection C. Writers and readers: "
             f"the code of main; {HYDRO} reads through voronoi::Mesh. Bars are coloured by their first lifetime.",
             fontsize=9, va="top", color=FAINT, linespacing=1.3)
     finish(fig, ax, y - 0.5)
