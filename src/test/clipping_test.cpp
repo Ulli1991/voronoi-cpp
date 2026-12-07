@@ -11,11 +11,75 @@
 #include <sstream>
 #include <type_traits>
 
+namespace {
+uint64_t g_last_big_slabs_bytes = 0;
+void on_big_slabs_alloc(Kokkos_Profiling_SpaceHandle, const char* label, const void*, uint64_t size) {
+    if (label && std::string(label) == "shell_big_slabs") g_last_big_slabs_bytes = size;
+}
+}  // namespace
+
 int main(int argc, char** argv) {
     Kokkos::ScopeGuard kokkos(argc, argv);
     using namespace support;
     Check check;
     const Exec exec;
+    // Windowed big-cell slab construction (max_big_slabs = 3 across 10 overflow/deferred cells) matches single-slab-batch bits,
+    // and caps slab allocation strictly to min(count, max_big_slabs) * sizeof(BigCell).
+    {
+        using BigRounded = shell_voronoi::detail::RoundedCell<shell_voronoi::big_planes, shell_voronoi::big_vertices>;
+        const int m = 512;
+        const Positions x = to_device(make_points("jittered", m));
+        const auto grid = shell_voronoi::make_grid(cell_list(x));
+        const auto stencil = shell_voronoi::make_stencil(exec);
+        Kokkos::Tools::Experimental::set_allocate_data_callback(&on_big_slabs_alloc);
+        auto run_big_window = [&](int win, uint64_t& alloc_bytes) {
+            auto cells = shell_voronoi::Cells<Memory>::volumes_only(m);
+            shell_voronoi::construct(exec, grid, cells);
+            auto h_stat = to_host(cells.status);
+            auto h_vol = to_host(cells.volume);
+            auto h_ord = to_host(grid.order);
+            for (int t = 0; t < 10; ++t) {
+                const int pid = h_ord(t);
+                h_stat(pid) = (t % 2 == 0) ? shell_voronoi::vertex_overflow : shell_voronoi::deferred;
+                h_vol(pid) = -1.0;
+            }
+            for (int t = 10; t < m; ++t) h_vol(h_ord(t)) = -42.0;  // sentinel: untouched slots must NOT be rewritten!
+            Kokkos::deep_copy(cells.status, h_stat);
+            Kokkos::deep_copy(cells.volume, h_vol);
+            g_last_big_slabs_bytes = 0;
+            const bool ran =
+                shell_voronoi::detail::construct_big<BigRounded>(exec, grid, stencil, cells, {}, win);
+            alloc_bytes = g_last_big_slabs_bytes;
+            check.expect(ran, "construct_big ran for win=" + std::to_string(win));
+            return cells;
+        };
+        uint64_t bytes_one = 0, bytes_multi = 0, bytes_exact_div = 0;
+        const auto one = run_big_window(2048, bytes_one);
+        const auto multi = run_big_window(3, bytes_multi);
+        const auto exact_div = run_big_window(5, bytes_exact_div);
+        Kokkos::Tools::Experimental::set_allocate_data_callback(nullptr);
+        check.expect(bytes_one == 10 * sizeof(BigRounded) && bytes_multi == 3 * sizeof(BigRounded) &&
+                         bytes_exact_div == 5 * sizeof(BigRounded),
+                     "construct_big caps shell_big_slabs allocation to min(count, max_big_slabs) (" +
+                         std::to_string(bytes_one) + ", " + std::to_string(bytes_multi) + ", " +
+                         std::to_string(bytes_exact_div) + " B)");
+        const auto v0 = to_host(one.volume), v1 = to_host(multi.volume), v2 = to_host(exact_div.volume);
+        const auto c0 = to_host(one.centroid), c1 = to_host(multi.centroid), c2 = to_host(exact_div.centroid);
+        const auto s0 = to_host(one.status), s1 = to_host(multi.status), s2 = to_host(exact_div.status);
+        const auto ord = to_host(grid.order);
+        int bad = 0;
+        for (int t = 0; t < m; ++t) {
+            const int i = ord(t);
+            const bool active = t < 10;
+            bad += s0(i) != shell_voronoi::ok || s1(i) != shell_voronoi::ok || s2(i) != shell_voronoi::ok ||
+                   (active ? (v0(i) <= 0.0) : (v0(i) != -42.0 || v1(i) != -42.0 || v2(i) != -42.0)) ||
+                   v0(i) != v1(i) || v0(i) != v2(i) || c0(i, 0) != c1(i, 0) || c0(i, 1) != c1(i, 1) ||
+                   c0(i, 2) != c1(i, 2) || c0(i, 0) != c2(i, 0) || c0(i, 1) != c2(i, 1) || c0(i, 2) != c2(i, 2);
+        }
+        check.expect(bad == 0, "windowed construct_big (max_big_slabs=3) matches single-batch bits (" +
+                                   std::to_string(bad) + " differ)");
+    }
+    if (argc > 1 && std::string(argv[1]) == "--fast-big") return check.failed() != 0;
     const int n = 4096;
     for (const std::string kind : {"jittered", "uniform", "lattice", "clustered", "halo"}) {
         std::cout << kind << ":\n";

@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <numeric>
@@ -31,23 +32,27 @@ namespace voronoi {
 namespace ep = exact_predicates;
 
 namespace detail {
-// Keeps the device's default CUDA stream-ordered memory pool at its high-water mark so async allocations
-// (Kokkos CUDA async allocator or scratch views) do not return pages to the OS and stall on synchronous free/malloc
-// (idea from Doug Rennehan's plume). Safe no-op on non-CUDA backends. Used by: Mesh<3> constructor.
+// Keeps the active CUDA device's default stream-ordered memory pool at its high-water mark when ExecSpace is
+// Kokkos::Cuda (never touching CUDA for host execution spaces in a CUDA build, and tracking configured device IDs per
+// device rather than only the first GPU). Safe no-op on non-CUDA execution spaces. Used by: Mesh<3> constructor.
+template <class ExecSpace>
 inline void keep_cuda_mempool() {
 #if defined(KOKKOS_ENABLE_CUDA)
-    static const bool configured = [] {
+    if constexpr (std::is_same_v<ExecSpace, Kokkos::Cuda>) {
+        static std::atomic<std::uint64_t> configured_mask{0};
         int device = 0;
-        if (cudaGetDevice(&device) == cudaSuccess) {
-            cudaMemPool_t pool{};
-            if (cudaDeviceGetDefaultMemPool(&pool, device) == cudaSuccess) {
-                std::uint64_t threshold = ~std::uint64_t(0);
-                (void)cudaMemPoolSetAttribute(pool, cudaMemPoolAttrReleaseThreshold, &threshold);
+        if (cudaGetDevice(&device) == cudaSuccess && device >= 0 && device < 64) {
+            const std::uint64_t bit = std::uint64_t(1) << device;
+            if ((configured_mask.load(std::memory_order_relaxed) & bit) == 0) {
+                cudaMemPool_t pool{};
+                if (cudaDeviceGetDefaultMemPool(&pool, device) == cudaSuccess) {
+                    std::uint64_t threshold = ~std::uint64_t(0);
+                    (void)cudaMemPoolSetAttribute(pool, cudaMemPoolAttrReleaseThreshold, &threshold);
+                    configured_mask.fetch_or(bit, std::memory_order_relaxed);
+                }
             }
         }
-        return true;
-    }();
-    (void)configured;
+    }
 #endif
 }
 
@@ -260,7 +265,7 @@ public:
     // holds them), or a cube.
     // Sides outside detail::usable are a std::invalid_argument.
     Mesh(const ExecSpace& exec, const ep::Box& box) : exec_(exec), box_(detail::usable(box, float_rows)) {
-        detail::keep_cuda_mempool();
+        detail::keep_cuda_mempool<ExecSpace>();
     }
     Mesh(const ExecSpace& exec, double box) : Mesh(exec, ep::Box(box)) {}
 
@@ -457,11 +462,13 @@ public:
     }
     // The same in place, without allocating: staged in the spare ring pool (scratch(), grown only if smaller than v)
     // and copied back. Between updates, as scratch(); for callers that follow every re-sort (luna-cpp's follow_resort).
+    // When `fence` is false, the caller pre-sizes `scratch(max_bytes)` once and fences `exec_` once after a batch of
+    // permutations ordered on `exec_`.
     template <class V>
-    void permute_in_place(const V& v) {
+    void permute_in_place(const V& v, bool fence = true) {
         const auto room = scratch(v.span() * sizeof(typename V::non_const_value_type));
         permute_through(permutation_, v, mesh_order::Arena<Memory>{room.data(), room.extent(0), 0});
-        exec_.fence();
+        if (fence) exec_.fence();
     }
 
     // Local rebuild by clipping: the cells of the particles `cells` at positions x, independent of the persistent mesh.

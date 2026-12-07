@@ -1705,34 +1705,46 @@ KOKKOS_INLINE_FUNCTION Vec3 from_point(const CentreRow& row, const GridPoint& q,
     return {d[0], d[1], d[2]};
 }
 
+// The circumcentre offset c relative to the lowest corner v0 (grid steps) of tetrahedron `corners` (any order);
+// slivers exactly on the snapped grid, as circumcentre(). Returns v0 through `lowest`.
+template <class X>
+KOKKOS_INLINE_FUNCTION Vec3 circumcentre_offset(const X& x, const Box& box, const int* corners, int& lowest) {
+    int v[4] = {corners[0], corners[1], corners[2], corners[3]};
+    sort_corners(v);
+    lowest = v[0];
+    Vec3 d[3];
+    rounded_offsets(x, box, v, d);
+    double volume6, shape;
+    if (!rounded_sliver(d, volume6, shape)) return rounded_circumcentre(d, volume6);
+    namespace ep = exact_predicates;
+    ep::Offset g[3];
+    for (int k = 0; k < 3; ++k)
+        for (int a = 0; a < 3; ++a)
+            g[k][a] = ep::delta(ep::snap(x(v[0], a), box, a), ep::snap(x(v[k + 1], a), box, a), box.period[a]);
+    ep::i128 n[3];
+    const ep::i128 det = ep::circumcentre(g[0], g[1], g[2], n);
+    if (det != 0) {
+        const double unit = 1 / (2 * double(det));
+        return {double(n[0]) * unit, double(n[1]) * unit, double(n[2]) * unit};
+    }
+    return rounded_circumcentre(d, volume6);
+}
+
+// Squared circumradius (box units) of tetrahedron `corners`, matching CentreRow::c[3] of store_centre.
+template <class X>
+KOKKOS_INLINE_FUNCTION double circumradius2(const X& x, const Box& box, const int* corners) {
+    int v0 = 0;
+    const Vec3 c = circumcentre_offset(x, box, corners, v0);
+    return R::mul(R::mul(R::dot(c, c), box.step), box.step);
+}
+
 // The stored circumcentre of tetrahedron t with corners `corners` (any
 // order); slivers exactly on the snapped grid, as circumcentre().
 template <class X, class Centre>
 KOKKOS_INLINE_FUNCTION void stored_centre(const X& x, const Box& box, const int* corners, const Centre& centre, int t) {
-    int v[4] = {corners[0], corners[1], corners[2], corners[3]};
-    sort_corners(v);
-    Vec3 d[3];
-    rounded_offsets(x, box, v, d);
-    double volume6, shape;
-    Vec3 c;
-    if (!rounded_sliver(d, volume6, shape)) {
-        c = rounded_circumcentre(d, volume6);
-    } else {
-        namespace ep = exact_predicates;
-        ep::Offset g[3];
-        for (int k = 0; k < 3; ++k)
-            for (int a = 0; a < 3; ++a)
-                g[k][a] = ep::delta(ep::snap(x(v[0], a), box, a), ep::snap(x(v[k + 1], a), box, a), box.period[a]);
-        ep::i128 n[3];
-        const ep::i128 det = ep::circumcentre(g[0], g[1], g[2], n);
-        if (det != 0) {
-            const double unit = 1 / (2 * double(det));
-            c = {double(n[0]) * unit, double(n[1]) * unit, double(n[2]) * unit};
-        } else {
-            c = rounded_circumcentre(d, volume6);
-        }
-    }
-    store_centre(x, box, v[0], c, centre, t);
+    int v0 = 0;
+    const Vec3 c = circumcentre_offset(x, box, corners, v0);
+    store_centre(x, box, v0, c, centre, t);
 }
 
 // 1. Circumcentres, one thread per tetrahedron: of the first `count` (all if negative) or of those listed in `only`.

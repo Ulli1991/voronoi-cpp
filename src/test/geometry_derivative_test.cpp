@@ -391,6 +391,14 @@ void run(const Case& c, Check& check, unsigned seed) {
         check.expect(same_bits(once, twice) && same_bits(dV, dV2) && same_bits(dc, dc2) && same_bits(dA, dA2) &&
                          same_bits(dxf, dxf2),
                      name + ": tangent and adjoint give the same bits on a second call");
+        if constexpr (D == 3) {
+            const std::size_t expected_bytes =
+                (static_cast<std::size_t>(n) * 4 + static_cast<std::size_t>(mesh.repair_state().count) * 18) *
+                sizeof(double);
+            check.expect(derivative.scratch_bytes() == expected_bytes,
+                         name + ": 3D adjoint scratch_bytes == 32N + 144T (" + std::to_string(derivative.scratch_bytes()) +
+                             " vs " + std::to_string(expected_bytes) + ")");
+        }
 
         // Identities: the volume changes sum to zero; each cell's area changes close (signed); a translation changes nothing.
         const Tangent<D> r = tangent<D>(derivative, u, n, faces);
@@ -449,7 +457,13 @@ void run(const Case& c, Check& check, unsigned seed) {
 int main(int argc, char** argv) {
     Kokkos::ScopeGuard kokkos(argc, argv);
     Check check;
+    const bool fast_3d = argc > 1 && std::string(argv[1]) == "--fast-3d";
     unsigned seed = 63;
+    if (fast_3d) {
+        run<3>(Case{"jittered", {1, 1, 1}, {8, 8, 8}}, check, 69);
+        std::cout << (check.failed() ? "FAILED: " : "passed: ") << check.failed() << " failures\n";
+        return check.failed() != 0;
+    }
     // 2D: 64 x 64 points in a unit square and a square of side 3, 64 x 128 in a 1 x 2 box; uniform; a repaired mesh.
     run<2>(Case{"jittered", {1, 1, 1}, {64, 64, 1}}, check, ++seed);
     run<2>(Case{"jittered", {3, 3, 1}, {64, 64, 1}}, check, ++seed);

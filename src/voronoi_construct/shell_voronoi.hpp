@@ -304,8 +304,9 @@ void construct_pass(const ExecSpace& exec, const Grid<typename ExecSpace::memory
             if (Cell::exact)
                 for (int k = 0; k < 3; ++k) self[k] = ep::snap(positions(t, k), box, k);
 
-            using Local = std::conditional_t<in_slabs, int, Held<Cell>>;
-            [[maybe_unused]] Local holder{};
+            struct EmptyHolder {};
+            using Local = std::conditional_t<in_slabs, EmptyHolder, Held<Cell>>;
+            [[maybe_unused]] Local holder;
             auto get_cell = [&]() -> Cell& {
                 if constexpr (in_slabs)
                     return slabs(i);
@@ -736,14 +737,14 @@ void construct_huge(const Grid<typename ExecSpace::memory_space>& grid,
     }
 }
 
-// Compacts the overflowed and deferred cells of `selection` and builds them in global-memory slabs (idea from Doug
-// Rennehan's plume): avoids reserving sizeof(BigCell) of CUDA local-memory stack per hardware thread slot on the GPU.
-// Returns true if any cell had to be built at big capacity. Used by: construct_cells, finish_failed.
+// Compacts the overflowed and deferred cells of `selection` and builds them in bounded global-memory slab windows
+// (`max_big_slabs` = 2048 <= 31.5 MB peak instead of allocating sizeof(BigCell) per overflow cell simultaneously across
+// 35k+ fallback cells). Returns true if any cell had to be built at big capacity. Used by: construct_cells, finish_failed.
 template <class BigCell, class Ar = Fused, class ExecSpace>
 bool construct_big(const ExecSpace& exec, const Grid<typename ExecSpace::memory_space>& grid,
                    const Stencil<typename ExecSpace::memory_space>& stencil,
                    const Cells<typename ExecSpace::memory_space>& out,
-                   const Selection<typename ExecSpace::memory_space>& selection) {
+                   const Selection<typename ExecSpace::memory_space>& selection, int max_big_slabs = 2048) {
     using Memory = typename ExecSpace::memory_space;
     using Range = Kokkos::RangePolicy<ExecSpace>;
     const auto status = out.status;
@@ -760,7 +761,6 @@ bool construct_big(const ExecSpace& exec, const Grid<typename ExecSpace::memory_
     if (count == 0) return false;
     Kokkos::View<int*, Memory> slots(
         Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("shell_big_slots")), count);
-    int scanned = 0;
     Kokkos::parallel_scan(
         "shell_voronoi::compact_overflows", Range(exec, 0, total),
         KOKKOS_LAMBDA(int i, int& at, bool last) {
@@ -769,13 +769,17 @@ bool construct_big(const ExecSpace& exec, const Grid<typename ExecSpace::memory_
             if (s != vertex_overflow && s != plane_overflow && s != deferred) return;
             if (last) slots(at) = t;
             ++at;
-        },
-        scanned);
+        });
+    const int window = count < max_big_slabs ? count : max_big_slabs;
     Kokkos::View<BigCell*, Memory> slabs(
-        Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("shell_big_slabs")), count);
-    const Selection<Memory> compacted{slots, selection.listed};
-    construct_pass<BigCell, false, Ar, true>(exec, grid, stencil, out, Pass::overflowed, compacted, slabs);
-    construct_pass<BigCell, true, Ar, true>(exec, grid, stencil, out, Pass::deferred, compacted, slabs);
+        Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("shell_big_slabs")), window);
+    for (int base = 0; base < count; base += window) {
+        const int batch_len = Kokkos::min(window, count - base);
+        const auto batch = Kokkos::subview(slots, std::make_pair(base, base + batch_len));
+        const Selection<Memory> compacted{batch, selection.listed};
+        construct_pass<BigCell, false, Ar, true>(exec, grid, stencil, out, Pass::overflowed, compacted, slabs);
+        construct_pass<BigCell, true, Ar, true>(exec, grid, stencil, out, Pass::deferred, compacted, slabs);
+    }
     return true;
 }
 

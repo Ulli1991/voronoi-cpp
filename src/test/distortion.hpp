@@ -209,7 +209,6 @@ Shape shape_of(const M& mesh, double spacing) {
     const auto& tets = mesh.tetrahedra();
     const auto& state = mesh.repair_state();
     const auto alive = state.alive;
-    const auto centre = tets.centre;
     const auto vertex = tets.vertex;
     const auto owner = mesh.owner();
     const auto neighbour = mesh.neighbour();
@@ -221,8 +220,9 @@ Shape shape_of(const M& mesh, double spacing) {
     Kokkos::parallel_for(
         "distortion::reach", Kokkos::RangePolicy<Exec>(0, state.count), KOKKOS_LAMBDA(int t) {
             if (!alive(t)) return;
-            const double r2 = centre(t, 3);
-            for (int c = 0; c < 4; ++c) Kokkos::atomic_max(&far(vertex(t, c)), r2);
+            const int corners[4] = {vertex(t, 0), vertex(t, 1), vertex(t, 2), vertex(t, 3)};
+            const double r2 = tet_mesh::circumradius2(x, box, corners);
+            for (int c = 0; c < 4; ++c) Kokkos::atomic_max(&far(corners[c]), r2);
         });
     Kokkos::parallel_for(
         "distortion::gap", Kokkos::RangePolicy<Exec>(0, mesh.faces()), KOKKOS_LAMBDA(int f) {
