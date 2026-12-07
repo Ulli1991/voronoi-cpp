@@ -21,7 +21,7 @@ constexpr int status_count = 8;
 
 constexpr int max_planes = 48;                             // cutting planes, including the 6 box planes
 constexpr int max_vertices = 64;                           // one 64-bit mask marks vertices to remove
-constexpr int big_planes = 128, big_vertices = 256;        // for the rare cells that overflow those
+constexpr int big_planes = 136, big_vertices = 248;        // byte-indexed slab tier (248 / 2 + 2 + 6 <= 136; 255 = removed)
 constexpr int huge_planes = 16000, huge_vertices = 32000;  // exact, on the host: the few that overflow those
 // A walk that clips more candidates than this goes on filtered (#60): the warp kernel's stops and the filtered kernel
 // builds the cell again. Above every cell of the benchmark inputs (most 2096, halo 128³); -D for measurements.

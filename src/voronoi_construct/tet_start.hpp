@@ -254,33 +254,46 @@ Report check(const ExecSpace& exec, const tet_mesh::Mesh<typename ExecSpace::mem
 
 // The Delaunay tetrahedralization from a clipping build with rings: assemble, check, re-clip the bad cells exactly and
 // check again (3 rounds at most; after a partial re-clip incrementally, #59). face_overflow: build again with a pool of
-// Cells::needed(). Used by: voronoi::Mesh<3>::rebuild.
+// Cells::needed(). Optional `shared_point` (already snapped by particle id) and `shared_assembly` let Mesh<3>::rebuild
+// reuse the snapped grid positions and pre-sized tetrahedron buffers across prepare() without freeing or copying.
+// Used by: voronoi::Mesh<3>::rebuild, tests, voronoi_bench.
 template <class ExecSpace>
 Stats build(const ExecSpace& exec, const shell_voronoi::Grid<typename ExecSpace::memory_space>& grid,
             const shell_voronoi::Cells<typename ExecSpace::memory_space>& cells,
-            tet_mesh::Mesh<typename ExecSpace::memory_space>& mesh) {
+            tet_mesh::Mesh<typename ExecSpace::memory_space>& mesh,
+            const ep::Points<typename ExecSpace::memory_space>& shared_point = {},
+            tet_mesh::Assembly<typename ExecSpace::memory_space>* shared_assembly = nullptr) {
     using Memory = typename ExecSpace::memory_space;
     using Range = Kokkos::RangePolicy<ExecSpace>;
     const int n = grid.n;
     Stats stats;
-    // Grid positions indexed by particle id (grid.positions is in the cell list's sorted order).
-    ep::Points<Memory> point("tet_start_point", n, grid.box);
+    // Grid positions indexed by particle id (reused when the caller already snapped them, else snapped from grid).
+    ep::Points<Memory> point = shared_point;
     const auto positions = grid.positions;
     const auto order = grid.order;
     const ep::Box box = grid.box;
-    Kokkos::parallel_for(
-        "tet_start::snap", Range(exec, 0, n), KOKKOS_LAMBDA(int q) {
-            for (int a = 0; a < 3; ++a) point(order(q), a) = ep::snap(positions(q, a), box, a);
-        });
+    if (static_cast<int>(point.extent(0)) != n) {
+        point = ep::Points<Memory>("tet_start_point", n, grid.box);
+        Kokkos::parallel_for(
+            "tet_start::snap", Range(exec, 0, n), KOKKOS_LAMBDA(int q) {
+                for (int a = 0; a < 3; ++a) point(order(q), a) = ep::snap(positions(q, a), box, a);
+            });
+    }
     const auto stencil = shell_voronoi::make_stencil(exec);
-    Kokkos::View<int*, Memory> marked("tet_start_marked", n), grown("tet_start_grown", n), todo("tet_start_todo", n);
+    Kokkos::View<int*, Memory> workspace(
+        Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("tet_start_work")), 3LL * n);
+    Kokkos::View<int*, Memory> marked = Kokkos::subview(workspace, std::make_pair(0, n)),
+                               grown = Kokkos::subview(workspace, std::make_pair(n, 2 * n)),
+                               todo = Kokkos::subview(workspace, std::make_pair(2 * n, 3 * n));
+    Kokkos::deep_copy(exec, grown, 0);
     // Cells the clipping did not finish count as bad from the start.
     const auto status = cells.status;
     Kokkos::parallel_for(
         "tet_start::unfinished", Range(exec, 0, n), KOKKOS_LAMBDA(int i) { marked(i) = status(i) != 0; });
     const double unit3 = 1.0 / (double(point.period[0]) * double(point.period[1]) * double(point.period[2]));
     bool all = false;
-    tet_mesh::Assembly<Memory> assembly;
+    tet_mesh::Assembly<Memory> local_assembly;
+    tet_mesh::Assembly<Memory>& assembly = shared_assembly ? *shared_assembly : local_assembly;
     tet_mesh::Previous<Memory> previous;
     CheckStore<Memory> check_store;
     double carried = 0;  // volume of the last round's tetrahedra of unchanged owners

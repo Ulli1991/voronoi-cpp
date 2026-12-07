@@ -31,6 +31,26 @@ namespace voronoi {
 namespace ep = exact_predicates;
 
 namespace detail {
+// Keeps the device's default CUDA stream-ordered memory pool at its high-water mark so async allocations
+// (Kokkos CUDA async allocator or scratch views) do not return pages to the OS and stall on synchronous free/malloc
+// (idea from Doug Rennehan's plume). Safe no-op on non-CUDA backends. Used by: Mesh<3> constructor.
+inline void keep_cuda_mempool() {
+#if defined(KOKKOS_ENABLE_CUDA)
+    static const bool configured = [] {
+        int device = 0;
+        if (cudaGetDevice(&device) == cudaSuccess) {
+            cudaMemPool_t pool{};
+            if (cudaDeviceGetDefaultMemPool(&pool, device) == cudaSuccess) {
+                std::uint64_t threshold = ~std::uint64_t(0);
+                (void)cudaMemPoolSetAttribute(pool, cudaMemPoolAttrReleaseThreshold, &threshold);
+            }
+        }
+        return true;
+    }();
+    (void)configured;
+#endif
+}
+
 // Stage 1, snap: positions = x quantised to the grid (whole grid steps), so all later tests are exact; with a `point`
 // of n rows, also its whole grid steps in the same pass (#69): quantising k * step gives k back (ep::snap), so point
 // equals what a pass of ep::snap over the positions would write. A thread per coordinate, the padding column too
@@ -239,7 +259,9 @@ public:
     // A periodic box of sides box.side[a] (see exact_predicates::Box: sides are rounded to whole grid steps, side[]
     // holds them), or a cube.
     // Sides outside detail::usable are a std::invalid_argument.
-    Mesh(const ExecSpace& exec, const ep::Box& box) : exec_(exec), box_(detail::usable(box, float_rows)) {}
+    Mesh(const ExecSpace& exec, const ep::Box& box) : exec_(exec), box_(detail::usable(box, float_rows)) {
+        detail::keep_cuda_mempool();
+    }
     Mesh(const ExecSpace& exec, double box) : Mesh(exec, ep::Box(box)) {}
 
     // New positions of all particles, x(i, a) in [0, side[a]) (any device view). Repairs the mesh, or builds it on the
@@ -337,17 +359,23 @@ public:
         forget();
         resorted_ = false;
         n_ = particles;
-        snap(x);
+        state_.point = ep::Points<Memory>(
+            typename ep::Points<Memory>::View(
+                Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("tet_repair_point")), n_),
+            box_.period);
+        snap(x, true);
+        tet_mesh::Assembly<Memory> start_assembly;
+        start_assembly.store.reserve_tets = static_cast<int>((77LL * n_) / 10 + 1024);
         {
             index(positions_);
             auto cells = shell_voronoi::Cells<Memory>::with_rings(n_, ring_entries_ > 0 ? ring_entries_ : 64LL * n_);
             const auto grid = shell_voronoi::make_grid(list_);
             shell_voronoi::construct_warp(exec_, grid, cells, layout_.same_bits_as_host);
-            report.start = tet_start::build(exec_, grid, cells, tets_);
+            report.start = tet_start::build(exec_, grid, cells, tets_, state_.point, &start_assembly);
             if (!report.start.exact && cells.needed() > cells.capacity()) {
                 cells = shell_voronoi::Cells<Memory>::with_rings(n_, cells.needed() + cells.needed() / 16);
                 shell_voronoi::construct_warp(exec_, grid, cells, layout_.same_bits_as_host);
-                report.start = tet_start::build(exec_, grid, cells, tets_);
+                report.start = tet_start::build(exec_, grid, cells, tets_, state_.point, &start_assembly);
             }
             ring_entries_ = cells.capacity();
             list_ = neighbor_search::CellList<ExecSpace>{};  // index() builds it again for the next clipping
@@ -362,7 +390,9 @@ public:
         const int faces = static_cast<int>(tets_.owner.extent(0)) + static_cast<int>(tets_.owner.extent(0)) / 32;
         const int entries = static_cast<int>(tets_.ring.extent(0));
         tets_.owner = tets_.neighbour = tets_.ring_start = tets_.ring_length = tets_.ring = {};
-        state_ = tet_repair::prepare(exec_, positions_, box_, tets_, tets + tets / 8, n_ / 4 + 1024);
+        state_ = tet_repair::prepare(exec_, positions_, box_, tets_, tets + tets / 8, n_ / 4 + 1024, state_.point,
+                                     &start_assembly);
+        start_assembly = {};
         // Each ring pool holds 1.25 times the start's entries (1.5 until 2026-11-19): 83 B/cell less, 0.5 to 2.3 % slower
         // over 500 steps, as appended rings reach the end sooner and the compaction runs more often (tried.md, M3).
         rings_ = tet_mesh::make_face_rings<Memory>(tets + tets / 8, faces, entries + entries / 4);

@@ -37,6 +37,14 @@ public:
         cells_current_ = false;
     }
     bool same_bits_as_host() const { return same_bits_as_host_; }
+    // Encode the owner side in cell_face() entries (tet_mesh::list_face), as Layout::owner_bit in 3D.
+    void set_owner_bit(bool on) {
+        if (owner_bit_ == on) return;
+        owner_bit_ = on;
+        lists_valid_ = false;
+        cells_current_ = false;
+    }
+    bool owner_bit() const { return owner_bit_; }
 
     // As Mesh<3>::update: new positions x(i, a) in [0, side[a]), repaired, or built on the first call or when n changed;
     // exact on return, or a std::runtime_error (then there is no mesh and the next update() builds).
@@ -194,7 +202,7 @@ public:
             incremental_lists();
         } else {
             tet_mesh::cells(exec_, positions_, box_, owner(), neighbour(), geometry_, cells_,
-                            scratch(tet_mesh::cells_scratch_bytes(faces())).data(), false, same_bits_as_host_);
+                            scratch(tet_mesh::cells_scratch_bytes(faces())).data(), owner_bit_, same_bits_as_host_);
         }
         lists_valid_ = true;
         patched_ = false;
@@ -276,7 +284,7 @@ public:
                 }
             });
         tet_mesh::detail::finish_incremental<2>(exec_, positions_, box_, owner(), neighbour(), geometry_, cells_,
-                                                View<const int*>(table), dirty, count, lists, false,
+                                                View<const int*>(table), dirty, count, lists, owner_bit_,
                                                 same_bits_as_host_);
         Kokkos::parallel_for(
             "voronoi2::identity_again", Range(exec_, 0, count), KOKKOS_LAMBDA(int s) {
@@ -360,6 +368,7 @@ private:
     Fallback fallback_ = Fallback::cheapest;
     bool cells_current_ = false;
     bool same_bits_as_host_ = false;  // set_same_bits_as_host
+    bool owner_bit_ = false;          // set_owner_bit
     bool lists_valid_ = false;        // cells_ holds the lists of the last update_cells()
     bool patched_ = false;            // the host fallback changed faces the flip list does not know
     int updates_since_lists_ = 0;     // more than one: the flip list covers only the last

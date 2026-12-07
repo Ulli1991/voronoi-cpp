@@ -47,9 +47,12 @@ KOKKOS_INLINE_FUNCTION int claim(int* counter, int value) {
 // One tetrahedron's entries are contiguous (row-major on every backend): a random access touches one memory sector.
 template <class MemorySpace>
 using Quads = Kokkos::View<int* [4], Kokkos::LayoutRight, MemorySpace>;
-// Positions or centres padded to 32 bytes (one memory sector per point).
+// Positions padded to 32 bytes (one memory sector per point).
 template <class MemorySpace>
 using Points4 = Kokkos::View<double* [4], Kokkos::LayoutRight, MemorySpace>;
+// 3D circumcentres without the register-only squared radius.
+template <class MemorySpace>
+using Points3 = Kokkos::View<double* [3], Kokkos::LayoutRight, MemorySpace>;
 
 // The tetrahedral mesh of the particles: vertices, adjacency, circumcentres, and the owned Voronoi faces with their rings.
 // Used by: voronoi_mesh::Mesh<3>, tet_start, tet_repair, tet_flips.
@@ -57,7 +60,7 @@ template <class MemorySpace>
 struct Mesh {
     Quads<MemorySpace> vertex;     // particles
     Quads<MemorySpace> adjacent;   // tetrahedron across the face opposite vertex k, -1 if none
-    Points4<MemorySpace> centre;   // circumcentre in grid steps in [0, period), and squared radius in box units
+    Points3<MemorySpace> centre;   // circumcentre in grid steps in [0, period)
     // Owned faces (owner < neighbour); face f's ring is ring[ring_start(f), ring_start(f) + ring_length(f)).
     Kokkos::View<int*, MemorySpace> owner, neighbour, ring_start, ring_length, ring;
     // Bit k: this tetrahedron represents its edge k (see edge_ends), the Voronoi face of that pair.
@@ -408,12 +411,14 @@ struct alignas(32) CellBlock {
     int faces, face, slot, tet;
 };
 
-// The first `size` entries of `store`, grown by 1/64 when too small (contents dropped). Used by: assemble.
+// The first `size` entries of `store`, grown by 1/64 (or at least `reserve_size`) when too small (contents dropped).
+// Used by: assemble, allocate_centres.
 template <class V>
-auto take(V& store, std::size_t size, const char* label) {
+auto take(V& store, std::size_t size, const char* label, std::size_t reserve_size = 0) {
     if (store.extent(0) < size) {
+        const std::size_t target = Kokkos::max(size + size / 64, reserve_size);
         store = V();
-        store = V(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string(label)), size + size / 64);
+        store = V(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string(label)), target);
     }
     if constexpr (V::rank() == 1)
         return Kokkos::subview(store, std::make_pair(std::size_t(0), size));
@@ -463,9 +468,10 @@ struct Assembly {
         Kokkos::View<long long*, MemorySpace> face_ring;
         Kokkos::View<char*, MemorySpace> redone;
         Quads<MemorySpace> vertex[2], adjacent[2];
-        Points4<MemorySpace> centre;
+        Points3<MemorySpace> centre;
         Kokkos::View<std::uint8_t*, MemorySpace> edges;
-        int side = 0;  // the set the mesh views
+        int side = 0;          // the set the mesh views
+        int reserve_tets = 0;  // optional repair capacity so prepare() needs no reallocation copy
     } store;
 };
 
@@ -588,16 +594,18 @@ void assemble(const ExecSpace& exec, const shell_voronoi::Cells<typename ExecSpa
 
     // An incremental round writes the other set; the previous round's mesh views this one.
     if (incremental) store.side = 1 - store.side;
-    mesh.vertex = detail::take(store.vertex[store.side], tets, "tet_vertex");
-    mesh.adjacent = detail::take(store.adjacent[store.side], tets, "tet_adjacent");
+    const std::size_t reserve_tets = store.reserve_tets > tets ? static_cast<std::size_t>(store.reserve_tets)
+                                                               : static_cast<std::size_t>(tets);
+    mesh.vertex = detail::take(store.vertex[store.side], tets, "tet_vertex", reserve_tets);
+    mesh.adjacent = detail::take(store.adjacent[store.side], tets, "tet_adjacent", reserve_tets);
     mesh.owner = owner;
     mesh.neighbour = neighbour;
     mesh.ring_start = ring_start;
     mesh.ring_length = length;
     mesh.ring = detail::take(store.ring[store.side], slots, "face_ring");
     a.tet_slot = detail::take(store.tet_slot, tets, "assemble_tet_slot");
-    detail::take(store.centre, tets, "tet_centre");  // for allocate_centres, now while nothing is freed
-    detail::take(store.edges, tets, "tet_edges");
+    detail::take(store.centre, tets, "tet_centre", reserve_tets);  // for allocate_centres, now while nothing is freed
+    detail::take(store.edges, tets, "tet_edges", reserve_tets);
     a.unresolved = Kokkos::View<int, Memory>("assemble_unresolved");
     a.redone = detail::take(store.redone, incremental ? tets : 0, "assemble_redone");
     const auto vertex = mesh.vertex;
@@ -1660,7 +1668,6 @@ KOKKOS_INLINE_FUNCTION CentreRow store_centre(const X& x, const Box& box, int v0
         centre(t, a) = at;
     }
     row.c[3] = R::mul(R::mul(R::dot(c, c), box.step), box.step);
-    centre(t, 3) = row.c[3];
     return row;
 }
 
@@ -1754,7 +1761,7 @@ struct FaceGeometry {
     using Ints = Kokkos::View<const int*, MemorySpace>;
     X x;
     Box box;
-    Kokkos::View<const double* [4], Kokkos::LayoutRight, MemorySpace> centre;
+    Kokkos::View<const double* [3], Kokkos::LayoutRight, MemorySpace> centre;
     Ints owner, neighbour, ring_start, ring_length, ring, slot;
     bool rounded = false;  // Rounded arithmetic (Layout::same_bits_as_host), else Fused
 

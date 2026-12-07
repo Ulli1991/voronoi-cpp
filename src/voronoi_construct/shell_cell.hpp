@@ -37,7 +37,7 @@ KOKKOS_INLINE_FUNCTION bool surface_open(const Vec3& area_sum, int triangles, do
 // Used by: construct_cells (portable and warp-equivalent path).
 template <int Planes, int Vertices>
 struct RoundedCell {
-    static_assert(Planes <= 255, "plane indices are bytes");
+    static_assert(Planes <= 255 && Vertices <= 255, "plane and vertex indices are bytes (255 marks removed)");
     using Index = std::uint8_t;
     static constexpr int planes_capacity = Planes, vertices_capacity = Vertices;
     static constexpr bool exact = false;

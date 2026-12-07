@@ -182,7 +182,7 @@ int main(int argc, char** argv) {
         Positions x("sliver", 4);
         tet_mesh::Mesh<Memory> mesh;
         mesh.vertex = tet_mesh::Quads<Memory>("vertex", 1);
-        mesh.centre = tet_mesh::Points4<Memory>("centre", 1);
+        mesh.centre = tet_mesh::Points3<Memory>("centre", 1);
         auto hx = Kokkos::create_mirror_view(x);
         auto hv = Kokkos::create_mirror_view(mesh.vertex);
         for (int k = 0; k < 4; ++k) {

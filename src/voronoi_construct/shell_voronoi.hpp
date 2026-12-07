@@ -265,17 +265,18 @@ auto cell_policy(const ExecSpace& exec, int count) {
         return Kokkos::RangePolicy<ExecSpace>(exec, 0, count);
 }
 
-// The per-thread kernel, with cells of type Cell (RoundedCell or
-// ExactCell): the walk (see Stencil), then the face walk that writes the
-// owned faces or rings and integrates the geometry.
+// The per-thread kernel, with cells of type Cell (RoundedCell or ExactCell): the walk (see Stencil), then the face
+// walk that writes the owned faces or rings and integrates the geometry. `slabs`: optional global-memory cell storage
+// (one per `selection` entry) so big overflow cells never inflate the device's per-thread local-memory stack frame.
 // filtered: the deferred cells, whose walk skips what the cell's Cylinder rules out (#60); otherwise a walk that passes
 // the clip budget stops as deferred. Ar: the arithmetic of rounded cells (Fused; Rounded gives the host's bits on a GPU).
-// Used by: construct_cells, construct_huge.
-template <class Cell, bool filtered = false, class Ar = Fused, class ExecSpace>
+// Used by: construct_cells, construct_big, construct_huge.
+template <class Cell, bool filtered = false, class Ar = Fused, bool in_slabs = false, class ExecSpace>
 void construct_pass(const ExecSpace& exec, const Grid<typename ExecSpace::memory_space>& grid,
                     const Stencil<typename ExecSpace::memory_space>& stencil,
                     const Cells<typename ExecSpace::memory_space>& out, Pass pass,
-                    const Selection<typename ExecSpace::memory_space>& selection) {
+                    const Selection<typename ExecSpace::memory_space>& selection,
+                    const Kokkos::View<Cell*, typename ExecSpace::memory_space>& slabs = {}) {
     const int n = grid.n;
     const ep::Box box = grid.box;
     const double unit = box.step, half = start_half_width(box);
@@ -303,8 +304,15 @@ void construct_pass(const ExecSpace& exec, const Grid<typename ExecSpace::memory
             if (Cell::exact)
                 for (int k = 0; k < 3; ++k) self[k] = ep::snap(positions(t, k), box, k);
 
-            Held<Cell> holder;
-            Cell& cell = holder.cell;
+            using Local = std::conditional_t<in_slabs, int, Held<Cell>>;
+            [[maybe_unused]] Local holder{};
+            auto get_cell = [&]() -> Cell& {
+                if constexpr (in_slabs)
+                    return slabs(i);
+                else
+                    return holder.cell;
+            };
+            Cell& cell = get_cell();
             start_cube(cell, half, unit, n);
 #if defined(VORONOI_VERTEX64)
             if constexpr (!Cell::exact) {
@@ -728,6 +736,49 @@ void construct_huge(const Grid<typename ExecSpace::memory_space>& grid,
     }
 }
 
+// Compacts the overflowed and deferred cells of `selection` and builds them in global-memory slabs (idea from Doug
+// Rennehan's plume): avoids reserving sizeof(BigCell) of CUDA local-memory stack per hardware thread slot on the GPU.
+// Returns true if any cell had to be built at big capacity. Used by: construct_cells, finish_failed.
+template <class BigCell, class Ar = Fused, class ExecSpace>
+bool construct_big(const ExecSpace& exec, const Grid<typename ExecSpace::memory_space>& grid,
+                   const Stencil<typename ExecSpace::memory_space>& stencil,
+                   const Cells<typename ExecSpace::memory_space>& out,
+                   const Selection<typename ExecSpace::memory_space>& selection) {
+    using Memory = typename ExecSpace::memory_space;
+    using Range = Kokkos::RangePolicy<ExecSpace>;
+    const auto status = out.status;
+    const auto order = grid.order;
+    const int total = selection.count(grid.n);
+    int count = 0;
+    Kokkos::parallel_reduce(
+        "shell_voronoi::count_overflows", Range(exec, 0, total),
+        KOKKOS_LAMBDA(int i, int& sum) {
+            const int s = status(order(selection.slot(i)));
+            sum += s == vertex_overflow || s == plane_overflow || s == deferred;
+        },
+        count);
+    if (count == 0) return false;
+    Kokkos::View<int*, Memory> slots(
+        Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("shell_big_slots")), count);
+    int scanned = 0;
+    Kokkos::parallel_scan(
+        "shell_voronoi::compact_overflows", Range(exec, 0, total),
+        KOKKOS_LAMBDA(int i, int& at, bool last) {
+            const int t = selection.slot(i);
+            const int s = status(order(t));
+            if (s != vertex_overflow && s != plane_overflow && s != deferred) return;
+            if (last) slots(at) = t;
+            ++at;
+        },
+        scanned);
+    Kokkos::View<BigCell*, Memory> slabs(
+        Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("shell_big_slabs")), count);
+    const Selection<Memory> compacted{slots, selection.listed};
+    construct_pass<BigCell, false, Ar, true>(exec, grid, stencil, out, Pass::overflowed, compacted, slabs);
+    construct_pass<BigCell, true, Ar, true>(exec, grid, stencil, out, Pass::deferred, compacted, slabs);
+    return true;
+}
+
 // Build the cells of `pass` with cells of kind Cell (RoundedCell or ExactCell), then those that overflowed the usual
 // capacities once more with big ones, and exact cells that overflowed those with huge ones; deferred cells (#60) go
 // filtered from the big capacity on.
@@ -738,24 +789,20 @@ void construct_cells(const ExecSpace& exec, const Grid<typename ExecSpace::memor
                      const Cells<typename ExecSpace::memory_space>& out, Pass pass,
                      const Selection<typename ExecSpace::memory_space>& selection = {}) {
     construct_pass<Cell<max_planes, max_vertices>, false, Ar>(exec, grid, stencil, out, pass, selection);
-    const auto status = out.status;
-    const auto order = grid.order;
-    auto overflowed = [&] {
-        int count = 0;
+    if (!construct_big<Cell<big_planes, big_vertices>, Ar>(exec, grid, stencil, out, selection)) return;
+    if constexpr (Cell<big_planes, big_vertices>::exact) {
+        const auto status = out.status;
+        const auto order = grid.order;
+        int left = 0;
         Kokkos::parallel_reduce(
-            "shell_voronoi::count_overflows", Kokkos::RangePolicy<ExecSpace>(exec, 0, selection.count(grid.n)),
+            "shell_voronoi::count_huge_overflows", Kokkos::RangePolicy<ExecSpace>(exec, 0, selection.count(grid.n)),
             KOKKOS_LAMBDA(int i, int& sum) {
                 const int s = status(order(selection.slot(i)));
                 sum += s == vertex_overflow || s == plane_overflow || s == deferred;
             },
-            count);
-        return count > 0;
-    };
-    if (!overflowed()) return;
-    construct_pass<Cell<big_planes, big_vertices>, false, Ar>(exec, grid, stencil, out, Pass::overflowed, selection);
-    construct_pass<Cell<big_planes, big_vertices>, true, Ar>(exec, grid, stencil, out, Pass::deferred, selection);
-    if constexpr (Cell<big_planes, big_vertices>::exact)
-        if (overflowed()) construct_huge<ExecSpace>(grid, out, selection);
+            left);
+        if (left > 0) construct_huge<ExecSpace>(grid, out, selection);
+    }
 }
 
 // Cells a rounded build left neither ok nor out of pool room, built again exactly: a rounded cut can see a face's own
@@ -789,17 +836,7 @@ void finish_failed(const ExecSpace& exec, const Grid<typename ExecSpace::memory_
                    const Stencil<typename ExecSpace::memory_space>& stencil,
                    const Cells<typename ExecSpace::memory_space>& out) {
     construct_pass<RoundedCell<max_planes, max_vertices>, false, Ar>(exec, grid, stencil, out, Pass::uncertain, {});
-    const auto status = out.status;
-    int count = 0;
-    Kokkos::parallel_reduce(
-        "shell_voronoi::count_overflows", Kokkos::RangePolicy<ExecSpace>(exec, 0, grid.n),
-        KOKKOS_LAMBDA(int i, int& sum) {
-            sum += status(i) == vertex_overflow || status(i) == plane_overflow || status(i) == deferred;
-        },
-        count);
-    if (count == 0) return;
-    construct_pass<RoundedCell<big_planes, big_vertices>, false, Ar>(exec, grid, stencil, out, Pass::overflowed, {});
-    construct_pass<RoundedCell<big_planes, big_vertices>, true, Ar>(exec, grid, stencil, out, Pass::deferred, {});
+    construct_big<RoundedCell<big_planes, big_vertices>, Ar>(exec, grid, stencil, out, {});
 }
 
 // Run build() on an empty pool; if the pool turned out too small (cells

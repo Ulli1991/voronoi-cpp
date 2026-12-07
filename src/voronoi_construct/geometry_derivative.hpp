@@ -469,28 +469,50 @@ void tangent3(const ExecSpace& exec, const Faces3<typename ExecSpace::memory_spa
     cell_tangent<3>(exec, cells, n, dx, out);
 }
 
-// TetFaces::place of a ring entry past a byte (the adjoint then finds it by a scan).
-constexpr int far_place = 255;
-
-// Each tetrahedron's six faces, one per corner pair e (0..5: 01 02 03 12 13 23 of its corners in increasing order), and
-// its place in each face's ring. Written by face_numbers, read by the adjoint: 30 B per tetrahedron slot of the
-// derivative's scratch. Copy into kernels.
+// Each tetrahedron's six ring slots, one per corner pair e (0..5: 01 02 03 12 13 23 of its corners in increasing
+// order), plus the per-ring-slot vertex bars and the per-tetrahedron four corner bars. Written once per face and once
+// per tetrahedron, read by the adjoint with no atomics. Copy into kernels.
 template <class Memory>
 struct TetFaces {
-    Kokkos::View<int* [6], Kokkos::LayoutRight, Memory, Kokkos::MemoryTraits<Kokkos::Unmanaged>> face;
-    Kokkos::View<std::uint8_t* [6], Kokkos::LayoutRight, Memory, Kokkos::MemoryTraits<Kokkos::Unmanaged>> place;
+    Kokkos::View<int* [6], Kokkos::LayoutRight, Memory, Kokkos::MemoryTraits<Kokkos::Unmanaged>> slot;
+    Kokkos::View<double* [3], Kokkos::LayoutRight, Memory, Kokkos::MemoryTraits<Kokkos::Unmanaged>> slot_bar;
+    Kokkos::View<double* [12], Kokkos::LayoutRight, Memory, Kokkos::MemoryTraits<Kokkos::Unmanaged>> corner_bar;
 };
 
-// Fills `numbers` for the tetrahedra around every face, one thread per face, each slot written once (no atomics).
-template <class ExecSpace, class Vertex, class C>
-void face_numbers(const ExecSpace& exec, const Faces3<typename ExecSpace::memory_space>& faces, const Vertex& vertex,
-                  const C& cells, int face_count, const TetFaces<typename ExecSpace::memory_space>& numbers) {
+// Walks every face's ring once: records each tetrahedron's ring slot in `numbers.slot(t, e)` and writes the vertex bar
+// of every ring entry to `numbers.slot_bar(begin + m)` (no atomics, each ring slot belongs to one face).
+template <class ExecSpace, class X, class Vertex, class C, class Bar, class In>
+void face_slot_bars(const ExecSpace& exec, const Faces3<typename ExecSpace::memory_space>& faces, const Vertex& vertex,
+                    const C& cells, const Bar& cellbar, const In& in, const X& x, const exact_predicates::Box& box,
+                    int face_count, const TetFaces<typename ExecSpace::memory_space>& numbers) {
     const auto g = faces.g;
     Kokkos::parallel_for(
-        "geometry_derivative::face_numbers", Kokkos::RangePolicy<ExecSpace>(exec, 0, face_count), KOKKOS_LAMBDA(int f) {
+        "geometry_derivative::face_slot_bars", Kokkos::RangePolicy<ExecSpace>(exec, 0, face_count), KOKKOS_LAMBDA(int f) {
             const int i = cells.owner(f), j = cells.neighbour(f);  // i < j
             const int s = g.slot.data() ? g.slot(f) : f;
             const int begin = g.ring_start(s), length = g.ring_length(s);
+            Vec3 A;
+            FaceShare share;
+            cells.faces(f, A, share.xf);
+            share.dj = tet_mesh::snapped_difference<3>(tet_mesh::row(x, j) - tet_mesh::row(x, i), box);
+            const FaceBars<3> fb = face_bars<3>(cellbar, in, f, i, j, A, share.xf, share.dj);
+            share.weight = 2 * Kokkos::abs(dot(A, share.dj));
+            share.half_Abar = fb.Abar * 0.5;
+            share.sbar = share.weight > 0 ? fb.xfbar * (1.0 / (3.0 * share.weight)) : Vec3{0, 0, 0};
+            const tet_mesh::GridPoint q(g.x, i, g.box);
+            const Vec3 first = faces.vertex(begin, q);
+            share.mean = share.weight > 0 ? (share.xf - first) * 3.0 : Vec3{0, 0, 0};
+            auto r = [&](int m) { return faces.vertex(begin + m, q) - first; };
+            double fan_orient = 0;
+            bool have_fan_orient = false;
+            auto get_fan_orient = [&] {
+                if (!have_fan_orient) {
+                    fan_orient = faces.orientation_of(begin, length, q, share.dj);
+                    have_fan_orient = true;
+                }
+                return fan_orient;
+            };
+            Vec3 area_sum{0, 0, 0}, rest_sum{0, 0, 0}, twice{0, 0, 0}, rp{0, 0, 0}, rk = r(1);
             for (int m = 0; m < length; ++m) {
                 const int t = g.ring(begin + m);
                 int v[4];
@@ -498,48 +520,29 @@ void face_numbers(const ExecSpace& exec, const Faces3<typename ExecSpace::memory
                 sort4(v);
                 const int a = v[0] == i ? 0 : v[1] == i ? 1 : 2, b = v[1] == j ? 1 : v[2] == j ? 2 : 3;
                 const int e = a == 0 ? b - 1 : a == 1 ? b + 1 : 5;
-                numbers.face(t, e) = f;
-                numbers.place(t, e) = static_cast<std::uint8_t>(m < far_place ? m : far_place);
+                numbers.slot(t, e) = begin + m;
+                if (m > 0) {
+                    const Vec3 rn = m + 1 < length ? r(m + 1) : Vec3{0, 0, 0};
+                    Vec3 area_m, rest_m;
+                    double largest = 0, orient_m = 1;
+                    local_bar(share, m, length, rp, rk, rn, area_m, rest_m, largest, orient_m);
+                    if (!(largest > 1e-12 * share.weight)) orient_m = get_fan_orient();
+                    tet_mesh::store(numbers.slot_bar, begin + m, area_m * orient_m + rest_m);
+                    area_sum = area_sum + area_m;
+                    rest_sum = rest_sum + rest_m;
+                    if (m >= 2) twice = twice + cross(rp, rk);
+                    rp = rk;
+                    rk = rn;
+                }
             }
+            const Vec3 bar0 = fb.xfbar - area_sum * (dot(twice, share.dj) < 0 ? -1.0 : 1.0) - rest_sum;
+            tet_mesh::store(numbers.slot_bar, begin, bar0);
         });
 }
 
-// The bar of a tetrahedron's vertex through the face of each corner pair. Copy into kernels.
-template <class Memory, class X, class C, class Bar, class In>
-struct VertexBars {
-    Faces3<Memory> faces;
-    TetFaces<Memory> numbers;
-    C cells;
-    Bar cellbar;
-    In in;
-    X x;
-    exact_predicates::Box box;
-
-    // Through the face of corner pair e of tetrahedron t.
-    KOKKOS_INLINE_FUNCTION Vec3 edge(int t, int e) const {
-        const int f = numbers.face(t, e);
-        int place = numbers.place(t, e);
-        if (place == far_place) {
-            const int start = faces.g.ring_start(faces.slot(f));
-            place = 0;
-            while (faces.g.ring(start + place) != t) ++place;
-        }
-        const int i = cells.owner(f), j = cells.neighbour(f);
-        Vec3 A;
-        FaceShare share;
-        cells.faces(f, A, share.xf);
-        share.dj = tet_mesh::snapped_difference<3>(tet_mesh::row(x, j) - tet_mesh::row(x, i), box);
-        const FaceBars<3> fb = face_bars<3>(cellbar, in, f, i, j, A, share.xf, share.dj);
-        share.weight = 2 * Kokkos::abs(dot(A, share.dj));
-        share.half_Abar = fb.Abar * 0.5;
-        share.sbar = share.weight > 0 ? fb.xfbar * (1.0 / (3.0 * share.weight)) : Vec3{0, 0, 0};
-        return faces.vertex_bar(f, i, place, share, fb.xfbar);
-    }
-};
-
-// 3D adjoint: cell bars; per tetrahedron the bar of its vertex, gathered over its six faces (from each face's stored
-// values and the vertex's ring neighbours; a walk only where it is the ring's first); per cell x̄, gathered over its faces
-// and over the tetrahedra around it. No atomics: every sum is one thread's, in a fixed order.
+// 3D adjoint: cell bars; per-face ring walk writing every ring slot's vertex bar once; per tetrahedron the sum over its
+// six ring slots and its four corner bars (solving Centre<3> once per tet instead of four times); per cell x̄ gathered
+// over its faces and incident tetrahedra in a fixed order, with no atomics.
 template <class ExecSpace, class X, class Vertex, class Alive, class C, class Bar, class CTB, class In, class XBar>
 void adjoint3(const ExecSpace& exec, const Faces3<typename ExecSpace::memory_space>& faces, const Vertex& vertex,
               const Alive& alive, int tets, const C& cells, int n, const Bar& cellbar, const CTB& ctbar,
@@ -551,14 +554,21 @@ void adjoint3(const ExecSpace& exec, const Faces3<typename ExecSpace::memory_spa
     const auto centre = faces.g.centre;
     const auto g = faces.g;
     cell_bars<3>(exec, cells, n, in, cellbar);
-    face_numbers(exec, faces, vertex, cells, face_count, numbers);
-    const VertexBars<typename ExecSpace::memory_space, X, C, Bar, In> bars{faces, numbers, cells, cellbar, in, x, box};
+    face_slot_bars(exec, faces, vertex, cells, cellbar, in, x, box, face_count, numbers);
     Kokkos::parallel_for(
         "geometry_derivative::vertex_bars", Range(exec, 0, tets), KOKKOS_LAMBDA(int t) {
             if (!alive(t)) return;
             Vec3 bar{0, 0, 0};
-            for (int e = 0; e < 6; ++e) bar = bar + bars.edge(t, e);
+            for (int e = 0; e < 6; ++e) bar = bar + tet_mesh::row(numbers.slot_bar, numbers.slot(t, e));
             tet_mesh::store(ctbar, t, bar);
+            int v[4];
+            const Centre<3> c = tet_centre(x, box, vertex, centre, t, v);
+            for (int corner = 0; corner < 4; ++corner) {
+                const Vec3 cb = c.corner_bar(bar, corner);
+                numbers.corner_bar(t, 3 * corner + 0) = cb.x;
+                numbers.corner_bar(t, 3 * corner + 1) = cb.y;
+                numbers.corner_bar(t, 3 * corner + 2) = cb.z;
+            }
         });
     // x̄ in two passes, each a gather in a fixed order (one kernel spilled 7 KB/cell): over each cell's faces, then over
     // the tetrahedra around it.
@@ -586,16 +596,14 @@ void adjoint3(const ExecSpace& exec, const Faces3<typename ExecSpace::memory_spa
                 const int s = g.slot.data() ? g.slot(f) : f;
                 for (int m = g.ring_start(s); m < g.ring_start(s) + g.ring_length(s); ++m) {
                     const int t = g.ring(m);
-                    int lowest = 0x7fffffff;
-                    for (int k = 0; k < 4; ++k) {
-                        const int w = vertex(t, k);
-                        if (w != i && w < lowest) lowest = w;
-                    }
-                    if (lowest != other) continue;
-                    int v[4];
-                    const Centre<3> c = tet_centre(x, box, vertex, centre, t, v);
+                    int v[4] = {vertex(t, 0), vertex(t, 1), vertex(t, 2), vertex(t, 3)};
+                    sort4(v);
                     const int corner = v[0] == i ? 0 : v[1] == i ? 1 : v[2] == i ? 2 : 3;
-                    bar = bar + c.corner_bar(tet_mesh::row(ctbar, t), corner);
+                    const int lowest = corner == 0 ? v[1] : v[0];
+                    if (lowest != other) continue;
+                    const Vec3 cb{numbers.corner_bar(t, 3 * corner + 0), numbers.corner_bar(t, 3 * corner + 1),
+                                  numbers.corner_bar(t, 3 * corner + 2)};
+                    bar = bar + cb;
                 }
             }
             add_row(xbar, i, bar);
@@ -749,19 +757,20 @@ public:
         const int n = mesh_.particles();
         const std::size_t after = static_cast<std::size_t>(n) * (D + 1);  // the cell bars, then the vertex bars
         if constexpr (D == 3) {
-            // Then each tetrahedron's six face numbers (ints) and places (bytes): 30 B per tetrahedron slot.
+            const auto fg = faces3();
             const int tets = mesh_.repair_state().count;
-            const std::size_t numbers_at = after + static_cast<std::size_t>(tets) * 3;
-            const std::size_t bytes = static_cast<std::size_t>(tets) * 6 * (sizeof(int) + 1);
+            const std::size_t ring_slots = fg.g.ring.extent(0);
+            const std::size_t corner_at = after + static_cast<std::size_t>(tets) * 3;
+            const std::size_t slot_bar_at = corner_at + static_cast<std::size_t>(tets) * 12;
+            const std::size_t numbers_at = slot_bar_at + ring_slots * 3;
+            const std::size_t bytes = static_cast<std::size_t>(tets) * 6 * sizeof(int);
             double* const base = grow(numbers_at + (bytes + sizeof(double) - 1) / sizeof(double));
-            int* const face = reinterpret_cast<int*>(base + numbers_at);
             using Numbers = geometry_derivative::TetFaces<Memory>;
-            const Numbers numbers{
-                decltype(Numbers::face)(face, tets),
-                decltype(Numbers::place)(reinterpret_cast<std::uint8_t*>(face + static_cast<std::size_t>(tets) * 6),
-                                         tets)};
+            const Numbers numbers{decltype(Numbers::slot)(reinterpret_cast<int*>(base + numbers_at), tets),
+                                  decltype(Numbers::slot_bar)(base + slot_bar_at, ring_slots),
+                                  decltype(Numbers::corner_bar)(base + corner_at, tets)};
             geometry_derivative::adjoint3<ExecSpace, typename MeshType::Positions>(
-                exec, faces3(), mesh_.tetrahedra().vertex, mesh_.repair_state().alive, tets, cells(), n, rows<4>(0, n),
+                exec, fg, mesh_.tetrahedra().vertex, mesh_.repair_state().alive, tets, cells(), n, rows<4>(0, n),
                 rows<3>(after, tets), numbers, mesh_.faces(), bars, xbar);
         } else {
             const int triangles = mesh_.triangles().count();

@@ -161,6 +161,21 @@ int main(int argc, char** argv) {
         check.expect(inside && outside, "in_sphere resolves one grid step at radius 2^28");
     }
 
+    // Power-of-two lattice offsets: scaling by 2^23 takes the 64-bit reduced path and must match unscaled offsets.
+    {
+        int mismatch = 0;
+        const Offset base[] = {{3, 0, 0}, {-3, 0, 0}, {0, 3, 0}, {0, 0, 3}, {1, 2, 2}, {2, 2, 2}, {0, -3, 0}};
+        const int id[5] = {7, 2, 9, 1, 4};
+        for (int e_idx = 4; e_idx < 7; ++e_idx) {
+            const Offset small_p[5] = {base[0], base[1], base[2], base[3], base[e_idx]};
+            Offset large_p[5];
+            for (int k = 0; k < 5; ++k)
+                large_p[k] = {small_p[k][0] << 23, small_p[k][1] << 23, small_p[k][2] << 23};
+            mismatch += ep::in_sphere(small_p, id) != ep::in_sphere(large_p, id);
+        }
+        check.expect(mismatch == 0, "in_sphere reduced lattice fast path matches unscaled offsets");
+    }
+
     // Ties: for five cospherical points the answer must not depend on corner order, and abc with d, e on opposite sides
     // is locally Delaunay from both sides alike.
     int order_dependent = 0, one_sided = 0, cospherical = 0;

@@ -618,16 +618,41 @@ void reserve(tet_mesh::Mesh<MemorySpace>& m, State<MemorySpace>& s, int capacity
 
 // Snapped positions and positive orientation of every tetrahedron; allocates the bookkeeping for `capacity`
 // tetrahedra and `work_capacity` failing triangles per round and stuck entries (repair grows all when needed).
-// Used by: voronoi::Mesh<3>::rebuild, once after tet_start::build.
+// Optional `snapped_point` and `assembly` reuse `rebuild()`'s snapped grid points and pre-sized tetrahedron buffers
+// without reallocating or copying. Used by: voronoi::Mesh<3>::rebuild, once after tet_start::build.
 template <class ExecSpace, class X>
 State<typename ExecSpace::memory_space> prepare(const ExecSpace& exec, const X& x, const ep::Box& box,
                                                 tet_mesh::Mesh<typename ExecSpace::memory_space>& m, int capacity,
-                                                int work_capacity) {
+                                                int work_capacity,
+                                                const ep::Points<typename ExecSpace::memory_space>& snapped_point = {},
+                                                tet_mesh::Assembly<typename ExecSpace::memory_space>* assembly = nullptr) {
     using Memory = typename ExecSpace::memory_space;
     State<Memory> s;
     const int n = static_cast<int>(x.extent(0));
     s.count = static_cast<int>(m.vertex.extent(0));
-    s.point = ep::Points<Memory>("tet_repair_point", n, box);
+    const bool have_point = static_cast<int>(snapped_point.extent(0)) == n;
+    s.point = have_point ? snapped_point : ep::Points<Memory>("tet_repair_point", n, box);
+    if (assembly) {
+        auto& st = assembly->store;
+        const int side = st.side;
+        if (static_cast<int>(st.vertex[side].extent(0)) >= capacity &&
+            static_cast<int>(st.adjacent[side].extent(0)) >= capacity &&
+            static_cast<int>(st.centre.extent(0)) >= capacity &&
+            static_cast<int>(st.edges.extent(0)) >= capacity) {
+            const auto span = std::make_pair(0, capacity);
+            const auto tail = std::make_pair(s.count, capacity);
+            m.vertex = Kokkos::subview(st.vertex[side], span, Kokkos::ALL);
+            m.adjacent = Kokkos::subview(st.adjacent[side], span, Kokkos::ALL);
+            m.centre = Kokkos::subview(st.centre, span, Kokkos::ALL);
+            m.edges = Kokkos::subview(st.edges, span);
+            st.vertex[1 - side] = {};
+            st.adjacent[1 - side] = {};
+            Kokkos::deep_copy(exec, Kokkos::subview(m.vertex, tail, Kokkos::ALL), 0);
+            Kokkos::deep_copy(exec, Kokkos::subview(m.adjacent, tail, Kokkos::ALL), 0);
+            Kokkos::deep_copy(exec, Kokkos::subview(m.centre, tail, Kokkos::ALL), 0.0);
+            Kokkos::deep_copy(exec, Kokkos::subview(m.edges, tail), std::uint8_t(0));
+        }
+    }
     s.alive = Kokkos::View<char*, Memory>("tet_repair_alive", 0);  // sized by reserve
     s.touched = Kokkos::View<char*, Memory>("tet_repair_touched", 0);
     s.dirty = Kokkos::View<char*, Memory>("tet_repair_dirty", 0);
@@ -643,7 +668,7 @@ State<typename ExecSpace::memory_space> prepare(const ExecSpace& exec, const X& 
     s.touched_list = Kokkos::View<int*, Memory>("tet_repair_touched_list", capacity / 4 + 1024);
     s.counters = Kokkos::View<int*, Memory>("tet_repair_counters", counter::count);
     s.host_counters = Kokkos::View<int*, Kokkos::SharedHostPinnedSpace>("tet_repair_host_counters", counter::count);
-    ep::snap(exec, x, box, s.point);
+    if (!have_point) ep::snap(exec, x, box, s.point);
     const auto point = s.point;
     const auto alive = s.alive;
     const auto vertex = m.vertex;
