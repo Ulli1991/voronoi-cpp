@@ -161,7 +161,7 @@ int main(int argc, char** argv) {
         check.expect(inside && outside, "in_sphere resolves one grid step at radius 2^28");
     }
 
-    // Power-of-two lattice offsets: scaling by 2^23 takes the 64-bit reduced path and must match unscaled offsets.
+    // Power-of-two lattice offsets: scaling by 2^23 must give the answers of the unscaled offsets.
     {
         int mismatch = 0;
         const Offset base[] = {{3, 0, 0}, {-3, 0, 0}, {0, 3, 0}, {0, 0, 3}, {1, 2, 2}, {2, 2, 2}, {0, -3, 0}};
@@ -173,7 +173,7 @@ int main(int argc, char** argv) {
                 large_p[k] = {small_p[k][0] << 23, small_p[k][1] << 23, small_p[k][2] << 23};
             mismatch += ep::in_sphere(small_p, id) != ep::in_sphere(large_p, id);
         }
-        check.expect(mismatch == 0, "in_sphere reduced lattice fast path matches unscaled offsets");
+        check.expect(mismatch == 0, "in_sphere on lattice offsets scaled by 2^23 matches the unscaled offsets");
     }
 
     // Ties: for five cospherical points the answer must not depend on corner order, and abc with d, e on opposite sides

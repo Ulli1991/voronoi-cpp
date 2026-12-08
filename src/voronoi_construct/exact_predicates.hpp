@@ -161,23 +161,6 @@ KOKKOS_INLINE_FUNCTION int sign(const Wide& w) {
     return (w.limb[0] | w.limb[1] | w.limb[2] | w.limb[3]) ? 1 : 0;
 }
 
-// Exact determinant of the rows a, b, c when all entries satisfy |x| < 2^10 (fits in signed 64-bit).
-// Used by: in_sphere (reduced lattice fast path).
-KOKKOS_INLINE_FUNCTION i64 det3_small(const Offset& a, const Offset& b, const Offset& c) {
-    return a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) +
-           a[2] * (b[0] * c[1] - b[1] * c[0]);
-}
-
-// Trailing zero bits of a non-zero 64-bit word on host and device.
-// Used by: in_sphere (common power-of-two reduction).
-KOKKOS_INLINE_FUNCTION int trailing_zeros(unsigned long long x) {
-#if defined(__CUDA_ARCH__) || defined(__HIP_DEVICE_COMPILE__)
-    return __ffsll(static_cast<long long>(x)) - 1;
-#else
-    return __builtin_ctzll(x);
-#endif
-}
-
 // Exact determinant of the rows a, b, c (six times the signed volume of the tetrahedron 0, a, b, c).
 // Used by: orient, in_sphere, tet_start::check.
 KOKKOS_INLINE_FUNCTION i128 det3(const Offset& a, const Offset& b, const Offset& c) {
@@ -259,33 +242,12 @@ KOKKOS_INLINE_FUNCTION bool in_sphere(const Offset* p, const int* id) {
         if (value < -bound) d = -1;
     }
     if (d == 0) {
-        // Divide out any common power of two across the four offsets (idea from Doug Rennehan's plume): D scales by
-        // 2^(5 s), so its sign is unchanged and lattice stencils with reduced |x| < 1024 resolve in 64-bit integers.
-        const unsigned long long bits = static_cast<unsigned long long>(
-            a[0] | a[1] | a[2] | b[0] | b[1] | b[2] | c[0] | c[1] | c[2] | e[0] | e[1] | e[2]);
-        if (bits != 0) {
-            const int s = trailing_zeros(bits);
-            const Offset ar{a[0] >> s, a[1] >> s, a[2] >> s}, br{b[0] >> s, b[1] >> s, b[2] >> s},
-                cr{c[0] >> s, c[1] >> s, c[2] >> s}, er{e[0] >> s, e[1] >> s, e[2] >> s};
-            i64 peak = 0;
-            for (int k = 0; k < 3; ++k) {
-                peak = Kokkos::max(peak, Kokkos::max(Kokkos::abs(ar[k]), Kokkos::abs(br[k])));
-                peak = Kokkos::max(peak, Kokkos::max(Kokkos::abs(cr[k]), Kokkos::abs(er[k])));
-            }
-            if (peak < (1LL << 10)) {
-                auto lift64 = [](const Offset& x) { return x[0] * x[0] + x[1] * x[1] + x[2] * x[2]; };
-                const i64 val = -lift64(ar) * det3_small(br, cr, er) + lift64(br) * det3_small(ar, cr, er) -
-                                lift64(cr) * det3_small(ar, br, er) + lift64(er) * det3_small(ar, br, cr);
-                d = (val > 0) - (val < 0);
-            } else {
-                Wide w;
-                add_product(w, det3(br, cr, er), -lift(ar));
-                add_product(w, det3(ar, cr, er), lift(br));
-                add_product(w, det3(ar, br, er), -lift(cr));
-                add_product(w, det3(ar, br, cr), lift(er));
-                d = sign(w);
-            }
-        }
+        Wide w;
+        add_product(w, det3(b, c, e), -lift(a));
+        add_product(w, det3(a, c, e), lift(b));
+        add_product(w, det3(a, b, e), -lift(c));
+        add_product(w, det3(a, b, c), lift(e));
+        d = sign(w);
     }
     if (d == 0) {
         // Cofactor of lift i: (-1)^i times the orientation of the other four, in order of increasing particle id.
