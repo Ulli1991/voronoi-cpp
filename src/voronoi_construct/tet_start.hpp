@@ -254,15 +254,13 @@ Report check(const ExecSpace& exec, const tet_mesh::Mesh<typename ExecSpace::mem
 
 // The Delaunay tetrahedralization from a clipping build with rings: assemble, check, re-clip the bad cells exactly and
 // check again (3 rounds at most; after a partial re-clip incrementally, #59). face_overflow: build again with a pool of
-// Cells::needed(). Optional `shared_point` (already snapped by particle id) and `shared_assembly` let Mesh<3>::rebuild
-// reuse the snapped grid positions and pre-sized tetrahedron buffers across prepare() without freeing or copying.
+// Cells::needed(). An optional `shared_point` of n rows (grid positions by particle id) is used instead of a pass here.
 // Used by: voronoi::Mesh<3>::rebuild, tests, voronoi_bench.
 template <class ExecSpace>
 Stats build(const ExecSpace& exec, const shell_voronoi::Grid<typename ExecSpace::memory_space>& grid,
             const shell_voronoi::Cells<typename ExecSpace::memory_space>& cells,
             tet_mesh::Mesh<typename ExecSpace::memory_space>& mesh,
-            const ep::Points<typename ExecSpace::memory_space>& shared_point = {},
-            tet_mesh::Assembly<typename ExecSpace::memory_space>* shared_assembly = nullptr) {
+            const ep::Points<typename ExecSpace::memory_space>& shared_point = {}) {
     using Memory = typename ExecSpace::memory_space;
     using Range = Kokkos::RangePolicy<ExecSpace>;
     const int n = grid.n;
@@ -292,8 +290,7 @@ Stats build(const ExecSpace& exec, const shell_voronoi::Grid<typename ExecSpace:
         "tet_start::unfinished", Range(exec, 0, n), KOKKOS_LAMBDA(int i) { marked(i) = status(i) != 0; });
     const double unit3 = 1.0 / (double(point.period[0]) * double(point.period[1]) * double(point.period[2]));
     bool all = false;
-    tet_mesh::Assembly<Memory> local_assembly;
-    tet_mesh::Assembly<Memory>& assembly = shared_assembly ? *shared_assembly : local_assembly;
+    tet_mesh::Assembly<Memory> assembly;
     tet_mesh::Previous<Memory> previous;
     CheckStore<Memory> check_store;
     double carried = 0;  // volume of the last round's tetrahedra of unchanged owners

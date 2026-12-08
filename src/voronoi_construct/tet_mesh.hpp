@@ -411,14 +411,12 @@ struct alignas(32) CellBlock {
     int faces, face, slot, tet;
 };
 
-// The first `size` entries of `store`, grown by 1/64 (or at least `reserve_size`) when too small (contents dropped).
-// Used by: assemble, allocate_centres.
+// The first `size` entries of `store`, grown by 1/64 when too small (contents dropped). Used by: assemble.
 template <class V>
-auto take(V& store, std::size_t size, const char* label, std::size_t reserve_size = 0) {
+auto take(V& store, std::size_t size, const char* label) {
     if (store.extent(0) < size) {
-        const std::size_t target = Kokkos::max(size + size / 64, reserve_size);
         store = V();
-        store = V(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string(label)), target);
+        store = V(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string(label)), size + size / 64);
     }
     if constexpr (V::rank() == 1)
         return Kokkos::subview(store, std::make_pair(std::size_t(0), size));
@@ -470,8 +468,7 @@ struct Assembly {
         Quads<MemorySpace> vertex[2], adjacent[2];
         Points3<MemorySpace> centre;
         Kokkos::View<std::uint8_t*, MemorySpace> edges;
-        int side = 0;          // the set the mesh views
-        int reserve_tets = 0;  // optional repair capacity so prepare() needs no reallocation copy
+        int side = 0;  // the set the mesh views
     } store;
 };
 
@@ -594,18 +591,16 @@ void assemble(const ExecSpace& exec, const shell_voronoi::Cells<typename ExecSpa
 
     // An incremental round writes the other set; the previous round's mesh views this one.
     if (incremental) store.side = 1 - store.side;
-    const std::size_t reserve_tets = store.reserve_tets > tets ? static_cast<std::size_t>(store.reserve_tets)
-                                                               : static_cast<std::size_t>(tets);
-    mesh.vertex = detail::take(store.vertex[store.side], tets, "tet_vertex", reserve_tets);
-    mesh.adjacent = detail::take(store.adjacent[store.side], tets, "tet_adjacent", reserve_tets);
+    mesh.vertex = detail::take(store.vertex[store.side], tets, "tet_vertex");
+    mesh.adjacent = detail::take(store.adjacent[store.side], tets, "tet_adjacent");
     mesh.owner = owner;
     mesh.neighbour = neighbour;
     mesh.ring_start = ring_start;
     mesh.ring_length = length;
     mesh.ring = detail::take(store.ring[store.side], slots, "face_ring");
     a.tet_slot = detail::take(store.tet_slot, tets, "assemble_tet_slot");
-    detail::take(store.centre, tets, "tet_centre", reserve_tets);  // for allocate_centres, now while nothing is freed
-    detail::take(store.edges, tets, "tet_edges", reserve_tets);
+    detail::take(store.centre, tets, "tet_centre");  // for allocate_centres, now while nothing is freed
+    detail::take(store.edges, tets, "tet_edges");
     a.unresolved = Kokkos::View<int, Memory>("assemble_unresolved");
     a.redone = detail::take(store.redone, incremental ? tets : 0, "assemble_redone");
     const auto vertex = mesh.vertex;

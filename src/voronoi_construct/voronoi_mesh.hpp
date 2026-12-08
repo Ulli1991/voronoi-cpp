@@ -373,18 +373,16 @@ public:
                 Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("tet_repair_point")), n_),
             box_.period);
         snap(x, true);
-        tet_mesh::Assembly<Memory> start_assembly;
-        start_assembly.store.reserve_tets = static_cast<int>((77LL * n_) / 10 + 1024);
         {
             index(positions_);
             auto cells = shell_voronoi::Cells<Memory>::with_rings(n_, ring_entries_ > 0 ? ring_entries_ : 64LL * n_);
             const auto grid = shell_voronoi::make_grid(list_);
             shell_voronoi::construct_warp(exec_, grid, cells, layout_.same_bits_as_host);
-            report.start = tet_start::build(exec_, grid, cells, tets_, state_.point, &start_assembly);
+            report.start = tet_start::build(exec_, grid, cells, tets_, state_.point);
             if (!report.start.exact && cells.needed() > cells.capacity()) {
                 cells = shell_voronoi::Cells<Memory>::with_rings(n_, cells.needed() + cells.needed() / 16);
                 shell_voronoi::construct_warp(exec_, grid, cells, layout_.same_bits_as_host);
-                report.start = tet_start::build(exec_, grid, cells, tets_, state_.point, &start_assembly);
+                report.start = tet_start::build(exec_, grid, cells, tets_, state_.point);
             }
             ring_entries_ = cells.capacity();
             list_ = neighbor_search::CellList<ExecSpace>{};  // index() builds it again for the next clipping
@@ -399,9 +397,7 @@ public:
         const int faces = static_cast<int>(tets_.owner.extent(0)) + static_cast<int>(tets_.owner.extent(0)) / 32;
         const int entries = static_cast<int>(tets_.ring.extent(0));
         tets_.owner = tets_.neighbour = tets_.ring_start = tets_.ring_length = tets_.ring = {};
-        state_ = tet_repair::prepare(exec_, positions_, box_, tets_, tets + tets / 8, n_ / 4 + 1024, state_.point,
-                                     &start_assembly);
-        start_assembly = {};
+        state_ = tet_repair::prepare(exec_, positions_, box_, tets_, tets + tets / 8, n_ / 4 + 1024, state_.point);
         // Each ring pool holds 1.25 times the start's entries (1.5 until 2026-11-19): 83 B/cell less, 0.5 to 2.3 % slower
         // over 500 steps, as appended rings reach the end sooner and the compaction runs more often (tried.md, M3).
         rings_ = tet_mesh::make_face_rings<Memory>(tets + tets / 8, faces, entries + entries / 4);
