@@ -842,6 +842,35 @@ FaceRings<MemorySpace> make_face_rings(int tets, int faces, int entries) {
     return r;
 }
 
+// The spare pool with room for `ints` ints: grown if smaller, its first rings.kept_ints kept (the renumbering and the
+// dirty list, which follow it to the new place). Used by: Mesh<3>::geometry (the pyramids' room).
+template <class MemorySpace>
+void grow_spare(FaceRings<MemorySpace>& rings, std::size_t ints) {
+    auto& spare = rings.pool[1 - rings.in_use];
+    if (spare.extent(0) >= ints) return;
+    using Ints = typename FaceRings<MemorySpace>::Ints;
+    const Ints grown(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("face_rings_pool")), ints + ints / 64);
+    const std::size_t kept = Kokkos::min(rings.kept_ints, spare.extent(0));
+    Kokkos::deep_copy(Kokkos::subview(grown, std::make_pair(std::size_t(0), kept)),
+                      Kokkos::subview(spare, std::make_pair(std::size_t(0), kept)));
+    const int* from = spare.data();
+    int* to = grown.data();
+    auto moved = [&](auto& v) {
+        using V = std::remove_reference_t<decltype(v)>;
+        using T = typename V::value_type;
+        const auto* at = reinterpret_cast<const int*>(v.data());
+        if (at >= from && at < from + spare.extent(0))  // views elsewhere (a table by owner) stay
+            v = V(reinterpret_cast<T*>(reinterpret_cast<char*>(to) +
+                                       (reinterpret_cast<const char*>(v.data()) - reinterpret_cast<const char*>(from))),
+                  v.extent(0));
+    };
+    moved(rings.renumber.table);
+    moved(rings.renumber.moved);
+    moved(rings.renumber.gone);
+    moved(rings.dirty);
+    spare = grown;
+}
+
 // The face of edge i-j (particles of tetrahedron t) and its representative, by walking around the edge. Returns -1 if
 // the walk does not reach it, or first meets a touched tetrahedron numbered below t (touched(u) != 0), which finds the
 // face itself. Used by: update_face_rings.
