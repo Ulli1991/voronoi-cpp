@@ -236,8 +236,7 @@ int main(int argc, char** argv) {
         for (int e_idx = 4; e_idx < 7; ++e_idx) {
             const Offset small_p[5] = {base[0], base[1], base[2], base[3], base[e_idx]};
             Offset large_p[5];
-            for (int k = 0; k < 5; ++k)
-                large_p[k] = {small_p[k][0] << 23, small_p[k][1] << 23, small_p[k][2] << 23};
+            for (int k = 0; k < 5; ++k) large_p[k] = {small_p[k][0] << 23, small_p[k][1] << 23, small_p[k][2] << 23};
             mismatch += ep::in_sphere(small_p, id) != ep::in_sphere(large_p, id);
         }
         check.expect(mismatch == 0, "in_sphere on lattice offsets scaled by 2^23 matches the unscaled offsets");
@@ -331,9 +330,9 @@ int main(int argc, char** argv) {
                 wrong_multiple += ep::in_sphere(q, id) != brute;
             }
         }
-        check.expect(sets > 1000 && not_tie == 0 && reference_wrong == 0,
-                     "the reference tie rule equals really perturbed lifts (" + std::to_string(sets) +
-                         " cospherical sets)");
+        check.expect(
+            sets > 1000 && not_tie == 0 && reference_wrong == 0,
+            "the reference tie rule equals really perturbed lifts (" + std::to_string(sets) + " cospherical sets)");
         check.expect(wrong_small == 0, "in_sphere on exactly cospherical small sets equals the perturbed lifts");
         check.expect(wrong_multiple == 0, "in_sphere on their multiples up to 2^27 steps equals the perturbed lifts");
     }
@@ -425,9 +424,8 @@ int main(int argc, char** argv) {
         check.expect(wrong == 0 && inside > 2000 && outside > 2000,
                      "in_sphere on slivers a few steps off the sphere equals the side from the centre (" +
                          std::to_string(inside) + " inside, " + std::to_string(outside) + " outside)");
-        check.expect(wrong_on == 0 && on > 1000,
-                     "in_sphere on slivers exactly on the sphere follows the tie rule (" + std::to_string(on) +
-                         " sets)");
+        check.expect(wrong_on == 0 && on > 1000, "in_sphere on slivers exactly on the sphere follows the tie rule (" +
+                                                     std::to_string(on) + " sets)");
     }
 
     // Non-ties of small offsets the filter cannot decide: below 2^10 (times a power of two) with a.b = ±1 and c one or

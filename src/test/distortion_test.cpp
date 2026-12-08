@@ -53,7 +53,8 @@ int main(int argc, char** argv) {
         else if (a == "--fallback=host") base.fallback = voronoi::Fallback::host;
         else if (a == "--fallback=rebuild") base.fallback = voronoi::Fallback::rebuild;
         else if (a == "--no-drift") drifts = {0};
-        else if (a == "--fast-lattice") fast_lattice = true;
+        else if (a == "--fast-lattice")
+            fast_lattice = true;
         else flows.push_back(a);
     }
     const bool defaults = flows.empty();
@@ -101,16 +102,24 @@ int main(int argc, char** argv) {
         // Non-orthogonal sliver where FP64 rounded_circumcentre cancels in det (`volume6 == 0.0 -> inf/nan`) while
         // exact i128 det != 0 gives exact finite circumradius ((2e8)^2 - (2e8+1)(2e8-1) == 0 in IEEE-754 FP64):
         const double st = lmesh.sides().step;
-        hxs(0, 0) = 0;                 hxs(0, 1) = 0;                 hxs(0, 2) = 0;
-        hxs(1, 0) = 200000000.0 * st;  hxs(1, 1) = 200000001.0 * st;  hxs(1, 2) = 0;
-        hxs(2, 0) = 199999999.0 * st;  hxs(2, 1) = 200000000.0 * st;  hxs(2, 2) = 0;
-        hxs(3, 0) = 0;                 hxs(3, 1) = 0;                 hxs(3, 2) = 100000000.0 * st;
+        hxs(0, 0) = 0;
+        hxs(0, 1) = 0;
+        hxs(0, 2) = 0;
+        hxs(1, 0) = 200000000.0 * st;
+        hxs(1, 1) = 200000001.0 * st;
+        hxs(1, 2) = 0;
+        hxs(2, 0) = 199999999.0 * st;
+        hxs(2, 1) = 200000000.0 * st;
+        hxs(2, 2) = 0;
+        hxs(3, 0) = 0;
+        hxs(3, 1) = 0;
+        hxs(3, 2) = 100000000.0 * st;
         Kokkos::deep_copy(xs, hxs);
         const int cancel_sliver[4] = {0, 1, 2, 3};
         const double r2_cancel_sliver = device_r2(xs, lmesh.sides(), cancel_sliver);
         check.expect(std::abs(r2_wedge - 0.75 * h * h) < 1e-14 && std::abs(r2_sliver - 0.5 * h * h) < 1e-12 &&
-                         std::isfinite(r2_obtuse_sliver) && r2_obtuse_sliver > 1e5 &&
-                         std::isfinite(r2_cancel_sliver) && r2_cancel_sliver > 0.0,
+                         std::isfinite(r2_obtuse_sliver) && r2_obtuse_sliver > 1e5 && std::isfinite(r2_cancel_sliver) &&
+                         r2_cancel_sliver > 0.0,
                      "tet_mesh::circumradius2 exact right-wedge & i128 cancellation-sliver fallback");
     }
     if (fast_lattice) return check.failed() != 0;

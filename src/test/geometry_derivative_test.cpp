@@ -397,8 +397,8 @@ void run(const Case& c, Check& check, unsigned seed) {
             const std::size_t expected_bytes = (cells4 + tets * 3 + (tets * 30 + 7) / 8) * sizeof(double);
             check.expect(derivative.scratch_bytes() == expected_bytes,
                          name + ": 3D adjoint scratch_bytes == 32N + 54T (" +
-                             std::to_string(derivative.scratch_bytes()) +
-                             " vs " + std::to_string(expected_bytes) + ")");
+                             std::to_string(derivative.scratch_bytes()) + " vs " + std::to_string(expected_bytes) +
+                             ")");
             // The opt-in wide scratch: the same adjoint to rounding, the same bits on a second call, 144 B per slot.
             voronoi::GeometryDerivative<voronoi::Mesh<D, Exec>> wide(mesh);
             wide.set_wide_adjoint_scratch(true);
@@ -413,9 +413,9 @@ void run(const Case& c, Check& check, unsigned seed) {
                     apart = std::max(apart, std::abs(wide_bar(i, a) - narrow_bar(i, a)));
                     size = std::max(size, std::abs(narrow_bar(i, a)));
                 }
-            check.expect(apart < 1e-12 * size && size > 0,
-                         name + ": the wide-scratch adjoint agrees with the default: " + sci(apart / size) +
-                             " of the largest");
+            check.expect(
+                apart < 1e-12 * size && size > 0,
+                name + ": the wide-scratch adjoint agrees with the default: " + sci(apart / size) + " of the largest");
             const bool wide_size = wide.scratch_bytes() == (cells4 + tets * 18) * sizeof(double);
             check.expect(same_bits(wide_once, wide_twice) && wide_size,
                          name + ": the wide-scratch adjoint gives the same bits again, scratch_bytes == 32N + 144T");

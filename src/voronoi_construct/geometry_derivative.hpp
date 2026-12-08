@@ -612,7 +612,8 @@ void face_edge_bars(const ExecSpace& exec, const Faces3<typename ExecSpace::memo
                     int face_count, const TetBar& tet_bar) {
     const auto g = faces.g;
     Kokkos::parallel_for(
-        "geometry_derivative::face_edge_bars", Kokkos::RangePolicy<ExecSpace>(exec, 0, face_count), KOKKOS_LAMBDA(int f) {
+        "geometry_derivative::face_edge_bars", Kokkos::RangePolicy<ExecSpace>(exec, 0, face_count),
+        KOKKOS_LAMBDA(int f) {
             const int i = cells.owner(f), j = cells.neighbour(f);  // i < j
             const int s = g.slot.data() ? g.slot(f) : f;
             const int begin = g.ring_start(s), length = g.ring_length(s);

@@ -278,8 +278,8 @@ Stats build(const ExecSpace& exec, const shell_voronoi::Grid<typename ExecSpace:
             });
     }
     const auto stencil = shell_voronoi::make_stencil(exec);
-    Kokkos::View<int*, Memory> workspace(
-        Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("tet_start_work")), 3LL * n);
+    Kokkos::View<int*, Memory> workspace(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("tet_start_work")),
+                                         3LL * n);
     Kokkos::View<int*, Memory> marked = Kokkos::subview(workspace, std::make_pair(0, n)),
                                grown = Kokkos::subview(workspace, std::make_pair(n, 2 * n)),
                                todo = Kokkos::subview(workspace, std::make_pair(2 * n, 3 * n));

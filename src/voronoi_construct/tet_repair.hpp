@@ -621,10 +621,9 @@ void reserve(tet_mesh::Mesh<MemorySpace>& m, State<MemorySpace>& s, int capacity
 // An optional `snapped_point` of n rows is rebuild()'s grid points, used as they are instead of a second pass.
 // Used by: voronoi::Mesh<3>::rebuild, once after tet_start::build.
 template <class ExecSpace, class X>
-State<typename ExecSpace::memory_space> prepare(const ExecSpace& exec, const X& x, const ep::Box& box,
-                                                tet_mesh::Mesh<typename ExecSpace::memory_space>& m, int capacity,
-                                                int work_capacity,
-                                                const ep::Points<typename ExecSpace::memory_space>& snapped_point = {}) {
+State<typename ExecSpace::memory_space> prepare(
+    const ExecSpace& exec, const X& x, const ep::Box& box, tet_mesh::Mesh<typename ExecSpace::memory_space>& m,
+    int capacity, int work_capacity, const ep::Points<typename ExecSpace::memory_space>& snapped_point = {}) {
     using Memory = typename ExecSpace::memory_space;
     State<Memory> s;
     const int n = static_cast<int>(x.extent(0));
