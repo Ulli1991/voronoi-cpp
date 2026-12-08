@@ -392,12 +392,33 @@ void run(const Case& c, Check& check, unsigned seed) {
                          same_bits(dxf, dxf2),
                      name + ": tangent and adjoint give the same bits on a second call");
         if constexpr (D == 3) {
-            const std::size_t expected_bytes =
-                (static_cast<std::size_t>(n) * 4 + static_cast<std::size_t>(mesh.repair_state().count) * 18) *
-                sizeof(double);
+            const std::size_t tets = static_cast<std::size_t>(mesh.repair_state().count);  // slots: 3 doubles, 30 B
+            const std::size_t cells4 = static_cast<std::size_t>(n) * 4;
+            const std::size_t expected_bytes = (cells4 + tets * 3 + (tets * 30 + 7) / 8) * sizeof(double);
             check.expect(derivative.scratch_bytes() == expected_bytes,
-                         name + ": 3D adjoint scratch_bytes == 32N + 144T (" + std::to_string(derivative.scratch_bytes()) +
+                         name + ": 3D adjoint scratch_bytes == 32N + 54T (" +
+                             std::to_string(derivative.scratch_bytes()) +
                              " vs " + std::to_string(expected_bytes) + ")");
+            // The opt-in wide scratch: the same adjoint to rounding, the same bits on a second call, 144 B per slot.
+            voronoi::GeometryDerivative<voronoi::Mesh<D, Exec>> wide(mesh);
+            wide.set_wide_adjoint_scratch(true);
+            Rows<D> wide_once("wide_once", n), wide_twice("wide_twice", n);
+            wide.adjoint(Vbar, cbar, Abar, xfbar, wide_once);
+            wide.adjoint(Vbar, cbar, Abar, xfbar, wide_twice);
+            const auto narrow_bar = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace{}, once);
+            const auto wide_bar = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace{}, wide_once);
+            double apart = 0, size = 0;
+            for (int i = 0; i < n; ++i)
+                for (int a = 0; a < D; ++a) {
+                    apart = std::max(apart, std::abs(wide_bar(i, a) - narrow_bar(i, a)));
+                    size = std::max(size, std::abs(narrow_bar(i, a)));
+                }
+            check.expect(apart < 1e-12 * size && size > 0,
+                         name + ": the wide-scratch adjoint agrees with the default: " + sci(apart / size) +
+                             " of the largest");
+            const bool wide_size = wide.scratch_bytes() == (cells4 + tets * 18) * sizeof(double);
+            check.expect(same_bits(wide_once, wide_twice) && wide_size,
+                         name + ": the wide-scratch adjoint gives the same bits again, scratch_bytes == 32N + 144T");
         }
 
         // Identities: the volume changes sum to zero; each cell's area changes close (signed); a translation changes nothing.

@@ -1,6 +1,6 @@
 // Bench: voronoi::GeometryDerivative timed against one build and one moving step (G cell updates/s), its scratch in
 // B/cell. Flow: points -> build + update_cells -> steps -> tangent, adjoint. Usage: geometry_derivative_bench <2|3> <n>
-// [kind] [repeats]; 3D kinds of support::make_points_off_grid, 2D jittered or uniform.
+// [kind] [repeats] [--wide-adjoint]; 3D kinds of support::make_points_off_grid, 2D jittered or uniform.
 
 #include "device_memory.hpp"
 #include "geometry_derivative.hpp"
@@ -89,7 +89,7 @@ void advect(const X& x, double spacings) {
 }
 
 template <int D>
-int run(int n, const std::string& kind, int repeats) {
+int run(int n, const std::string& kind, int repeats, bool wide_adjoint) {
     using Mesh = voronoi::Mesh<D, Exec>;
     using Rows = Kokkos::View<double* [D], Kokkos::LayoutRight, Memory>;
     auto x = make_points<D>(kind, n);
@@ -141,7 +141,8 @@ int run(int n, const std::string& kind, int repeats) {
     Kokkos::deep_copy(cbar, 1.0);
     Kokkos::deep_copy(Abar, 1.0);
     Kokkos::deep_copy(xfbar, 1.0);
-    const voronoi::GeometryDerivative<Mesh> derivative(mesh);
+    voronoi::GeometryDerivative<Mesh> derivative(mesh);
+    derivative.set_wide_adjoint_scratch(wide_adjoint);
     const double tangent_ms = median_ms(repeats, [&] { derivative.tangent(dx, dV, dc, dA, dxf); });
     const double adjoint_ms = median_ms(repeats, [&] { derivative.adjoint(Vbar, cbar, Abar, xfbar, xbar); });
     // One more call of each in a named region, for profilers (Nsight Compute --nvtx-include "gd_adjoint/").
@@ -173,11 +174,12 @@ int run(int n, const std::string& kind, int repeats) {
 int main(int argc, char** argv) {
     Kokkos::ScopeGuard kokkos(argc, argv);
     if (argc < 3) {
-        std::fprintf(stderr, "usage: geometry_derivative_bench <2|3> <n> [kind] [repeats]\n");
+        std::fprintf(stderr, "usage: geometry_derivative_bench <2|3> <n> [kind] [repeats] [--wide-adjoint]\n");
         return 2;
     }
     const int dimension = std::atoi(argv[1]), n = std::atoi(argv[2]);
     const std::string kind = argc > 3 ? argv[3] : "jittered";
     const int repeats = argc > 4 ? std::atoi(argv[4]) : 5;
-    return dimension == 2 ? run<2>(n, kind, repeats) : run<3>(n, kind, repeats);
+    const bool wide_adjoint = argc > 5 && std::string(argv[5]) == "--wide-adjoint";  // 3D: 144 B per tetrahedron slot
+    return dimension == 2 ? run<2>(n, kind, repeats, false) : run<3>(n, kind, repeats, wide_adjoint);
 }
