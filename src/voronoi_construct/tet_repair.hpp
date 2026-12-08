@@ -889,7 +889,7 @@ Stats repair(const ExecSpace& exec, tet_mesh::Mesh<typename ExecSpace::memory_sp
             s.free_count = static_cast<int>(o(detail::small::free_count));
             if (o(detail::small::unreleased) > 0) release(s.free_count, static_cast<int>(o(detail::small::unreleased)));
             const int needed = static_cast<int>(o(detail::small::needed));
-            if (needed > capacity) reserve(m, s, capacity + Kokkos::max(capacity / 8, needed - capacity));
+            if (needed > capacity) reserve(m, s, capacity + Kokkos::max(capacity / 32, needed - capacity));
             if (o(detail::small::no_work)) {
                 ++round;  // the round that found nothing
                 if (retry()) break;
@@ -962,9 +962,9 @@ Stats repair(const ExecSpace& exec, tet_mesh::Mesh<typename ExecSpace::memory_sp
         release(free_top - popped, host(counter::freed));
         stats.flips23 += host(counter::flips23);
         stats.flips32 += host(counter::flips32);
-        // Flips that found no slot retry next round with 1/8 more room.
+        // Flips that found no slot retry next round with 1/32 more room.
         if (count + host(counter::growth) > capacity)
-            reserve(m, s, capacity + Kokkos::max(capacity / 8, count + host(counter::growth) - capacity));
+            reserve(m, s, capacity + Kokkos::max(capacity / 32, count + host(counter::growth) - capacity));
     }
     stats.unfinished = !finished;
 #if defined(VORONOI_MEASURE)

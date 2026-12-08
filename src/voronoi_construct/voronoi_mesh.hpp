@@ -392,15 +392,15 @@ public:
                 throw std::runtime_error(why);
             }
         }
-        // Capacities: 1/8 more tetrahedra and 1/32 more faces than the starting mesh (ring pools 1/2 more); repair grows them.
+        // Capacities: 1/32 more tetrahedra and faces than the starting mesh (ring pools 1/4 more); repair grows them.
         const int tets = static_cast<int>(tets_.vertex.extent(0));
         const int faces = static_cast<int>(tets_.owner.extent(0)) + static_cast<int>(tets_.owner.extent(0)) / 32;
         const int entries = static_cast<int>(tets_.ring.extent(0));
         tets_.owner = tets_.neighbour = tets_.ring_start = tets_.ring_length = tets_.ring = {};
-        state_ = tet_repair::prepare(exec_, positions_, box_, tets_, tets + tets / 8, n_ / 4 + 1024, state_.point);
+        state_ = tet_repair::prepare(exec_, positions_, box_, tets_, tets + tets / 32, n_ / 4 + 1024, state_.point);
         // Each ring pool holds 1.25 times the start's entries (1.5 until 2026-11-19): 83 B/cell less, 0.5 to 2.3 % slower
         // over 500 steps, as appended rings reach the end sooner and the compaction runs more often (tried.md, M3).
-        rings_ = tet_mesh::make_face_rings<Memory>(tets + tets / 8, faces, entries + entries / 4);
+        rings_ = tet_mesh::make_face_rings<Memory>(tets + tets / 32, faces, entries + entries / 4);
         using Areas = typename tet_mesh::Geometry<Memory>::Areas;
         const int stored = stores_faces() ? faces : 0;
         const int halves = layout_.float_centroids ? stored : 0;
