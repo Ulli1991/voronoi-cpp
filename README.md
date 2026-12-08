@@ -183,6 +183,7 @@ d.tangent(dx, dV, dc, dA, dxf);              // position changes dx -> changes o
 d.adjoint(Vbar, cbar, Abar, xfbar, xbar);    // adds the transpose to xbar (an empty bar counts as zero)
 ```
 
+- The 3D adjoint keeps 408 B/cell of scratch at 128³ by default; `d.set_wide_adjoint_scratch(true)` trades 1036 B/cell for 1.23x on an A100 (40.5 -> 49.8 M cells/s, job 33601864) and 2.3 to 2.7x on 72 CPU cores (4.2 -> 9.7 to 11.5 M cells/s, job 33602461), commit 051f27b ([usage](docs/usage.md#geometry-derivatives)).
 - They differentiate the formulas the mesh evaluates, with the offsets between quantised positions taken as continuous; the topology is held fixed, so across a flip the derivative is one-sided (the geometry itself is continuous there).
 - The adjoint gathers per vertex and per cell in a fixed order, with no atomics: the same bits every run. Details and costs: [docs/usage.md](docs/usage.md#geometry-derivatives).
 
