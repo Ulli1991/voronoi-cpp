@@ -4,6 +4,24 @@
 #include "check.hpp"
 #include "distortion.hpp"
 
+namespace {
+// tet_mesh::circumradius2 of corners c in one device kernel (pos may be device memory). At namespace scope: nvcc
+// refuses an extended lambda inside a generic lambda.
+template <class X>
+double device_r2(const X& pos, const exact_predicates::Box& box, const int (&c)[4]) {
+    const int c0 = c[0], c1 = c[1], c2 = c[2], c3 = c[3];
+    double out = 0;
+    Kokkos::parallel_reduce(
+        "distortion_test::circumradius2", Kokkos::RangePolicy<typename X::execution_space>(0, 1),
+        KOKKOS_LAMBDA(int, double& val) {
+            const int corners[4] = {c0, c1, c2, c3};
+            val = tet_mesh::circumradius2(pos, box, corners);
+        },
+        out);
+    return out;
+}
+}  // namespace
+
 int main(int argc, char** argv) {
     Kokkos::ScopeGuard kokkos(argc, argv);
     using namespace distortion;
@@ -65,20 +83,7 @@ int main(int argc, char** argv) {
                          std::abs(lshape.smallest_gap - 1.0) < 1e-11,
                      "8^3 cubic lattice shape_of: aspect=" + sci(lshape.aspect) + " reach=" + sci(lshape.reach) +
                          " gap=" + sci(lshape.smallest_gap));
-        // Coplanar sliver tetrahedron fallback check for tet_mesh::circumradius2 (exercises exact i128 det != 0 branch).
-        // Evaluated inside device kernels on device views so CUDA/HIP builds never dereference CudaSpace/HIPSpace on host:
-        auto device_r2 = [](const auto& pos, const exact_predicates::Box& box, const int (&c)[4]) {
-            const int c0 = c[0], c1 = c[1], c2 = c[2], c3 = c[3];
-            double out = 0;
-            Kokkos::parallel_reduce(
-                "distortion_test::circumradius2", Kokkos::RangePolicy<Exec>(0, 1),
-                KOKKOS_LAMBDA(int, double& val) {
-                    const int corners[4] = {c0, c1, c2, c3};
-                    val = tet_mesh::circumradius2(pos, box, corners);
-                },
-                out);
-            return out;
-        };
+        // Coplanar sliver check for tet_mesh::circumradius2 (exact i128 det != 0 branch), in device kernels:
         const int sliver_corners[4] = {0, 1, m, m + 1};  // 4 cocircular corners of a flat square in z = 0.5*h
         const int wedge_corners[4] = {0, 1, m, m * m};   // right-angled corner of cube of side h -> R^2 = 3/4 h^2
         const double r2_wedge = device_r2(lmesh.positions(), lmesh.sides(), wedge_corners);
