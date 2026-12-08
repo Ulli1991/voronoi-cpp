@@ -409,7 +409,7 @@ public:
                      View<double*>("cell_volume", n_),
                      tet_mesh::FaceRows<Memory>("face_rows", float_rows ? faces : 0),
                      typename tet_mesh::Geometry<Memory>::Centroids32("face_centroid32", halves),
-                     View<double*>("face_pyramid", stored)};
+                     View<double*>()};  // borrowed by geometry(), see borrow_pyramid
         cells_ = {View<int*>("cell_face_start", n_ + 1),
                   View<int*>("cell_face", 0),
                   View<int*>("cell_face_cursor", n_),
@@ -508,6 +508,7 @@ public:
     using Scratch = Kokkos::View<char*, Memory, Kokkos::MemoryTraits<Kokkos::Unmanaged>>;
     Scratch scratch(std::size_t bytes) {
         auto& spare = rings_.pool[1 - rings_.in_use];
+        geometry_.pyramid = {};  // it lived there (borrow_pyramid)
         if (spare.extent(0) * sizeof(int) < bytes)
             Kokkos::realloc(Kokkos::WithoutInitializing, spare, (bytes + bytes / 64) / sizeof(int) + 1);
         return Scratch(reinterpret_cast<char*>(spare.data()), bytes);
@@ -520,13 +521,16 @@ public:
         if (cells_current_) return;
         if (!built()) throw std::logic_error("voronoi::Mesh::update_cells: no mesh (no update yet, or it was refused)");
         Kokkos::Timer timer;
-        // Its temporaries live in the spare ring pool (see scratch).
+        // Its temporaries live in the spare ring pool (see scratch), below the pyramids while they are there.
         const auto& spare = rings_.pool[1 - rings_.in_use];
         const std::size_t table = sizeof(int) * rings_.kept_ints;
+        const char* const base = reinterpret_cast<const char*>(spare.data());
+        const char* const top = reinterpret_cast<const char*>(geometry_.pyramid.data());
+        const std::size_t room = top ? top - base : spare.extent(0) * sizeof(int);
         const bool incremental = lists_of_last_update_ && rings_.renumber_valid && state_.touched_entries >= 0 &&
                                  state_.touched_entries <= n_ / 2 &&
-                                 table + tet_mesh::incremental_scratch_bytes(n_, rings_.renumbered, faces()) <=
-                                     spare.extent(0) * sizeof(int);
+                                 table + tet_mesh::incremental_scratch_bytes(n_, rings_.renumbered, faces()) <= room;
+        const std::size_t all_bytes = tet_mesh::cells_scratch_bytes(faces());
         // The sums read the stored faces if there are, else compute each face from its ring (the same bits).
         auto lists = [&](const auto& geometry) {
             if (incremental)
@@ -536,8 +540,8 @@ public:
                     cells_, reinterpret_cast<char*>(spare.data()), layout_.owner_bit, layout_.same_bits_as_host);
             else
                 tet_mesh::cells(exec_, positions_, box_, owner(), neighbour(), geometry, cells_,
-                                scratch(tet_mesh::cells_scratch_bytes(faces())).data(), layout_.owner_bit,
-                                layout_.same_bits_as_host);
+                                all_bytes <= room ? reinterpret_cast<char*>(spare.data()) : scratch(all_bytes).data(),
+                                layout_.owner_bit, layout_.same_bits_as_host);
         };
         if (faces_stored_)
             lists(geometry_);
@@ -646,6 +650,18 @@ private:
     bool built() const { return state_.alive.extent(0) > 0; }
     bool stores_faces() const { return !layout_.faces_on_read || float_rows; }
 
+    // |A.d| per face (Geometry::pyramid) in the tail of the spare ring pool, above the room update_cells() needs there:
+    // written by the faces kernel, read by the cell sums, gone with the next scratch(). Used by: geometry.
+    void borrow_pyramid(int count) {
+        const std::size_t lists = std::max(tet_mesh::incremental_scratch_bytes(n_, rings_.renumbered, count),
+                                           tet_mesh::cells_scratch_bytes(count)) / sizeof(int) + 1;
+        const std::size_t doubles = 2 * static_cast<std::size_t>(count);
+        tet_mesh::grow_spare(rings_, rings_.kept_ints + lists + doubles + 1);
+        const auto& spare = rings_.pool[1 - rings_.in_use];
+        const std::size_t at = (spare.extent(0) - doubles) / 2 * 2;  // an even int: 8-byte aligned
+        geometry_.pyramid = View<double*>(reinterpret_cast<double*>(spare.data() + at), count);
+    }
+
     // The face areas and centroids of the last update (tet_mesh::faces), and the cell volumes by atomics unless
     // update_cells() summed them; nothing if stored. Used by: geometry, area, face_centroid, volume.
     void store_faces() const {
@@ -653,7 +669,6 @@ private:
         const int count = faces();
         if (count > static_cast<int>(geometry_.area.extent(0))) {
             Kokkos::realloc(Kokkos::WithoutInitializing, geometry_.area, count + count / 32);
-            Kokkos::realloc(Kokkos::WithoutInitializing, geometry_.pyramid, count + count / 32);
             if (layout_.float_centroids)
                 Kokkos::realloc(Kokkos::WithoutInitializing, geometry_.centroid32, count + count / 32);
             else
@@ -727,6 +742,7 @@ private:
     // Used by: update, rebuild.
     int geometry(Timings* timings) {
         Kokkos::Timer timer;
+        geometry_.pyramid = {};
         lists_of_last_update_ = updates_since_lists_ == 0;
         ++updates_since_lists_;
         const Kokkos::View<const int*, Memory> created =
@@ -756,6 +772,7 @@ private:
             total_volume_ = tet_mesh::tet_volumes(exec_, positions_, box_, tets_, View<const char*>(state_.alive),
                                                   state_.count, live_tets_, small, layout_.same_bits_as_host);
         if (!small) {
+            borrow_pyramid(faces);
             store_faces();
             total_volume_ = detail::total_volume(exec_, geometry_.volume, state_.alive, state_.count, live_tets_);
         }
