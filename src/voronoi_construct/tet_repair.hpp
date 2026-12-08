@@ -61,7 +61,8 @@ struct State {
     unsigned long long lock_base = 0;  // `round` when the locks were last cleared
     int vote_bits = 0;                 // low bits of a vote that hash the plan index
     bool screen_counts = false;  // host_counters hold move_screened's counts, which repair starts from
-    bool listed_borrowed = false;  // the caller lends `listed` for each repair (Mesh<3>: the spare ring pool)
+    // The caller lends `listed` and `lock` for each repair (Mesh<3>: the spare ring pool); the locks come cleared.
+    bool listed_borrowed = false;
 #if defined(VORONOI_MEASURE)
     int screened = 0;       // measurement build only: tetrahedra the screen listed, last repair
     long long checked = 0;  // failing triangles the rounds handled, last repair
@@ -614,7 +615,7 @@ void reserve(tet_mesh::Mesh<MemorySpace>& m, State<MemorySpace>& s, int capacity
     Kokkos::resize(s.touched, capacity);
     Kokkos::resize(s.dirty, (capacity + 3) / 4 * 4);
     if (!s.listed_borrowed || s.listed.extent(0) > 0) Kokkos::resize(s.listed, capacity);  // lent: grown only in use
-    Kokkos::resize(s.lock, capacity);
+    if (!s.listed_borrowed || s.lock.extent(0) > 0) Kokkos::resize(s.lock, capacity);
 }
 
 // Snapped positions and positive orientation of every tetrahedron; allocates the bookkeeping for `capacity`

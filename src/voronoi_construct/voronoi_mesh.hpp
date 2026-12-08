@@ -651,14 +651,18 @@ private:
     bool built() const { return state_.alive.extent(0) > 0; }
     bool stores_faces() const { return !layout_.faces_on_read || float_rows; }
 
-    // The repair's dirty list in the spare ring pool, which is free from here to this update's face rings.
+    // The repair's dirty list and votes in the spare ring pool, which is free from here to this update's face rings;
+    // the votes start cleared, as lock_votes leaves them.
     // Used by: update, before move_screened.
     void lend_repair_lists() {
         const std::size_t slots = state_.alive.extent(0);
         auto& spare = rings_.pool[1 - rings_.in_use];
         geometry_.pyramid = {};
-        if (spare.extent(0) < slots) Kokkos::realloc(Kokkos::WithoutInitializing, spare, slots + slots / 32);
+        if (spare.extent(0) < 2 * slots) Kokkos::realloc(Kokkos::WithoutInitializing, spare, 2 * slots + slots / 16);
         state_.listed = View<int*>(spare.data(), slots);
+        state_.lock = View<unsigned*>(reinterpret_cast<unsigned*>(spare.data()) + slots, slots);
+        Kokkos::deep_copy(exec_, state_.lock, 0u);
+        state_.lock_base = state_.round;
     }
 
     // |A.d| per face (Geometry::pyramid) in the tail of the spare ring pool, above the room update_cells() needs there:
