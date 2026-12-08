@@ -607,6 +607,16 @@ public:
         g.rounded = layout_.same_bits_as_host;
         return g;
     }
+    // The same with every ring written out (ring_start, ring_length, ring) for callers that index the rings: the
+    // geometry derivatives. The arrays (about 240 B/cell) are built on the first call after an update and kept until the next.
+    tet_mesh::FaceGeometry<Memory> ring_geometry() const {
+        auto g = face_geometry();
+        if (!written_rings_.ring.data()) written_rings_ = tet_mesh::write_rings(exec_, tets_);
+        g.ring_start = written_rings_.start;
+        g.ring_length = written_rings_.length;
+        g.ring = written_rings_.ring;
+        return g;
+    }
     // Stored by update(), or with Layout::faces_on_read here on the first call after an update.
     Rows area() const {
         store_faces();
@@ -758,6 +768,7 @@ private:
     int geometry(Timings* timings) {
         Kokkos::Timer timer;
         geometry_.pyramid = {};
+        written_rings_ = {};
         lists_of_last_update_ = updates_since_lists_ == 0;
         ++updates_since_lists_;
         const Kokkos::View<const int*, Memory> created =
@@ -803,14 +814,15 @@ private:
     // Used by: update (when due), rebuild.
     void resort(Timings* timings) {
         Kokkos::Timer timer;
-        // The rings are walked again after a re-sort (faces = -1), so both ring pools are free while it runs: their room
-        // holds the keys, the sorts' buffers, the rank and every staged array. Nothing is allocated when they hold it.
+        // The scratch pool is free while a re-sort runs: its tail stages each permuted array (the tetrahedra's rows are
+        // the largest), the room before it holds the keys, the sorts' buffers and the rank. Allocated only if too small.
         using Arena = mesh_order::Arena<Memory>;
-        auto room = [&](int p) {
-            auto& pool = rings_.pool[p];
-            return Arena{reinterpret_cast<char*>(pool.data()), pool.extent(0) * sizeof(int), 0};
-        };
-        Arena first = room(rings_.in_use), second = room(1 - rings_.in_use);
+        auto& pool = rings_.pool[1 - rings_.in_use];
+        const std::size_t bytes = pool.extent(0) * sizeof(int);
+        const std::size_t rows = std::max<std::size_t>(16 * static_cast<std::size_t>(state_.count), 32 * n_) + 512;
+        const std::size_t tail = std::min(bytes, (rows + 255) / 256 * 256);
+        Arena first{reinterpret_cast<char*>(pool.data()), bytes - tail, 0};
+        Arena second{reinterpret_cast<char*>(pool.data()) + bytes - tail, tail, 0};
         if (static_cast<int>(permutation_.extent(0)) != n_)
             permutation_ = View<int*>(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("cell_order")), n_);
         const View<int*> order =
@@ -881,6 +893,7 @@ private:
     tet_mesh::FaceRings<Memory> rings_;
     mutable tet_mesh::Geometry<Memory> geometry_;  // the stored faces; volume shared with cells_
     mutable bool faces_stored_ = false;            // geometry_'s faces are the last update's
+    mutable tet_mesh::Rings<Memory> written_rings_;  // ring_geometry()'s, until the next update
     tet_mesh::CellFaces<Memory> cells_;
     tet_mesh::OwnerFaces<Memory> owner_faces_;
     View<const int*> face_owner_, face_neighbour_;  // by face number: tets_'s, or owner_faces_'s

@@ -285,6 +285,77 @@ KOKKOS_INLINE_FUNCTION int walk_edge_canonical(const M& m, int t, int i, int j, 
     return steps;
 }
 
+// A ring's start in one int: its first tetrahedron << 1, bit 0 set when the ring goes on through the second of that
+// tetrahedron's two faces at edge i-j (corner order), not the first. Used by: ring_first, update_face_rings.
+template <class M>
+KOKKOS_INLINE_FUNCTION int pack_ring(const M& m, int first, int next, int i, int j) {
+    for (int c = 0, seen = 0; c < 4; ++c) {
+        const int v = m.vertex(first, c);
+        if (v == i || v == j) continue;
+        if (m.adjacent(first, c) == next) return first << 1 | seen;
+        ++seen;
+    }
+    return first << 1;
+}
+
+// The second tetrahedron of the ring of edge i-j that starts as `packed` (pack_ring). Used by: FaceGeometry.
+template <class M>
+KOKKOS_INLINE_FUNCTION int ring_second(const M& m, int packed, int i, int j) {
+    const int first = packed >> 1;
+    for (int c = 0, seen = 0; c < 4; ++c) {
+        const int v = m.vertex(first, c);
+        if (v == i || v == j) continue;
+        if (seen == (packed & 1)) return m.adjacent(first, c);
+        ++seen;
+    }
+    return -1;
+}
+
+// The start (pack_ring) of the canonical ring of edge i-j, the order walk_edge_canonical writes, by one walk from t.
+// Used by: update_face_rings.
+template <class M>
+KOKKOS_INLINE_FUNCTION int ring_first(const M& m, int t, int i, int j) {
+    int current = t, before = -1, steps = 0, best = -1, best_before = -1, best_after = -1, last = -1;
+    long long best_key = 0, before_key = 0, after_key = 0, last_key = 0, first_key = 0;
+    bool closed = false;
+    for (;;) {
+        const long long k = ring_key(m, current, i, j);
+        if (steps == 0) first_key = k;
+        if (best >= 0 && best_after < 0) {
+            best_after = current;
+            after_key = k;
+        }
+        if (best < 0 || k < best_key) {
+            best = current;
+            best_key = k;
+            best_before = before;
+            before_key = last_key;
+            best_after = -1;
+        }
+        const int next = next_around_edge(m, current, before, i, j);
+        ++steps;
+        if (next < 0 || steps > max_ring_length) break;
+        last = current;
+        last_key = k;
+        before = current;
+        current = next;
+        if (current == t) {
+            closed = true;
+            break;
+        }
+    }
+    if (!closed || steps < 3) return pack_ring(m, t, next_around_edge(m, t, -1, i, j), i, j);
+    if (best_before < 0) {  // best is t: its predecessor is the last
+        best_before = last;
+        before_key = last_key;
+    }
+    if (best_after < 0) {  // best is the last: its successor is t
+        best_after = t;
+        after_key = first_key;
+    }
+    return pack_ring(m, best, after_key < before_key ? best_after : best_before, i, j);
+}
+
 // Sorts the four corners v by particle id; returns the permutation parity (+1 even, -1 odd). Used by: tet_repair::move_screened.
 // Circumcentres from sorted corners are the same bits whatever order the flips built the tetrahedron in.
 KOKKOS_INLINE_FUNCTION int sort_corners(int* v) {
@@ -790,8 +861,9 @@ struct Renumber {
     }
 };
 
-// Face numbers and rings kept from step to step: face of the rank-th edge of numbered(t) is ids(start(t) + rank), its
-// ring pool[ring_start(f), + ring_length(f)). Two pools, the spare is scratch (update_face_rings, update_cells, hydro).
+// Face numbers and ring starts kept from step to step: face of the rank-th edge of numbered(t) is ids(start(t) + rank);
+// ring_start(f) is its ring's start (pack_ring), ring_length(f) the tetrahedron that numbers it (~t: a new face of t).
+// No ring is stored. pool[1] is scratch (update_face_rings, update_cells, the repair, the hydro); pool[0] is empty.
 // Used by: Mesh<3>::rebuild (make_face_rings), Mesh::geometry, Mesh::scratch.
 template <class MemorySpace>
 struct FaceRings {
@@ -807,8 +879,8 @@ struct FaceRings {
     Kokkos::View<int, MemorySpace> listed;              // their number
     Kokkos::View<int, MemorySpace> appended;            // ring entries they appended to the pool
     int faces = -1;       // -1: none yet, every face is walked
-    int in_use = 0;       // pool[in_use] holds the rings
-    int used = 0;         // its entries in use, superseded rings included
+    int in_use = 0;       // always 0: pool[1 - in_use] is the scratch pool
+    int used = 0;         // unused (rings were stored here)
     int ids_used = 0;     // entries of ids in use, superseded blocks included
     bool ids_identity = false;  // ids(s) == s (number_slots): lookups skip ids
     int tets = 0;         // tetrahedra numbered by the last update
@@ -821,7 +893,7 @@ struct FaceRings {
     Renumber<MemorySpace> renumber;
 };
 
-// An empty FaceRings sized for `tets` tetrahedra, `faces` faces and `entries` ring entries (both pools).
+// An empty FaceRings sized for `tets` tetrahedra and `faces` faces, with `entries` ints of scratch.
 // Used by: Mesh<3>::rebuild (voronoi_mesh.hpp).
 template <class MemorySpace>
 FaceRings<MemorySpace> make_face_rings(int tets, int faces, int entries) {
@@ -832,7 +904,7 @@ FaceRings<MemorySpace> make_face_rings(int tets, int faces, int entries) {
     r.ring_start = Ints("face_rings_ring_start", faces);
     r.ring_length = Ints("face_rings_ring_length", faces);
     for (int b = 0; b < 2; ++b)
-        r.pool[b] = Ints(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("face_rings_pool")), entries);
+        r.pool[b] = Ints(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("face_rings_pool")), b ? entries : 0);
     r.owner = Ints("face_rings_owner", faces);
     r.neighbour = Ints("face_rings_neighbour", faces);
     r.ids = Ints(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("face_rings_ids")), faces + faces / 4);
@@ -986,7 +1058,7 @@ int number_faces(const ExecSpace& exec, const Mesh<typename ExecSpace::memory_sp
                 owner(f) = i;
                 neighbour(f) = j;
                 all_ring_start(f) = ~t;
-                all_ring_length(f) = walk_edge(mesh, t, i, j);
+                all_ring_length(f) = t;
             }
         },
         faces);
@@ -1207,17 +1279,16 @@ int renumber(const ExecSpace& exec, const Mesh<typename ExecSpace::memory_space>
     const std::size_t moves = faces < old_faces ? static_cast<std::size_t>(old_faces - faces) : 0;
     const Borrowed moved(at + flags, moves);
     if (moves > 0) {
-        const auto pool = rings.pool[rings.in_use];
         Kokkos::parallel_for(
             "tet_mesh::face_move", Range(exec, faces, old_faces), KOKKOS_LAMBDA(int g) {
                 if (all_owner(g) < 0) return;
                 const int to = low(added + claim(&counts(c::moved), 1));
                 const int i = all_owner(g), j = all_neighbour(g), begin = all_ring_start(g),
-                          length = all_ring_length(g);
+                          representative = all_ring_length(g);
                 all_owner(to) = i;
                 all_neighbour(to) = j;
                 all_ring_start(to) = begin;
-                all_ring_length(to) = length;
+                all_ring_length(to) = representative;
                 moved(g - faces) = to;
                 // Its number's place: in its representative, the new face's own or a kept face's untouched one.
                 auto place = [&](int u) {
@@ -1229,12 +1300,7 @@ int renumber(const ExecSpace& exec, const Mesh<typename ExecSpace::memory_space>
                             Kokkos::Experimental::popcount_builtin(static_cast<unsigned>(bits & (bit - 1)))) = to;
                     return true;
                 };
-                if (length < 0) {
-                    place(~length);
-                    return;
-                }
-                for (int m = begin; m < begin + length; ++m)
-                    if (!touched(pool(m)) && place(pool(m))) return;
+                place(representative < 0 ? ~representative : representative);
             });
     }
     rings.renumber = {Borrowed(), moved, gone, faces};
@@ -1382,24 +1448,19 @@ int update_face_rings(const ExecSpace& exec, Mesh<typename ExecSpace::memory_spa
     const auto dirty = rings.dirty;
 
     // Dirty faces (a touched tetrahedron on their ring), each once: ring_start ~representative marks it, `dirty` lists
-    // it, and the thread that marked it walks its ring once and writes it canonically into the old room if it fits,
-    // else appends it. Its new start goes to `was` (-1: no room; it stays marked for the compaction).
+    // it, and the thread that marked it walks its ring once for the ring's start (pack_ring), which goes to `was`.
     Kokkos::deep_copy(exec, listed, 0);
-    Kokkos::deep_copy(exec, rings.appended, 0);
-    int dirty_faces = 0, dirty_entries = 0;
+    int dirty_faces = 0;
     const Borrowed was = all ? Borrowed() : Borrowed(rings.dirty.data() + faces, faces);
     if (!all) {
         const bool from_list = touched_list.data() != nullptr;
-        const auto pool = rings.pool[rings.in_use];
-        const auto appended = rings.appended;
-        const int base = rings.used, room = static_cast<int>(pool.extent(0));
         // A thread per edge of each touched tetrahedron, so a warp's walks are alike (one thread per tetrahedron: 1.9x
         // slower). 64-bit indices: six per tetrahedron overflow int past 357M tetrahedra.
         Kokkos::parallel_reduce(
             "tet_mesh::dirty_rings",
             Kokkos::RangePolicy<ExecSpace, Kokkos::IndexType<long long>>(
                 exec, 0, 6LL * (from_list ? static_cast<long long>(touched_list.extent(0)) : count)),
-            KOKKOS_LAMBDA(long long e, int& listed_faces, int& sum) {
+            KOKKOS_LAMBDA(long long e, int& listed_faces) {
                 const int s = static_cast<int>(e / 6), k = static_cast<int>(e - 6 * s);
                 const int t = from_list ? touched_list(s) : s;
                 // The list keeps tetrahedra a later flip of the step freed; their adjacency is stale.
@@ -1413,17 +1474,6 @@ int update_face_rings(const ExecSpace& exec, Mesh<typename ExecSpace::memory_spa
                 if (old_start < 0) return;
                 const int listed_at = claim(&listed(), 1);
                 ++listed_faces;
-                const int old_length = ring_length(f);
-                int at = -1;
-                auto place = [&](int length) -> int* {
-                    if (old_length >= length) {
-                        at = old_start;
-                    } else {
-                        at = base + claim(&appended(), length);
-                        sum += length;
-                    }
-                    return at + length <= room ? &pool(at) : nullptr;
-                };
                 // One walk from the representative: the ring, and the place of its least key (ring_key).
                 constexpr int held = 32;
                 int ring[held];
@@ -1447,73 +1497,30 @@ int update_face_rings(const ExecSpace& exec, Mesh<typename ExecSpace::memory_spa
                         break;
                     }
                 }
-                int length = steps;
+                int packed;
                 if (!closed || steps < 3) {
-                    length = walk_edge_canonical(mesh, representative, i, j, place);
-                } else if (int* out = place(steps)) {
+                    packed = ring_first(mesh, representative, i, j);
+                } else {
                     // From the least key towards the smaller of its two neighbours, as walk_edge_canonical.
                     const long long after = ring_key(mesh, ring[(best + 1) % steps], i, j),
                                     prior = ring_key(mesh, ring[(best + steps - 1) % steps], i, j);
-                    const int step = after < prior ? 1 : steps - 1;
-                    for (int r = 0, k = best; r < steps; ++r, k = (k + step) % steps) out[r] = ring[k];
+                    packed = pack_ring(mesh, ring[best], ring[(best + (after < prior ? 1 : steps - 1)) % steps], i, j);
                 }
-                ring_length(f) = length;
-                was(listed_at) = at + length <= room ? at : -1;
+                ring_length(f) = representative;
+                was(listed_at) = packed;
                 // Faces without an old number: ~f in the list.
                 dirty(listed_at) = touched(representative) ? ~f : f;
             },
-            dirty_faces, dirty_entries);
+            dirty_faces);
         // The starts last: a face's mark must stay until every thread around its edge has seen it.
         Kokkos::parallel_for(
-            "tet_mesh::dirty_starts", Range(exec, 0, dirty_faces), KOKKOS_LAMBDA(int s) {
-                if (was(s) >= 0) ring_start(dirty(s) < 0 ? ~dirty(s) : dirty(s)) = was(s);
-            });
-    }
-    if (!all && rings.used + dirty_entries <= static_cast<int>(rings.pool[rings.in_use].extent(0))) {
-        rings.used += dirty_entries;
+            "tet_mesh::dirty_starts", Range(exec, 0, dirty_faces),
+            KOKKOS_LAMBDA(int s) { ring_start(dirty(s) < 0 ? ~dirty(s) : dirty(s)) = was(s); });
     } else {
-        // Rewrite every ring into the spare pool: copy the clean ones, walk the dirty ones.
-        rings.renumber_valid = false;
-        int entries = 0;
-        Kokkos::parallel_reduce(
-            "tet_mesh::ring_entries", Range(exec, 0, faces),
-            KOKKOS_LAMBDA(int f, int& sum) { sum += ring_length(f); }, entries);
-        {
-            auto& spare = rings.pool[1 - rings.in_use];
-            if (entries > static_cast<int>(spare.extent(0)))
-                Kokkos::realloc(Kokkos::WithoutInitializing, spare, entries + entries / 4);
-            const auto from = rings.pool[rings.in_use];
-            const auto pool = spare;
-            const int capacity = static_cast<int>(pool.extent(0));
-            rings.in_use = 1 - rings.in_use;
-            Kokkos::parallel_scan(
-                "tet_mesh::compact_rings", Range(exec, 0, faces),
-                KOKKOS_LAMBDA(int f, int& sum, bool final) {
-                    const int begin = ring_start(f), length = ring_length(f);
-                    if (final && sum + length > capacity) Kokkos::abort("update_face_rings: ring capacity exceeded");
-                    if (final && begin < 0) {
-                        walk_edge_canonical(mesh, ~begin, owner(f), neighbour(f), &pool(sum));
-                        ring_start(f) = sum;
-                    }
-                    if (final && begin >= 0) {
-                        for (int r = 0; r < length; ++r) pool(sum + r) = from(begin + r);
-                        ring_start(f) = sum;
-                    }
-                    sum += length;
-                },
-                entries);
-            rings.used = entries;
-        }
-        // The emptied pool is the next spare.
-        auto& spare = rings.pool[1 - rings.in_use];
-        const auto& pool = rings.pool[rings.in_use];
-        if (spare.extent(0) < pool.extent(0)) {
-            if (static_cast<std::size_t>(entries) + entries / 4 > spare.extent(0))
-                Kokkos::realloc(Kokkos::WithoutInitializing, spare, std::min<std::size_t>(entries + entries / 2, pool.extent(0)));
-            Kokkos::deep_copy(exec, Kokkos::subview(spare, std::make_pair(0, entries)),
-                              Kokkos::subview(pool, std::make_pair(0, entries)));
-            rings.in_use = 1 - rings.in_use;
-        }
+        // Every ring's start, from the tetrahedron that numbers the face (number_faces left ~t there).
+        Kokkos::parallel_for(
+            "tet_mesh::ring_starts", Range(exec, 0, faces),
+            KOKKOS_LAMBDA(int f) { ring_start(f) = ring_first(mesh, ~ring_start(f), owner(f), neighbour(f)); });
     }
     rings.faces = faces;
     rings.tets = count;
@@ -1522,8 +1529,7 @@ int update_face_rings(const ExecSpace& exec, Mesh<typename ExecSpace::memory_spa
     mesh.owner = Kokkos::subview(owner, std::make_pair(0, faces));
     mesh.neighbour = Kokkos::subview(neighbour, std::make_pair(0, faces));
     mesh.ring_start = ring_start;
-    mesh.ring_length = ring_length;
-    mesh.ring = rings.pool[rings.in_use];
+    mesh.ring_length = mesh.ring = {};  // no ring is stored: FaceGeometry walks it from ring_start
     return faces;
 }
 
@@ -1791,6 +1797,7 @@ void circumcentres(const ExecSpace& exec, const X& x, const Box& box,
 
 // One face's geometry from its ring of circumcentres: area vector (owner to neighbour) and centroid (relative to the
 // owner), as faces() stores them; face f is slot `slot(f)` if given. Copy into kernels; valid until the next update.
+// The ring is walked around the edge from ring_start (pack_ring), or read from `ring` when one is stored (write_rings).
 // Used by: faces, update_cells' sums (tet_cells.hpp) and callers, through Mesh<3>::face_geometry().
 template <class MemorySpace, class X = Points4<MemorySpace>>
 struct FaceGeometry {
@@ -1799,6 +1806,7 @@ struct FaceGeometry {
     Box box;
     Kokkos::View<const double* [3], Kokkos::LayoutRight, MemorySpace> centre;
     Ints owner, neighbour, ring_start, ring_length, ring, slot;
+    Kokkos::View<const int* [4], Kokkos::LayoutRight, MemorySpace> vertex, adjacent;  // the tetrahedra, for the walk
     bool rounded = false;  // Rounded arithmetic (Layout::same_bits_as_host), else Fused
 
     // Face f's area and centroid; returns area . (neighbour - owner), at least 0.
@@ -1810,18 +1818,35 @@ struct FaceGeometry {
     KOKKOS_INLINE_FUNCTION double face_as(int f, Vec3& area, Vec3& centroid) const {
         const int s = slot.data() ? slot(f) : f;
         const int i = owner(s), j = neighbour(s);
-        const int begin = ring_start(s), end = begin + ring_length(s);
         const Vec3 p = row(x, i);
         const GridPoint q(x, i, box);
-        auto vertex = [&](int m) { return from_point(centre, ring(m), q, box.step); };
         const Vec3 dj = snapped_difference<3>(row(x, j) - p, box);
+        // The ring's tetrahedra in its order: `at`, and next() steps to the one after it (false past the last).
+        const bool stored = ring.data() != nullptr;
+        const int begin = ring_start(s), end = stored ? begin + ring_length(s) : 0;
+        int m = begin, at = stored ? ring(begin) : begin >> 1, last = -1;
+        const int start = at;
+        auto next = [&]() {
+            if (stored) {
+                if (++m >= end) return false;
+                at = ring(m);
+                return true;
+            }
+            const int to = last < 0 ? ring_second(*this, begin, i, j) : next_around_edge(*this, at, last, i, j);
+            if (to < 0 || to == start) return false;
+            last = at;
+            at = to;
+            return true;
+        };
+        auto corner = [&]() { return from_point(centre, at, q, box.step); };
         // Fan triangles (first, previous, v): twice the area vector and (previous + v) weighted by the triangle's
         // area projected on dj, divided once per face (idea from Doug Rennehan's plume, commit 6cbb429).
-        const Vec3 first = vertex(begin);
-        Vec3 previous = vertex(begin + 1), twice_area{0, 0, 0}, weighted{0, 0, 0};
+        const Vec3 first = corner();
+        bool more = next();
+        Vec3 previous = corner(), twice_area{0, 0, 0}, weighted{0, 0, 0};
         double weight = 0;
-        for (int m = begin + 2; m < end; ++m) {
-            const Vec3 v = vertex(m);
+        while (more && (more = next())) {
+            const Vec3 v = corner();
             const Vec3 twice = A::cross(A::sub(previous, first), A::sub(v, first));
             twice_area = A::add(twice_area, twice);
             const double w = Kokkos::abs(A::dot(twice, dj));
@@ -1847,7 +1872,51 @@ struct FaceGeometry {
 template <class MemorySpace, class X>
 FaceGeometry<MemorySpace, X> face_geometry(const X& x, const Box& box, const Mesh<MemorySpace>& mesh,
                                            const Kokkos::View<const int*, MemorySpace>& slot = {}) {
-    return {x, box, mesh.centre, mesh.owner, mesh.neighbour, mesh.ring_start, mesh.ring_length, mesh.ring, slot};
+    return {x,         box,  mesh.centre, mesh.owner,  mesh.neighbour, mesh.ring_start,
+            mesh.ring_length, mesh.ring, slot, mesh.vertex, mesh.adjacent};
+}
+
+// The rings of the mesh's faces written out: ring[start(f), start(f) + length(f)) in each ring's order, for callers
+// that index them (the geometry derivatives). Used by: Mesh<3>::ring_geometry.
+template <class MemorySpace>
+struct Rings {
+    Kokkos::View<int*, MemorySpace> start, length, ring;
+};
+template <class ExecSpace>
+Rings<typename ExecSpace::memory_space> write_rings(const ExecSpace& exec,
+                                                    const Mesh<typename ExecSpace::memory_space>& mesh) {
+    using Memory = typename ExecSpace::memory_space;
+    using Ints = Kokkos::View<int*, Memory>;
+    const int faces = static_cast<int>(mesh.owner.extent(0));
+    Rings<Memory> out{Ints(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("face_ring_start")), faces),
+                      Ints(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("face_ring_length")), faces), {}};
+    const auto start = out.start, length = out.length;
+    long long entries = 0;
+    Kokkos::parallel_scan(
+        "tet_mesh::ring_lengths", Kokkos::RangePolicy<ExecSpace>(exec, 0, faces),
+        KOKKOS_LAMBDA(int f, long long& sum, bool final) {
+            const int steps = walk_edge(mesh, mesh.ring_start(f) >> 1, mesh.owner(f), mesh.neighbour(f));
+            if (final) {
+                start(f) = static_cast<int>(sum);
+                length(f) = steps;
+            }
+            sum += steps;
+        },
+        entries);
+    out.ring = Ints(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("face_ring")), entries);
+    const auto ring = out.ring;
+    Kokkos::parallel_for(
+        "tet_mesh::ring_write", Kokkos::RangePolicy<ExecSpace>(exec, 0, faces), KOKKOS_LAMBDA(int f) {
+            const int i = mesh.owner(f), j = mesh.neighbour(f), packed = mesh.ring_start(f);
+            int at = packed >> 1, last = -1;
+            for (int r = 0; r < length(f); ++r) {
+                ring(start(f) + r) = at;
+                const int to = last < 0 ? ring_second(mesh, packed, i, j) : next_around_edge(mesh, at, last, i, j);
+                last = at;
+                at = to;
+            }
+        });
+    return out;
 }
 
 // 2. Face area vectors (owner to neighbour), centroids (relative to the owner) and, if out.volume is allocated,

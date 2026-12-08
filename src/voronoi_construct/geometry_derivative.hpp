@@ -797,13 +797,13 @@ private:
     Rows<Columns> rows(std::size_t at, int count) const {
         return Rows<Columns>(grow(at + static_cast<std::size_t>(count) * Columns) + at, count);
     }
-    geometry_derivative::Faces3<Memory> faces3() const { return {mesh_.face_geometry()}; }
+    geometry_derivative::Faces3<Memory> faces3() const { return {mesh_.ring_geometry()}; }
     // The cell sums' inputs: 3D faces from the stored rows when kept in double, else from their rings (the same bits);
     // 2D the stored rows.
     auto cells() const {
         if constexpr (D == 3) {
             using Faces = geometry_derivative::RingFaces<Memory>;
-            Faces faces{mesh_.face_geometry(), {}, {}};
+            Faces faces{mesh_.ring_geometry(), {}, {}};
             const voronoi::Layout& layout = mesh_.layout();
             if (!layout.float_centroids && (!layout.faces_on_read || MeshType::float_rows)) {  // rows stored in double
                 faces.area = mesh_.area();

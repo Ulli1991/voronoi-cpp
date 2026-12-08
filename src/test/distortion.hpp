@@ -255,7 +255,7 @@ Shape shape_of(const M& mesh, double spacing) {
         },
         Kokkos::Max<int>(faces));
     int corners = 0;
-    const auto length = tets.ring_length;
+    const auto length = mesh.ring_geometry().ring_length;
     Kokkos::parallel_reduce(
         "distortion::corners", Kokkos::RangePolicy<Exec>(0, mesh.faces()),
         KOKKOS_LAMBDA(int f, int& most) {
