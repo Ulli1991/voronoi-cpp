@@ -307,9 +307,11 @@ void construct_pass(const ExecSpace& exec, const Grid<typename ExecSpace::memory
             struct EmptyHolder {};
             using Local = std::conditional_t<in_slabs, EmptyHolder, Held<Cell>>;
             [[maybe_unused]] Local holder;
+            // Named outside the if constexpr: nvcc refuses an extended lambda's first capture in a constexpr-if.
+            [[maybe_unused]] const auto& slab_cells = slabs;
             auto get_cell = [&]() -> Cell& {
                 if constexpr (in_slabs)
-                    return slabs(i);
+                    return slab_cells(i);
                 else
                     return holder.cell;
             };
