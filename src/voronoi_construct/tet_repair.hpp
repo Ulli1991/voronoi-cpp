@@ -61,6 +61,7 @@ struct State {
     unsigned long long lock_base = 0;  // `round` when the locks were last cleared
     int vote_bits = 0;                 // low bits of a vote that hash the plan index
     bool screen_counts = false;  // host_counters hold move_screened's counts, which repair starts from
+    bool listed_borrowed = false;  // the caller lends `listed` for each repair (Mesh<3>: the spare ring pool)
 #if defined(VORONOI_MEASURE)
     int screened = 0;       // measurement build only: tetrahedra the screen listed, last repair
     long long checked = 0;  // failing triangles the rounds handled, last repair
@@ -612,7 +613,7 @@ void reserve(tet_mesh::Mesh<MemorySpace>& m, State<MemorySpace>& s, int capacity
     Kokkos::resize(s.alive, capacity);
     Kokkos::resize(s.touched, capacity);
     Kokkos::resize(s.dirty, (capacity + 3) / 4 * 4);
-    Kokkos::resize(s.listed, capacity);
+    if (!s.listed_borrowed || s.listed.extent(0) > 0) Kokkos::resize(s.listed, capacity);  // lent: grown only in use
     Kokkos::resize(s.lock, capacity);
 }
 
@@ -624,7 +625,8 @@ template <class ExecSpace, class X>
 State<typename ExecSpace::memory_space> prepare(const ExecSpace& exec, const X& x, const ep::Box& box,
                                                 tet_mesh::Mesh<typename ExecSpace::memory_space>& m, int capacity,
                                                 int work_capacity,
-                                                const ep::Points<typename ExecSpace::memory_space>& snapped_point = {}) {
+                                                const ep::Points<typename ExecSpace::memory_space>& snapped_point = {},
+                                                bool lend_listed = false) {
     using Memory = typename ExecSpace::memory_space;
     State<Memory> s;
     const int n = static_cast<int>(x.extent(0));
@@ -635,6 +637,7 @@ State<typename ExecSpace::memory_space> prepare(const ExecSpace& exec, const X& 
     s.touched = Kokkos::View<char*, Memory>("tet_repair_touched", 0);
     s.dirty = Kokkos::View<char*, Memory>("tet_repair_dirty", 0);
     s.listed = Kokkos::View<int*, Memory>("tet_repair_listed", 0);
+    s.listed_borrowed = lend_listed;
     s.lock = Kokkos::View<unsigned*, Memory>("tet_repair_lock", 0);
     s.free_slots = Kokkos::View<int*, Memory>("tet_repair_free", capacity / 64 + 1024);  // grows in repair
     reserve(m, s, capacity);

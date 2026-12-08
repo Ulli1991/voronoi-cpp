@@ -286,6 +286,7 @@ public:
         local_ = tet_local::Stats{};
         Kokkos::Timer timer;
         const bool snapped = snap(x, true);
+        lend_repair_lists();
         tet_repair::move_screened(exec_, positions_, box_, tets_, state_, snapped);
         const tet_repair::Stats device = tet_repair::repair(exec_, tets_, state_, repair_rounds_);
         report.flips = device.flips23 + device.flips32;
@@ -397,7 +398,7 @@ public:
         const int faces = static_cast<int>(tets_.owner.extent(0)) + static_cast<int>(tets_.owner.extent(0)) / 32;
         const int entries = static_cast<int>(tets_.ring.extent(0));
         tets_.owner = tets_.neighbour = tets_.ring_start = tets_.ring_length = tets_.ring = {};
-        state_ = tet_repair::prepare(exec_, positions_, box_, tets_, tets + tets / 32, n_ / 4 + 1024, state_.point);
+        state_ = tet_repair::prepare(exec_, positions_, box_, tets_, tets + tets / 32, n_ / 4 + 1024, state_.point, true);
         // Each ring pool holds 1.25 times the start's entries (1.5 until 2026-11-19): 83 B/cell less, 0.5 to 2.3 % slower
         // over 500 steps, as appended rings reach the end sooner and the compaction runs more often (tried.md, M3).
         rings_ = tet_mesh::make_face_rings<Memory>(tets + tets / 32, faces, entries + entries / 4);
@@ -649,6 +650,16 @@ public:
 private:
     bool built() const { return state_.alive.extent(0) > 0; }
     bool stores_faces() const { return !layout_.faces_on_read || float_rows; }
+
+    // The repair's dirty list in the spare ring pool, which is free from here to this update's face rings.
+    // Used by: update, before move_screened.
+    void lend_repair_lists() {
+        const std::size_t slots = state_.alive.extent(0);
+        auto& spare = rings_.pool[1 - rings_.in_use];
+        geometry_.pyramid = {};
+        if (spare.extent(0) < slots) Kokkos::realloc(Kokkos::WithoutInitializing, spare, slots + slots / 32);
+        state_.listed = View<int*>(spare.data(), slots);
+    }
 
     // |A.d| per face (Geometry::pyramid) in the tail of the spare ring pool, above the room update_cells() needs there:
     // written by the faces kernel, read by the cell sums, gone with the next scratch(). Used by: geometry.
