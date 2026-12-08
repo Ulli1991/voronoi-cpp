@@ -65,32 +65,36 @@ int main(int argc, char** argv) {
                          std::abs(lshape.smallest_gap - 1.0) < 1e-11,
                      "8^3 cubic lattice shape_of: aspect=" + sci(lshape.aspect) + " reach=" + sci(lshape.reach) +
                          " gap=" + sci(lshape.smallest_gap));
-        // Coplanar sliver tetrahedron fallback check for tet_mesh::circumradius2 (exercises exact i128 det != 0 branch):
-        const int sliver_corners[4] = {0, 1, m, m + 1};  // 4 corners of a flat square in z = 0.5*h -> det == 0 fallback
+        // Coplanar sliver tetrahedron fallback check for tet_mesh::circumradius2 (exercises exact i128 det != 0 branch).
+        // Evaluated inside device kernels on device views so CUDA/HIP builds never dereference CudaSpace/HIPSpace on host:
+        auto device_r2 = [](const auto& pos, const exact_predicates::Box& box, const int (&c)[4]) {
+            const int c0 = c[0], c1 = c[1], c2 = c[2], c3 = c[3];
+            double out = 0;
+            Kokkos::parallel_reduce(
+                "distortion_test::circumradius2", Kokkos::RangePolicy<Exec>(0, 1),
+                KOKKOS_LAMBDA(int, double& val) {
+                    const int corners[4] = {c0, c1, c2, c3};
+                    val = tet_mesh::circumradius2(pos, box, corners);
+                },
+                out);
+            return out;
+        };
+        const int sliver_corners[4] = {0, 1, m, m + 1};  // 4 cocircular corners of a flat square in z = 0.5*h
         const int wedge_corners[4] = {0, 1, m, m * m};   // right-angled corner of cube of side h -> R^2 = 3/4 h^2
-        const double r2_wedge = tet_mesh::circumradius2(lmesh.positions(), lmesh.sides(), wedge_corners);
-        // Nearly coplanar sliver (1 grid step out of plane, rounded_sliver triggers exact i128 circumcentre det != 0):
+        const double r2_wedge = device_r2(lmesh.positions(), lmesh.sides(), wedge_corners);
+        // Nearly coplanar sliver (1 grid step out of plane: cocircular base -> R^2 = h^2/2 + s^2/4):
         auto hxs = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace{}, lmesh.positions());
         hxs(m + 1, 2) += lmesh.sides().step;
         tet_mesh::Points4<Memory> xs("sliver_x", nl);
         Kokkos::deep_copy(xs, hxs);
-        const double r2_sliver = tet_mesh::circumradius2(xs, lmesh.sides(), sliver_corners);
-        // Exact analytical circumradius of {(0,0,0), (h,0,0), (0,h,0), (h,h,s)} with s = box.step:
-        // R^2 = (h^2 + (s/2)^2) ... actually vertex (h,h,s) has cx = h/2, cy = h/2, and cz satisfies
-        // (h/2)^2 + (h/2)^2 + cz^2 = (h/2)^2 + (h/2)^2 + (s - cz)^2 => cz = s/2!!
-        // Wait: (0,0,0), (h,0,0), (0,h,0) lie on circle of radius h/sqrt(2) around (h/2, h/2, 0), AND (h,h,0) ALSO lies
-        // on THAT SAME CIRCLE! Moving (h,h,0) to (h,h,s) only shifts cz from 0 to s/2, so R^2 = h^2/2 + s^2/4!
-        // Instead, take 3 collinear-like points {(0,0,0), (h,0,0), (2*h, s, 0), (0, 0, h)} where det != 0 gives R >> h!
-        const int obtuse_sliver[4] = {0, 1, 2, m * m};  // (0,0,0), (h,0,0), (2h,0,0)+1 step in y, (0,0,h)
+        const double r2_sliver = device_r2(xs, lmesh.sides(), sliver_corners);
+        // Nearly collinear obtuse sliver {(0,0,0), (h,0,0), (2h, s, 0), (0,0,h)} -> R^2 >> 1:
+        const int obtuse_sliver[4] = {0, 1, 2, m * m};
         hxs(2, 1) += lmesh.sides().step;
         Kokkos::deep_copy(xs, hxs);
-        const double r2_obtuse_sliver = tet_mesh::circumradius2(xs, lmesh.sides(), obtuse_sliver);
+        const double r2_obtuse_sliver = device_r2(xs, lmesh.sides(), obtuse_sliver);
         // Non-orthogonal sliver where FP64 rounded_circumcentre cancels in det (`volume6 == 0.0 -> inf/nan`) while
-        // exact i128 det != 0 gives exact finite circumradius:
-        // d1 = (2^27, 2^27 + 1, 0), d2 = (2^27 - 1, 2^27, 0), d3 = (2^26, 2^26, 1) -> d1 x d2 = (0, 0, 1),
-        // volume6_exact = 1 != 0, whereas R::cross(d1, d2).z = (2^27 * 2^27) - (2^27+1)*(2^27-1) cancels in FP64
-        // when scaled by larger integer factors (e.g. (300000000, 300000001, 0) and (299999999, 300000000, 0)):
-        // 300000000^2 = 9e16 > 2^53 = 9.007e15, so FP64 rounds (3e8+1)*(3e8-1) = 9e16 - 1 to 9e16 -> volume6 == 0!
+        // exact i128 det != 0 gives exact finite circumradius ((2e8)^2 - (2e8+1)(2e8-1) == 0 in IEEE-754 FP64):
         const double st = lmesh.sides().step;
         hxs(0, 0) = 0;                 hxs(0, 1) = 0;                 hxs(0, 2) = 0;
         hxs(1, 0) = 200000000.0 * st;  hxs(1, 1) = 200000001.0 * st;  hxs(1, 2) = 0;
@@ -98,7 +102,7 @@ int main(int argc, char** argv) {
         hxs(3, 0) = 0;                 hxs(3, 1) = 0;                 hxs(3, 2) = 100000000.0 * st;
         Kokkos::deep_copy(xs, hxs);
         const int cancel_sliver[4] = {0, 1, 2, 3};
-        const double r2_cancel_sliver = tet_mesh::circumradius2(xs, lmesh.sides(), cancel_sliver);
+        const double r2_cancel_sliver = device_r2(xs, lmesh.sides(), cancel_sliver);
         check.expect(std::abs(r2_wedge - 0.75 * h * h) < 1e-14 && std::abs(r2_sliver - 0.5 * h * h) < 1e-12 &&
                          std::isfinite(r2_obtuse_sliver) && r2_obtuse_sliver > 1e5 &&
                          std::isfinite(r2_cancel_sliver) && r2_cancel_sliver > 0.0,

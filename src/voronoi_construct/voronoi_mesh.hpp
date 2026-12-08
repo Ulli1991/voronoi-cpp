@@ -32,27 +32,30 @@ namespace voronoi {
 namespace ep = exact_predicates;
 
 namespace detail {
-// Keeps the active CUDA device's default stream-ordered memory pool at its high-water mark when ExecSpace is
-// Kokkos::Cuda (never touching CUDA for host execution spaces in a CUDA build, and tracking configured device IDs per
-// device rather than only the first GPU). Safe no-op on non-CUDA execution spaces. Used by: Mesh<3> constructor.
+// Keeps `exec`'s CUDA device's default stream-ordered memory pool at its high-water mark when ExecSpace is
+// Kokkos::Cuda (never touching CUDA for host execution spaces in a CUDA build, querying `exec.cuda_device()` rather
+// than the calling host thread's active device, and setting the per-device bit only when `cudaMemPoolSetAttribute`
+// succeeds). Safe no-op on non-CUDA execution spaces. Used by: Mesh<3> constructor.
 template <class ExecSpace>
-inline void keep_cuda_mempool() {
+inline void keep_cuda_mempool(const ExecSpace& exec) {
 #if defined(KOKKOS_ENABLE_CUDA)
     if constexpr (std::is_same_v<ExecSpace, Kokkos::Cuda>) {
         static std::atomic<std::uint64_t> configured_mask{0};
-        int device = 0;
-        if (cudaGetDevice(&device) == cudaSuccess && device >= 0 && device < 64) {
+        const int device = exec.cuda_device();
+        if (device >= 0 && device < 64) {
             const std::uint64_t bit = std::uint64_t(1) << device;
             if ((configured_mask.load(std::memory_order_relaxed) & bit) == 0) {
                 cudaMemPool_t pool{};
                 if (cudaDeviceGetDefaultMemPool(&pool, device) == cudaSuccess) {
                     std::uint64_t threshold = ~std::uint64_t(0);
-                    (void)cudaMemPoolSetAttribute(pool, cudaMemPoolAttrReleaseThreshold, &threshold);
-                    configured_mask.fetch_or(bit, std::memory_order_relaxed);
+                    if (cudaMemPoolSetAttribute(pool, cudaMemPoolAttrReleaseThreshold, &threshold) == cudaSuccess)
+                        configured_mask.fetch_or(bit, std::memory_order_relaxed);
                 }
             }
         }
     }
+#else
+    (void)exec;
 #endif
 }
 
@@ -265,9 +268,10 @@ public:
     // holds them), or a cube.
     // Sides outside detail::usable are a std::invalid_argument.
     Mesh(const ExecSpace& exec, const ep::Box& box) : exec_(exec), box_(detail::usable(box, float_rows)) {
-        detail::keep_cuda_mempool<ExecSpace>();
+        detail::keep_cuda_mempool(exec_);
     }
     Mesh(const ExecSpace& exec, double box) : Mesh(exec, ep::Box(box)) {}
+    const ExecSpace& execution_space() const { return exec_; }
 
     // New positions of all particles, x(i, a) in [0, side[a]) (any device view). Repairs the mesh, or builds it on the
     // first call or when the particle count changed; exact on return, or a std::runtime_error saying what is wrong.
@@ -461,14 +465,18 @@ public:
         exec_.fence();
     }
     // The same in place, without allocating: staged in the spare ring pool (scratch(), grown only if smaller than v)
-    // and copied back. Between updates, as scratch(); for callers that follow every re-sort (luna-cpp's follow_resort).
-    // When `fence` is false, the caller pre-sizes `scratch(max_bytes)` once and fences `exec_` once after a batch of
-    // permutations ordered on `exec_`.
+    // and copied back on `exec` (or `exec_` by default). Between updates, as scratch(); for callers that follow every
+    // re-sort (luna-cpp's follow_resort). When `fence` is false, the caller pre-sizes `scratch(max_bytes)` once,
+    // routes every permutation in the batch through one execution instance `exec`, and fences `exec` once at the end.
+    template <class V>
+    void permute_in_place(const ExecSpace& exec, const V& v, bool fence = true) {
+        const auto room = scratch(v.span() * sizeof(typename V::non_const_value_type));
+        permute_through(exec, permutation_, v, mesh_order::Arena<Memory>{room.data(), room.extent(0), 0});
+        if (fence) exec.fence();
+    }
     template <class V>
     void permute_in_place(const V& v, bool fence = true) {
-        const auto room = scratch(v.span() * sizeof(typename V::non_const_value_type));
-        permute_through(permutation_, v, mesh_order::Arena<Memory>{room.data(), room.extent(0), 0});
-        if (fence) exec_.fence();
+        permute_in_place(exec_, v, fence);
     }
 
     // Local rebuild by clipping: the cells of the particles `cells` at positions x, independent of the persistent mesh.
@@ -807,9 +815,9 @@ private:
         lap(timer, timings, &Timings::resort);
     }
 
-    // v(i) := v(order(i)) row by row, staged in `room` when it has space (else in a temporary) and copied back.
+    // v(i) := v(order(i)) row by row on `exec`, staged in `room` when it has space (else in a temporary) and copied back.
     template <class Order, class V>
-    void permute_through(const Order& order, const V& v, mesh_order::Arena<Memory> room) const {
+    void permute_through(const ExecSpace& exec, const Order& order, const V& v, mesh_order::Arena<Memory> room) const {
         using Value = typename V::non_const_value_type;
         using Staged = typename V::non_const_type;
         auto flat = room.template take<Value>(v.span());
@@ -819,8 +827,12 @@ private:
         } else {
             staged = Staged(Kokkos::view_alloc(Kokkos::WithoutInitializing, v.label()), v.layout());
         }
-        mesh_order::gather(exec_, order, v, staged);
-        Kokkos::deep_copy(exec_, v, staged);
+        mesh_order::gather(exec, order, v, staged);
+        Kokkos::deep_copy(exec, v, staged);
+    }
+    template <class Order, class V>
+    void permute_through(const Order& order, const V& v, mesh_order::Arena<Memory> room) const {
+        permute_through(exec_, order, v, room);
     }
 
     ExecSpace exec_;

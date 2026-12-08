@@ -751,6 +751,7 @@ bool construct_big(const ExecSpace& exec, const Grid<typename ExecSpace::memory_
     using Range = Kokkos::RangePolicy<ExecSpace>;
     const auto status = out.status;
     const auto order = grid.order;
+    if (max_big_slabs <= 0) throw std::invalid_argument("shell_voronoi::construct_big: max_big_slabs must be positive");
     const int total = selection.count(grid.n);
     int count = 0;
     Kokkos::parallel_reduce(

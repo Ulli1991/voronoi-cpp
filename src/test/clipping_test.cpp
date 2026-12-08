@@ -78,6 +78,71 @@ int main(int argc, char** argv) {
         }
         check.expect(bad == 0, "windowed construct_big (max_big_slabs=3) matches single-batch bits (" +
                                    std::to_string(bad) + " differ)");
+        // Guard against non-positive max_big_slabs (prevents infinite loop):
+        bool threw = false;
+        try {
+            (void)shell_voronoi::detail::construct_big<BigRounded>(exec, grid, stencil, one, {}, 0);
+        } catch (const std::invalid_argument&) {
+            threw = true;
+        }
+        check.expect(threw, "construct_big rejects non-positive max_big_slabs=0");
+
+        // ExactCell + listed subset + both face-output and ring-output across multi-window construct_big (win=3 vs win=2048):
+        using BigExact = shell_voronoi::detail::ExactCell<shell_voronoi::big_planes, shell_voronoi::big_vertices>;
+        Kokkos::View<int*, Memory> sub_slots("sub_slots", 16);
+        Kokkos::View<char*, Memory> sub_listed("sub_listed", m);
+        auto h_slots = to_host(sub_slots);
+        auto h_listed = to_host(sub_listed);
+        auto h_ord = to_host(grid.order);
+        for (int s = 0; s < 16; ++s) {
+            h_slots(s) = 3 * s;
+            h_listed(h_ord(3 * s)) = 1;
+        }
+        Kokkos::deep_copy(sub_slots, h_slots);
+        Kokkos::deep_copy(sub_listed, h_listed);
+        const shell_voronoi::Selection<Memory> sub_sel{sub_slots, sub_listed};
+        auto init_subset_status = [&](auto& cells) {
+            auto h_st = to_host(cells.status);
+            for (int s = 0; s < 16; ++s) {
+                if (s < 11)
+                    h_st(h_ord(3 * s)) = (s % 3 == 0) ? shell_voronoi::plane_overflow
+                                                      : (s % 3 == 1 ? shell_voronoi::vertex_overflow
+                                                                    : shell_voronoi::deferred);
+                else
+                    h_st(h_ord(3 * s)) = shell_voronoi::ok;
+            }
+            Kokkos::deep_copy(cells.status, h_st);
+        };
+        auto run_exact_faces_window = [&](int win) {
+            shell_voronoi::Cells<Memory> cells(m, false);
+            init_subset_status(cells);
+            const bool ran = shell_voronoi::detail::construct_big<BigExact>(exec, grid, stencil, cells, sub_sel, win);
+            check.expect(ran, "ExactCell listed+faces construct_big ran for win=" + std::to_string(win));
+            return cells;
+        };
+        auto run_exact_ring_window = [&](int win) {
+            auto cells = shell_voronoi::Cells<Memory>::with_rings(m, 64LL * m);
+            init_subset_status(cells);
+            const bool ran = shell_voronoi::detail::construct_big<BigExact>(exec, grid, stencil, cells, sub_sel, win);
+            check.expect(ran, "ExactCell listed+rings construct_big ran for win=" + std::to_string(win));
+            return cells;
+        };
+        const auto exf_one = run_exact_faces_window(2048);
+        const auto exf_win = run_exact_faces_window(3);
+        const auto fo1 = owned_faces(exf_one), fo2 = owned_faces(exf_win);
+        check.expect(fo1.start == fo2.start &&
+                         std::memcmp(fo1.neighbour.data(), fo2.neighbour.data(), fo1.neighbour.size() * sizeof(int)) == 0 &&
+                         std::memcmp(fo1.area.data(), fo2.area.data(), fo1.area.size() * sizeof(double)) == 0 &&
+                         std::memcmp(fo1.centroid.data(), fo2.centroid.data(), fo1.centroid.size() * sizeof(double)) == 0,
+                     "windowed ExactCell listed+faces construct_big (win=3) matches single-batch faces bit-for-bit");
+        const auto exr_one = run_exact_ring_window(2048);
+        const auto exr_win = run_exact_ring_window(3);
+        std::vector<long long> rs1, rs2;
+        const auto r1 = ring_entries(exr_one, rs1), r2 = ring_entries(exr_win, rs2);
+        const auto ev1 = to_host(exr_one.volume), ev2 = to_host(exr_win.volume);
+        check.expect(rs1 == rs2 && std::memcmp(r1.data(), r2.data(), r1.size() * sizeof(int)) == 0 &&
+                         std::memcmp(ev1.data(), ev2.data(), m * sizeof(double)) == 0,
+                     "windowed ExactCell listed+rings construct_big (win=3) matches single-batch rings & volumes bit-for-bit");
     }
     if (argc > 1 && std::string(argv[1]) == "--fast-big") return check.failed() != 0;
     const int n = 4096;
