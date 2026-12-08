@@ -817,7 +817,7 @@ struct FaceRings {
     // and `dirty` are the first `kept_ints` ints of the spare pool.
     bool renumber_valid = false;
     int renumbered = 0;
-    std::size_t kept_ints = 0;
+    std::size_t kept_ints = 0, tail_pinned_ints = 0;
     Renumber<MemorySpace> renumber;
 };
 
@@ -842,17 +842,32 @@ FaceRings<MemorySpace> make_face_rings(int tets, int faces, int entries) {
     return r;
 }
 
-// The spare pool with room for `ints` ints: grown if smaller, its first rings.kept_ints kept (the renumbering and the
-// dirty list, which follow it to the new place). Used by: Mesh<3>::geometry (the pyramids' room).
+// The spare pool with room for `ints` usable ints below any pinned tail (`rings.tail_pinned_ints`): grown if smaller,
+// keeping both its first `rings.kept_ints` ints and its last `rings.tail_pinned_ints` ints intact at the new end.
 template <class MemorySpace>
 void grow_spare(FaceRings<MemorySpace>& rings, std::size_t ints) {
     auto& spare = rings.pool[1 - rings.in_use];
-    if (spare.extent(0) >= ints) return;
-    using Ints = typename FaceRings<MemorySpace>::Ints;
-    const Ints grown(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("face_rings_pool")), ints + ints / 64);
+    const std::size_t tail = rings.tail_pinned_ints, want = ints + tail;
+    if (spare.extent(0) >= want) return;
+    const std::size_t new_cap = want + want / 64;
     const std::size_t kept = Kokkos::min(rings.kept_ints, spare.extent(0));
-    Kokkos::deep_copy(Kokkos::subview(grown, std::make_pair(std::size_t(0), kept)),
-                      Kokkos::subview(spare, std::make_pair(std::size_t(0), kept)));
+    using Ints = typename FaceRings<MemorySpace>::Ints;
+    if (kept == 0 && tail == 0) {
+        spare = Ints();
+        spare = Ints(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("face_rings_pool")), new_cap);
+        rings.renumber.table = {};
+        rings.renumber.moved = {};
+        rings.renumber.gone = {};
+        rings.dirty = {};
+        return;
+    }
+    const Ints grown(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("face_rings_pool")), new_cap);
+    if (kept > 0)
+        Kokkos::deep_copy(Kokkos::subview(grown, std::make_pair(std::size_t(0), kept)),
+                          Kokkos::subview(spare, std::make_pair(std::size_t(0), kept)));
+    if (tail > 0 && spare.extent(0) >= tail)
+        Kokkos::deep_copy(Kokkos::subview(grown, std::make_pair(grown.extent(0) - tail, grown.extent(0))),
+                          Kokkos::subview(spare, std::make_pair(spare.extent(0) - tail, spare.extent(0))));
     const int* from = spare.data();
     int* to = grown.data();
     auto moved = [&](auto& v) {
@@ -1085,10 +1100,10 @@ int renumber(const ExecSpace& exec, const Mesh<typename ExecSpace::memory_space>
     const std::size_t flags = (static_cast<std::size_t>(old_faces) + 3) / 4, temps = flags + old_faces;
     // Room for count/8 touched slots (more: renumber_all); a slot frees at most 6 numbers.
     const int cap = count / 8 + 1024, freeable = static_cast<int>(Kokkos::min<long long>(old_faces, 6LL * cap));
-    auto& spare = rings.pool[1 - rings.in_use];
     const std::size_t need =
         temps + 2 * static_cast<std::size_t>(freeable) + 5 * static_cast<std::size_t>(cap) + old_faces;
-    if (spare.extent(0) < need) Kokkos::realloc(Kokkos::WithoutInitializing, spare, need + need / 32);
+    grow_spare(rings, need);
+    auto& spare = rings.pool[1 - rings.in_use];
     int* at = spare.data();
     const Kokkos::View<char*, Memory, Kokkos::MemoryTraits<Kokkos::Unmanaged>> gone(reinterpret_cast<char*>(at),
                                                                                     old_faces);
@@ -1254,9 +1269,8 @@ int renumber_all(const ExecSpace& exec, const Mesh<typename ExecSpace::memory_sp
     using Borrowed = typename FaceRings<typename ExecSpace::memory_space>::Borrowed;
     // The spare pool: the renumbering table, then the last numbers (start of each tetrahedron, rings of each face).
     const std::size_t table = static_cast<std::size_t>(rings.faces), tets = static_cast<std::size_t>(rings.tets) + 1;
+    grow_spare(rings, 3 * table + tets);
     auto& spare = rings.pool[1 - rings.in_use];
-    if (spare.extent(0) < 3 * table + tets)
-        Kokkos::realloc(Kokkos::WithoutInitializing, spare, 3 * table + tets + table / 32);
     int* at = spare.data();
     const Borrowed renumber(at, table), old_start(at + table, tets), old_ring_start(at + table + tets, table),
         old_ring_length(at + 2 * table + tets, table);
@@ -1358,16 +1372,8 @@ int update_face_rings(const ExecSpace& exec, Mesh<typename ExecSpace::memory_spa
         faces = few ? detail::renumber(exec, mesh, count, touched, rings)
                     : detail::renumber_all(exec, mesh, count, touched, rings);
         rings.renumber_valid = true;
-        // Room for the dirty list and its old starts after the kept ints (the renumbering keeps its place).
-        auto& spare = rings.pool[1 - rings.in_use];
-        if (spare.extent(0) < rings.kept_ints + 2 * static_cast<std::size_t>(faces)) {
-            Kokkos::resize(spare, rings.kept_ints + 2 * static_cast<std::size_t>(faces) + faces / 32);
-            auto& r = rings.renumber;
-            const std::size_t flags = (static_cast<std::size_t>(rings.renumbered) + 3) / 4;
-            if (r.table.data()) r.table = Borrowed(spare.data(), r.table.extent(0));
-            if (r.gone.data()) r.gone = decltype(r.gone)(reinterpret_cast<char*>(spare.data()), r.gone.extent(0));
-            if (r.moved.data()) r.moved = Borrowed(spare.data() + flags, r.moved.extent(0));
-        }
+        // Room for the dirty list and its old starts after the kept ints (the renumbering and any pinned tail keep their places).
+        grow_spare(rings, rings.kept_ints + 2 * static_cast<std::size_t>(faces));
     }
     const detail::FaceIds<typename FaceRings<Memory>::Ints> numbers{
         rings.start, rings.ids_identity ? typename FaceRings<Memory>::Ints() : rings.ids};
@@ -1480,11 +1486,12 @@ int update_face_rings(const ExecSpace& exec, Mesh<typename ExecSpace::memory_spa
             KOKKOS_LAMBDA(int f, int& sum) { sum += ring_length(f); }, entries);
         {
             auto& spare = rings.pool[1 - rings.in_use];
-            if (entries > static_cast<int>(spare.extent(0)))
-                Kokkos::realloc(Kokkos::WithoutInitializing, spare, entries + entries / 4);
+            const std::size_t tail = rings.tail_pinned_ints;
+            if (static_cast<std::size_t>(entries) + tail > spare.extent(0))
+                grow_spare(rings, static_cast<std::size_t>(entries) + entries / 4);
             const auto from = rings.pool[rings.in_use];
             const auto pool = spare;
-            const int capacity = static_cast<int>(pool.extent(0));
+            const int capacity = static_cast<int>(pool.extent(0) - tail);
             rings.in_use = 1 - rings.in_use;
             Kokkos::parallel_scan(
                 "tet_mesh::compact_rings", Range(exec, 0, faces),
@@ -1504,15 +1511,25 @@ int update_face_rings(const ExecSpace& exec, Mesh<typename ExecSpace::memory_spa
                 entries);
             rings.used = entries;
         }
-        // The emptied pool is the next spare.
-        auto& spare = rings.pool[1 - rings.in_use];
-        const auto& pool = rings.pool[rings.in_use];
-        if (spare.extent(0) < pool.extent(0)) {
-            if (static_cast<std::size_t>(entries) + entries / 4 > spare.extent(0))
-                Kokkos::realloc(Kokkos::WithoutInitializing, spare, std::min<std::size_t>(entries + entries / 2, pool.extent(0)));
-            Kokkos::deep_copy(exec, Kokkos::subview(spare, std::make_pair(0, entries)),
-                              Kokkos::subview(pool, std::make_pair(0, entries)));
-            rings.in_use = 1 - rings.in_use;
+        // The emptied pool is the next spare; if a pinned tail existed in the old spare (`pool`), copy it to the new spare's tail!
+        {
+            auto& spare = rings.pool[1 - rings.in_use];
+            const auto& pool = rings.pool[rings.in_use];
+            const std::size_t tail = rings.tail_pinned_ints;
+            if (tail > 0) {
+                if (spare.extent(0) < static_cast<std::size_t>(entries) + tail)
+                    Kokkos::realloc(Kokkos::WithoutInitializing, spare,
+                                    static_cast<std::size_t>(entries) + entries / 4 + tail);
+                Kokkos::deep_copy(exec, Kokkos::subview(spare, std::make_pair(spare.extent(0) - tail, spare.extent(0))),
+                                  Kokkos::subview(pool, std::make_pair(pool.extent(0) - tail, pool.extent(0))));
+            } else if (spare.extent(0) < pool.extent(0)) {
+                if (static_cast<std::size_t>(entries) + entries / 4 > spare.extent(0))
+                    Kokkos::realloc(Kokkos::WithoutInitializing, spare,
+                                    std::min<std::size_t>(entries + entries / 2, pool.extent(0)));
+                Kokkos::deep_copy(exec, Kokkos::subview(spare, std::make_pair(0, entries)),
+                                  Kokkos::subview(pool, std::make_pair(0, entries)));
+                rings.in_use = 1 - rings.in_use;
+            }
         }
     }
     rings.faces = faces;

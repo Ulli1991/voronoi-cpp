@@ -398,7 +398,8 @@ public:
         const int faces = static_cast<int>(tets_.owner.extent(0)) + static_cast<int>(tets_.owner.extent(0)) / 32;
         const int entries = static_cast<int>(tets_.ring.extent(0));
         tets_.owner = tets_.neighbour = tets_.ring_start = tets_.ring_length = tets_.ring = {};
-        state_ = tet_repair::prepare(exec_, positions_, box_, tets_, tets + tets / 32, n_ / 4 + 1024, state_.point, true);
+        state_ =
+            tet_repair::prepare(exec_, positions_, box_, tets_, tets + tets / 32, n_ / 4 + 1024, state_.point, true);
         // Each ring pool holds 1.25 times the start's entries (1.5 until 2026-11-19): 83 B/cell less, 0.5 to 2.3 % slower
         // over 500 steps, as appended rings reach the end sooner and the compaction runs more often (tried.md, M3).
         rings_ = tet_mesh::make_face_rings<Memory>(tets + tets / 32, faces, entries + entries / 4);
@@ -505,15 +506,39 @@ public:
         return local_cells_;
     }
 
-    // Scratch memory the caller may use between updates: the spare ring pool, grown to `bytes` if smaller.
+    // Scratch memory the caller may use between updates: the spare ring pool, grown to `bytes` (below any pinned tail).
     using Scratch = Kokkos::View<char*, Memory, Kokkos::MemoryTraits<Kokkos::Unmanaged>>;
     Scratch scratch(std::size_t bytes) {
-        auto& spare = rings_.pool[1 - rings_.in_use];
         geometry_.pyramid = {};  // it lived there (borrow_pyramid)
-        if (spare.extent(0) * sizeof(int) < bytes)
-            Kokkos::realloc(Kokkos::WithoutInitializing, spare, (bytes + bytes / 64) / sizeof(int) + 1);
+        rings_.kept_ints = 0;
+        rings_.renumber_valid = false;
+        tet_mesh::grow_spare(rings_, (bytes + sizeof(int) - 1) / sizeof(int));
+        auto& spare = rings_.pool[1 - rings_.in_use];
         return Scratch(reinterpret_cast<char*>(spare.data()), bytes);
     }
+
+    // Pins `bytes` at the very end of the spare ring pool across an update() and update_cells() (all repair/renumber/pyramid
+    // scratch stays below the pinned tail, and grow_spare / compact_rings preserves it). Call unpin_tail() when done.
+    Scratch pin_tail(std::size_t bytes, std::size_t headroom_bytes = 0) {
+        geometry_.pyramid = {};
+        rings_.kept_ints = 0;
+        rings_.renumber_valid = false;
+        const std::size_t tail_ints = ((bytes + 7) / 8) * 2;  // 8-byte aligned
+        const std::size_t head_ints = (headroom_bytes + sizeof(int) - 1) / sizeof(int);
+        rings_.tail_pinned_ints = 0;
+        tet_mesh::grow_spare(rings_, head_ints + tail_ints);
+        rings_.tail_pinned_ints = tail_ints;
+        auto& spare = rings_.pool[1 - rings_.in_use];
+        return Scratch(reinterpret_cast<char*>(spare.data() + (spare.extent(0) - tail_ints)), bytes);
+    }
+    Scratch pinned_tail() const {
+        const auto& spare = rings_.pool[1 - rings_.in_use];
+        return Scratch(
+            reinterpret_cast<char*>(const_cast<int*>(spare.data() + (spare.extent(0) - rings_.tail_pinned_ints))),
+            rings_.tail_pinned_ints * sizeof(int));
+    }
+    void unpin_tail() { rings_.tail_pinned_ints = 0; }
+    std::size_t scratch_capacity_bytes() const { return rings_.pool[1 - rings_.in_use].extent(0) * sizeof(int); }
 
     // The per-cell face lists, and volumes and centroids summed over them in fixed order (bit-reproducible), for the
     // faces of the last update; does nothing if they are current. Incremental when few entries were touched.
@@ -526,8 +551,11 @@ public:
         const auto& spare = rings_.pool[1 - rings_.in_use];
         const std::size_t table = sizeof(int) * rings_.kept_ints;
         const char* const base = reinterpret_cast<const char*>(spare.data());
-        const char* const top = reinterpret_cast<const char*>(geometry_.pyramid.data());
-        const std::size_t room = top ? top - base : spare.extent(0) * sizeof(int);
+        const char* const top =
+            geometry_.pyramid.data()
+                ? reinterpret_cast<const char*>(geometry_.pyramid.data())
+                : reinterpret_cast<const char*>(spare.data() + (spare.extent(0) - rings_.tail_pinned_ints));
+        const std::size_t room = top - base;
         const bool incremental = lists_of_last_update_ && rings_.renumber_valid && state_.touched_entries >= 0 &&
                                  state_.touched_entries <= n_ / 2 &&
                                  table + tet_mesh::incremental_scratch_bytes(n_, rings_.renumbered, faces()) <= room;
@@ -656,24 +684,27 @@ private:
     // Used by: update, before move_screened.
     void lend_repair_lists() {
         const std::size_t slots = state_.alive.extent(0);
-        auto& spare = rings_.pool[1 - rings_.in_use];
         geometry_.pyramid = {};
-        if (spare.extent(0) < 2 * slots) Kokkos::realloc(Kokkos::WithoutInitializing, spare, 2 * slots + slots / 16);
+        tet_mesh::grow_spare(rings_, 2 * slots);
+        auto& spare = rings_.pool[1 - rings_.in_use];
         state_.listed = View<int*>(spare.data(), slots);
         state_.lock = View<unsigned*>(reinterpret_cast<unsigned*>(spare.data()) + slots, slots);
         Kokkos::deep_copy(exec_, state_.lock, 0u);
         state_.lock_base = state_.round;
     }
 
-    // |A.d| per face (Geometry::pyramid) in the tail of the spare ring pool, above the room update_cells() needs there:
-    // written by the faces kernel, read by the cell sums, gone with the next scratch(). Used by: geometry.
+    // |A.d| per face (Geometry::pyramid) in the tail of the spare ring pool (just below any pinned tail), above the room
+    // update_cells() needs there: written by the faces kernel, read by the cell sums, gone with the next scratch().
     void borrow_pyramid(int count) {
         const std::size_t lists = std::max(tet_mesh::incremental_scratch_bytes(n_, rings_.renumbered, count),
-                                           tet_mesh::cells_scratch_bytes(count)) / sizeof(int) + 1;
+                                           tet_mesh::cells_scratch_bytes(count)) /
+                                      sizeof(int) +
+                                  1;
         const std::size_t doubles = 2 * static_cast<std::size_t>(count);
-        tet_mesh::grow_spare(rings_, rings_.kept_ints + lists + doubles + 1);
+        tet_mesh::grow_spare(rings_, rings_.kept_ints + lists + doubles + 2);
         const auto& spare = rings_.pool[1 - rings_.in_use];
-        const std::size_t at = (spare.extent(0) - doubles) / 2 * 2;  // an even int: 8-byte aligned
+        const std::size_t usable_end = spare.extent(0) - rings_.tail_pinned_ints;
+        const std::size_t at = (usable_end - doubles) / 2 * 2;  // an even int: 8-byte aligned
         geometry_.pyramid = View<double*>(reinterpret_cast<double*>(spare.data() + at), count);
     }
 
@@ -808,7 +839,8 @@ private:
         using Arena = mesh_order::Arena<Memory>;
         auto room = [&](int p) {
             auto& pool = rings_.pool[p];
-            return Arena{reinterpret_cast<char*>(pool.data()), pool.extent(0) * sizeof(int), 0};
+            const std::size_t cap = pool.extent(0) - (p != rings_.in_use ? rings_.tail_pinned_ints : 0);
+            return Arena{reinterpret_cast<char*>(pool.data()), cap * sizeof(int), 0};
         };
         Arena first = room(rings_.in_use), second = room(1 - rings_.in_use);
         if (static_cast<int>(permutation_.extent(0)) != n_)
