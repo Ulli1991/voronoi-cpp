@@ -341,11 +341,15 @@ public:
             lap(timer, timings, &Timings::fallback);
         }
         if (!stuck) {
+            const bool exact_live = !report.local_done && report.host_rebuilds == 0 && report.host_flips == 0;
+            if (exact_live) live_tets_ += static_cast<int>(device.flips23 - device.flips32);
             if ((layout_.flips > 0 && static_cast<double>(flips_since_sort_) >= layout_.flips * n_) ||
-                (layout_.every > 0 && since_sort_ >= layout_.every) || (layout_.far > 0 && far_share_ > layout_.far))
+                (layout_.every > 0 && since_sort_ >= layout_.every) || (layout_.far > 0 && far_share_ > layout_.far)) {
                 resort(timings);
+                live_tets_ = state_.count;
+            }
             report.resorted = resorted_;
-            report.faces = geometry(timings);
+            report.faces = geometry(timings, !exact_live && !resorted_);
             // A step of order the box leaves tetrahedra whose corners see each other through different images: every
             // local test passes and the mesh covers the torus many times.
             report.overlapped = !(Kokkos::abs(total_volume_ / box_.volume() - 1) < 1e-6);
@@ -834,7 +838,7 @@ private:
     // Stage 5: circumcentres of the created tetrahedra, face rings, face areas/centroids and cell volumes (tet_mesh).
     // Returns the face count. `created` = entries touched by the repair, or empty for all (first build).
     // Used by: update, rebuild.
-    int geometry(Timings* timings) {
+    int geometry(Timings* timings, bool recount_live = true) {
         Kokkos::Timer timer;
         geometry_.pyramid = {};
         if (state_.listed_borrowed) {
@@ -880,7 +884,7 @@ private:
             double vol = 0;
             store_faces(false, &vol);
             total_volume_ = vol;
-            live_tets_ = detail::count_live(exec_, state_.alive, state_.count);
+            if (recount_live) live_tets_ = detail::count_live(exec_, state_.alive, state_.count);
         }
         if (layout_.far > 0 && since_sort_ % 16 == 0)
             far_share_ = mesh_order::far_share(exec_, face_owner_, face_neighbour_);

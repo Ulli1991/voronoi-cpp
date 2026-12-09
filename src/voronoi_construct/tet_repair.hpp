@@ -709,21 +709,19 @@ void move_screened(const ExecSpace& exec, const X& x, const ep::Box& box,
             v[0] = vertex(t, 0); v[1] = vertex(t, 1); v[2] = vertex(t, 2); v[3] = vertex(t, 3);
 #endif
             const int parity = tet_mesh::sort_corners(v);
-            Vec3 d[3];
-            tet_mesh::rounded_offsets_int(pt, box, v, d);
-            double volume6, shape;
-            // Slivers: suspect; their centres are computed exactly below.
-            if (tet_mesh::rounded_sliver(d, volume6, shape)) {
+            Vec3 d[3], c;
+            int p0[3];
+            tet_mesh::rounded_offsets_int(pt, box, v, d, p0);
+            bool suspect = false;
+            // Slivers: suspect; their centres are computed exactly below (fused no-sqrt check + circumcentre).
+            if (tet_mesh::rounded_sliver_and_centre(d, parity, c, suspect)) {
                 const int at = tet_mesh::claim(&counters(counter::freed), 1);
                 if (at < static_cast<int>(slivers.extent(0))) slivers(at) = t;
                 detail::mark(st, t);
                 return;
             }
-            // Well shaped and clearly positive (in the stored corner order), else decide exactly.
-            bool suspect = !(parity * volume6 > 1e-3 * shape);
-            const Vec3 c = tet_mesh::rounded_circumcentre(d, volume6);
             // The row as stored, kept in registers: the tests below read no centre back.
-            const tet_mesh::CentreRow row = tet_mesh::store_centre_int(pt, box, v[0], c, centre, t);
+            const tet_mesh::CentreRow row = tet_mesh::store_centre_p0(p0, box, c, centre, t);
             const double r2 = row.c[3];
             const double margin = 1e-6 * r2 + 8 * snap * (Kokkos::sqrt(r2) + snap);
             int adj[4];

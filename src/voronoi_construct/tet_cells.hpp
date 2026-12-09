@@ -34,6 +34,15 @@ void scan_starts(const ExecSpace& exec, const Kokkos::View<int*, typename ExecSp
         cub::DeviceScan::ExclusiveSum(temp.data(), bytes, start.data(), start.data(), n + 1, exec.cuda_stream());
         return;
     }
+#elif defined(KOKKOS_ENABLE_HIP)
+    if constexpr (std::is_same_v<ExecSpace, Kokkos::HIP>) {
+        std::size_t bytes = 0;
+        (void)hipcub::DeviceScan::ExclusiveSum(nullptr, bytes, start.data(), start.data(), n + 1, exec.hip_stream());
+        if (temp.extent(0) < bytes) Kokkos::realloc(Kokkos::WithoutInitializing, temp, bytes + bytes / 4);
+        bytes = temp.extent(0);
+        (void)hipcub::DeviceScan::ExclusiveSum(temp.data(), bytes, start.data(), start.data(), n + 1, exec.hip_stream());
+        return;
+    }
 #endif
     (void)temp;
     Kokkos::parallel_scan(

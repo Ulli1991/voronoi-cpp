@@ -14,6 +14,10 @@
 #include <cub/device/device_scan.cuh>
 #include <cub/device/device_select.cuh>
 #include <thrust/iterator/counting_iterator.h>
+#elif defined(KOKKOS_ENABLE_HIP)
+#include <hipcub/device/device_scan.hpp>
+#include <hipcub/device/device_select.hpp>
+#include <rocprim/iterator/counting_iterator.hpp>
 #endif
 
 // Stage 5 (geometry) plus the mesh data structure of stages 3-4: built by tet_start, edited by tet_repair/tet_flips.
@@ -1077,6 +1081,26 @@ int select_flagged(const ExecSpace& exec, const Flags& flag, int count, const In
                           Kokkos::subview(all, std::make_pair(0, copied)));
         return found;
     }
+#elif defined(KOKKOS_ENABLE_HIP)
+    if constexpr (std::is_same_v<ExecSpace, Kokkos::HIP>) {
+        int* selected = rings.counts.data() + face_count::selected;
+        const rocprim::counting_iterator<int> slot(0);
+        std::size_t bytes = 0;
+        (void)hipcub::DeviceSelect::Flagged(nullptr, bytes, slot, flag.data(), all.data(), selected, count, exec.hip_stream());
+        if (rings.cub_temp.extent(0) < bytes)
+            Kokkos::realloc(Kokkos::WithoutInitializing, rings.cub_temp, bytes + bytes / 4);
+        bytes = rings.cub_temp.extent(0);
+        (void)hipcub::DeviceSelect::Flagged(rings.cub_temp.data(), bytes, slot, flag.data(), all.data(), selected, count,
+                                            exec.hip_stream());
+        int found = 0;
+        Kokkos::deep_copy(exec, Kokkos::View<int, Kokkos::HostSpace>(&found),
+                          Kokkos::subview(rings.counts, face_count::selected));
+        exec.fence();
+        const int copied = Kokkos::min(found, static_cast<int>(out.extent(0)));
+        Kokkos::deep_copy(exec, Kokkos::subview(out, std::make_pair(0, copied)),
+                          Kokkos::subview(all, std::make_pair(0, copied)));
+        return found;
+    }
 #endif
     (void)exec, (void)flag, (void)count, (void)all, (void)out, (void)rings;
     return -1;
@@ -1660,10 +1684,11 @@ KOKKOS_INLINE_FUNCTION Vec3 circumcentre(const X& x, const Box& box, const int* 
 
 namespace R = rounded;
 
-// Offsets d[k] = x(v[k + 1]) - x(v[0]) (nearest images) of corners v, in whole grid steps, from int4 exact_predicates::Points (0-ULP exact on snapped points).
+// Offsets d[k] = x(v[k + 1]) - x(v[0]) (nearest images) of corners v, in whole grid steps, from int4 exact_predicates::Points.
+// Also returns corner v[0]'s integer grid coordinates in `p0` so store_centre_p0 avoids a second global load.
 template <class MemorySpace>
-KOKKOS_INLINE_FUNCTION void rounded_offsets_int(const exact_predicates::Points<MemorySpace, 3>& pt, const Box& box, const int* v, Vec3* d) {
-    int p0[3];
+KOKKOS_INLINE_FUNCTION void rounded_offsets_int(const exact_predicates::Points<MemorySpace, 3>& pt, const Box& box, const int* v,
+                                                Vec3* d, int* p0) {
 #if defined(__CUDA_ARCH__)
     const int4 r0 = __ldg(reinterpret_cast<const int4*>(&pt.view(v[0], 0)));
     p0[0] = r0.x; p0[1] = r0.y; p0[2] = r0.z;
@@ -1682,6 +1707,23 @@ KOKKOS_INLINE_FUNCTION void rounded_offsets_int(const exact_predicates::Points<M
                 static_cast<double>(exact_predicates::delta(p0[1], pk[1], box.period[1])),
                 static_cast<double>(exact_predicates::delta(p0[2], pk[2], box.period[2]))};
     }
+}
+
+// Fused no-sqrt sliver test + suspect orientation test + rounded circumcentre (reuses bc, aa, bb, cc; no overflow in grid steps).
+KOKKOS_INLINE_FUNCTION bool rounded_sliver_and_centre(const Vec3* d, int parity, Vec3& c, bool& suspect) {
+    const Vec3 bc = R::cross(d[1], d[2]);
+    const double volume6 = R::dot(d[0], bc);
+    const double aa = R::dot(d[0], d[0]), bb = R::dot(d[1], d[1]), cc = R::dot(d[2], d[2]);
+    const double shape2 = R::mul(R::mul(aa, bb), cc);
+    const double v2 = R::mul(volume6, volume6);
+    if (!(v2 > R::mul(1e-8, shape2))) return true;
+    suspect = !(parity * volume6 > 0.0 && v2 > R::mul(1e-6, shape2));
+    const Vec3 ca = R::cross(d[2], d[0]), ab = R::cross(d[0], d[1]);
+    const double scale = 0.5 / volume6;
+    c = {R::mul(R::add(R::add(R::mul(bc.x, aa), R::mul(ca.x, bb)), R::mul(ab.x, cc)), scale),
+         R::mul(R::add(R::add(R::mul(bc.y, aa), R::mul(ca.y, bb)), R::mul(ab.y, cc)), scale),
+         R::mul(R::add(R::add(R::mul(bc.z, aa), R::mul(ca.z, bb)), R::mul(ab.z, cc)), scale)};
+    return false;
 }
 
 // Offsets d[k] = x(v[k + 1]) - x(v[0]) (nearest images) of corners v, in whole grid steps.
@@ -1742,18 +1784,10 @@ KOKKOS_INLINE_FUNCTION CentreRow store_centre(const X& x, const Box& box, int v0
     return row;
 }
 
-// Same as store_centre, reading exact integer grid steps from ep::Points (no nearbyint, streaming store on CUDA).
-template <class MemorySpace, class Centre>
-KOKKOS_INLINE_FUNCTION CentreRow store_centre_int(const exact_predicates::Points<MemorySpace, 3>& pt, const Box& box, int v0, Vec3 c,
-                                                  const Centre& centre, int t) {
+// Same as store_centre, taking preloaded integer grid steps `p0` from rounded_offsets_int (avoids duplicate int4 load).
+template <class Centre>
+KOKKOS_INLINE_FUNCTION CentreRow store_centre_p0(const int* p0, const Box& box, Vec3 c, const Centre& centre, int t) {
     const double g[3] = {c.x, c.y, c.z};
-    int p0[3];
-#if defined(__CUDA_ARCH__)
-    const int4 r0 = __ldg(reinterpret_cast<const int4*>(&pt.view(v0, 0)));
-    p0[0] = r0.x; p0[1] = r0.y; p0[2] = r0.z;
-#else
-    for (int a = 0; a < 3; ++a) p0[a] = pt(v0, a);
-#endif
     CentreRow row;
     for (int a = 0; a < 3; ++a) {
         const double k = static_cast<double>(p0[a]), period = static_cast<double>(box.period[a]);
