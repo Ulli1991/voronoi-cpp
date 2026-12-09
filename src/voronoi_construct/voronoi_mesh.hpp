@@ -255,6 +255,8 @@ struct Layout {
     bool float_centroids = false;
     // Scalar |A_f| (8 B/face, area_magnitude()) instead of 3-vector area (24 B/face); normal is (x_j - x_o)/|x_j - x_o|.
     bool scalar_areas = false;
+    // Face centroids packed as FP16[2] tangent offsets around 0.5*d in Duff ONB (4 B/face, face_centroid_tan()). 3D.
+    bool tangent_centroids = false;
     // The geometry (faces, cell sums, the volume check) and the clipping's per-thread kernel round every operation on
     // its own (tet_mesh::Rounded): a GPU gives the host's bits, at some cost in the step (TESTING.md, "Bits across
     // backends"). Off: written arithmetic, which nvcc fuses (the fastest). voronoi::Engine turns it on for hybrid.
@@ -318,6 +320,7 @@ public:
         const bool snapped = snap(x, true);
         lend_repair_lists();
         tet_repair::move_screened(exec_, positions_, box_, tets_, state_, snapped);
+        centres_clobbered_ = false;
         const tet_repair::Stats device = tet_repair::repair(exec_, tets_, state_, repair_rounds_);
         report.flips = device.flips23 + device.flips32;
         flips_since_sort_ += report.flips;
@@ -440,15 +443,17 @@ public:
         rings_ = tet_mesh::make_face_rings<Memory>(tets + tets / 32, faces, entries + entries / 4);
         using Areas = typename tet_mesh::Geometry<Memory>::Areas;
         const int stored = stores_faces() ? faces : 0;
-        const int halves = layout_.float_centroids ? stored : 0;
+        const int tan_c = layout_.tangent_centroids ? stored : 0;
+        const int halves = (!layout_.tangent_centroids && layout_.float_centroids) ? stored : 0;
         const int scalar_a = layout_.scalar_areas ? stored : 0;
         geometry_ = {Areas("face_area", stored - scalar_a),
-                     Areas("face_centroid", stored - halves),
+                     Areas("face_centroid", stored - halves - tan_c),
                      View<double*>("cell_volume", n_),
                      tet_mesh::FaceRows<Memory>("face_rows", float_rows ? faces : 0),
                      typename tet_mesh::Geometry<Memory>::Centroids32("face_centroid32", halves),
                      View<double*>(),
-                     View<double*>("face_area_mag", scalar_a)};
+                     View<double*>("face_area_mag", scalar_a),
+                     View<std::uint32_t*>("face_centroid_tan", tan_c)};
         cells_ = {View<int*>("cell_face_start", n_ + 1),
                   View<int*>("cell_face", 0),
                   View<int*>("cell_face_cursor", n_),
@@ -579,6 +584,16 @@ public:
     void unpin_tail() { rings_.tail_pinned_ints = 0; }
     std::size_t scratch_capacity_bytes() const { return rings_.pool[1 - rings_.in_use].extent(0) * sizeof(int); }
 
+    // Raw bytes of tets_.centre (172 B/cell, dead between geometry() and the next update() when faces are stored):
+    // borrowers may alias it for hydro fluxes or cell-list temporaries; ensure_centres() recomputes lazily if ever read.
+    std::size_t centre_scratch_bytes() const {
+        return faces_stored_ ? tets_.centre.span() * sizeof(double) : 0;
+    }
+    Scratch centre_scratch() {
+        centres_clobbered_ = true;
+        return Scratch(reinterpret_cast<char*>(tets_.centre.data()), tets_.centre.span() * sizeof(double));
+    }
+
     // The per-cell face lists, and volumes and centroids summed over them in fixed order (bit-reproducible), for the
     // faces of the last update; does nothing if they are current. Incremental when few entries were touched.
     // Used by: callers after update(); runs tet_mesh::cells_incremental, cells.
@@ -586,7 +601,7 @@ public:
         if (cells_current_) return;
         if (!built()) throw std::logic_error("voronoi::Mesh::update_cells: no mesh (no update yet, or it was refused)");
         Kokkos::Timer timer;
-        // Its temporaries live in the spare ring pool (see scratch), below the pyramids while they are there.
+        // Its temporaries live in tets_.centre (dead once faces_stored_ is true) or the spare ring pool below pyramid.
         const auto& spare = rings_.pool[1 - rings_.in_use];
         const std::size_t table = sizeof(int) * rings_.kept_ints;
         const char* const base = reinterpret_cast<const char*>(spare.data());
@@ -595,21 +610,29 @@ public:
                 ? reinterpret_cast<const char*>(geometry_.pyramid.data())
                 : reinterpret_cast<const char*>(spare.data() + (spare.extent(0) - rings_.tail_pinned_ints));
         const std::size_t room = top - base;
+        const std::size_t inc_bytes = tet_mesh::incremental_scratch_bytes(n_, rings_.renumbered, faces());
+        const bool inc_in_centre = faces_stored_ && centre_scratch_bytes() >= inc_bytes;
         const bool incremental = lists_of_last_update_ && rings_.renumber_valid && state_.touched_entries >= 0 &&
                                  state_.touched_entries <= n_ / 2 &&
-                                 table + tet_mesh::incremental_scratch_bytes(n_, rings_.renumbered, faces()) <= room;
+                                 (inc_in_centre ? table <= room : (table + inc_bytes <= room));
         const std::size_t all_bytes = tet_mesh::cells_scratch_bytes(faces());
+        const bool all_in_centre = !incremental && faces_stored_ && centre_scratch_bytes() >= all_bytes;
         // The sums read the stored faces if there are, else compute each face from its ring (the same bits).
         auto lists = [&](const auto& geometry) {
-            if (incremental)
+            if (incremental) {
+                char* const lists_ptr = inc_in_centre ? centre_scratch().data() : nullptr;
                 tet_mesh::cells_incremental(
                     exec_, positions_, box_, owner(), neighbour(), tets_, state_.alive,
                     Kokkos::subview(state_.touched_list, std::make_pair(0, state_.touched_entries)), rings_, geometry,
-                    cells_, reinterpret_cast<char*>(spare.data()), layout_.owner_bit, layout_.same_bits_as_host);
-            else
-                tet_mesh::cells(exec_, positions_, box_, owner(), neighbour(), geometry, cells_,
-                                all_bytes <= room ? reinterpret_cast<char*>(spare.data()) : scratch(all_bytes).data(),
-                                layout_.owner_bit, layout_.same_bits_as_host);
+                    cells_, reinterpret_cast<char*>(spare.data()), layout_.owner_bit, layout_.same_bits_as_host,
+                    lists_ptr);
+            } else {
+                char* const tmp = all_in_centre ? centre_scratch().data()
+                                                : (all_bytes <= room ? reinterpret_cast<char*>(spare.data())
+                                                                     : scratch(all_bytes).data());
+                tet_mesh::cells(exec_, positions_, box_, owner(), neighbour(), geometry, cells_, tmp, layout_.owner_bit,
+                                layout_.same_bits_as_host);
+            }
         };
         if (faces_stored_)
             lists(geometry_);
@@ -648,9 +671,11 @@ public:
         const auto area = geometry_.area, centroid = geometry_.centroid;
         const auto area_mag = geometry_.area_mag;
         const auto centroid32 = geometry_.centroid32;
+        const auto centroid_tan = geometry_.centroid_tan;
         const auto pos = positions_;
         const ep::Box box = box_;
-        const bool rows = faces_stored_ || !built(), half = centroid32.extent(0) > 0, scalar_a = area_mag.extent(0) > 0;
+        const bool rows = faces_stored_ || !built(), half = centroid32.extent(0) > 0, tan_c = centroid_tan.extent(0) > 0,
+                   scalar_a = area_mag.extent(0) > 0;
         const auto ring = face_geometry();
         Kokkos::parallel_for(
             label, Kokkos::RangePolicy<ExecSpace>(exec_, 0, faces()), KOKKOS_LAMBDA(int f) {
@@ -658,18 +683,31 @@ public:
                 if (!rows) {
                     ring.face(f, a, c);
                 } else {
-                    if (scalar_a) {
+                    tet_mesh::Vec3 d{};
+                    double dist = 0.0, inv = 0.0;
+                    if (scalar_a || tan_c) {
                         const int o = owner(f), j = neighbour(f);
-                        const tet_mesh::Vec3 d = tet_mesh::snapped_difference<3>(
+                        d = tet_mesh::snapped_difference<3>(
                             tet_mesh::row<3>(pos, j) - tet_mesh::row<3>(pos, o), box);
                         const double d2 = d.x * d.x + d.y * d.y + d.z * d.z;
-                        const double sc = d2 > 0.0 ? area_mag(f) / Kokkos::sqrt(d2) : 0.0;
+                        if (d2 > 0.0) {
+                            dist = Kokkos::sqrt(d2);
+                            inv = 1.0 / dist;
+                        }
+                    }
+                    if (scalar_a) {
+                        const double sc = area_mag(f) * inv;
                         a = {d.x * sc, d.y * sc, d.z * sc};
                     } else {
                         a = {area(f, 0), area(f, 1), area(f, 2)};
                     }
-                    c = half ? tet_mesh::Vec3{centroid32(f, 0), centroid32(f, 1), centroid32(f, 2)}
-                             : tet_mesh::Vec3{centroid(f, 0), centroid(f, 1), centroid(f, 2)};
+                    if (tan_c)
+                        c = dist > 0.0 ? tet_mesh::unpack_tangent_centroid(d, dist, {d.x * inv, d.y * inv, d.z * inv}, centroid_tan(f))
+                                       : tet_mesh::Vec3{};
+                    else if (half)
+                        c = tet_mesh::Vec3{centroid32(f, 0), centroid32(f, 1), centroid32(f, 2)};
+                    else
+                        c = tet_mesh::Vec3{centroid(f, 0), centroid(f, 1), centroid(f, 2)};
                 }
                 visit(f, owner(f), neighbour(f), a, c);
             });
@@ -678,6 +716,7 @@ public:
     // face_geometry().face(f, area, centroid), from its ring; the bits area() and face_centroid() hold. Valid until the
     // next update, like the views below.
     tet_mesh::FaceGeometry<Memory> face_geometry() const {
+        ensure_centres();
         auto g = layout_.owner_faces
                      ? tet_mesh::face_geometry(positions_, box_, tets_,
                                                View<const int*>(Kokkos::subview(owner_faces_.slot[owner_faces_.current],
@@ -705,6 +744,11 @@ public:
         store_faces();
         return geometry_.centroid32;
     }
+    // Layout::tangent_centroids: face centroids packed as FP16[2] tangent offsets (4 B/face); centroid/centroid32 empty.
+    View<const std::uint32_t*> face_centroid_tan() const {
+        store_faces();
+        return geometry_.centroid_tan;
+    }
     // FaceReal = float: the float rows of the faces (tet_mesh::FaceRows); empty otherwise.
     FaceRows face_rows() const { return geometry_.rows; }
     // Cell volumes (see update_cells); after update_cells() also the
@@ -724,7 +768,10 @@ public:
     tet_mesh::Points4<Memory> positions() const { return positions_; }
 
     // Internals, for tests and the benchmark.
-    const tet_mesh::Mesh<Memory>& tetrahedra() const { return tets_; }
+    const tet_mesh::Mesh<Memory>& tetrahedra() const {
+        ensure_centres();
+        return tets_;
+    }
     const tet_repair::State<Memory>& repair_state() const { return state_; }
     const tet_local::Stats& local_stats() const { return local_; }  // the last local repair's
 #if defined(VORONOI_MEASURE)
@@ -769,13 +816,20 @@ private:
         state_.lock_base = state_.round;
     }
 
+    // Recomputes tets_.centre if a caller borrowed it via centre_scratch() and then reads face_geometry() or tetrahedra().
+    void ensure_centres() const {
+        if (!centres_clobbered_ || !built()) return;
+        tet_mesh::circumcentres(exec_, positions_, box_, tets_, state_.count);
+        centres_clobbered_ = false;
+    }
+
     // |A.d| per face (Geometry::pyramid) in the tail of the spare ring pool (just below any pinned tail), above the room
     // update_cells() needs there: written by the faces kernel, read by the cell sums, gone with the next scratch().
     void borrow_pyramid(int count) {
-        const std::size_t lists = std::max(tet_mesh::incremental_scratch_bytes(n_, rings_.renumbered, count),
-                                           tet_mesh::cells_scratch_bytes(count)) /
-                                      sizeof(int) +
-                                  1;
+        const std::size_t need_bytes = std::max(tet_mesh::incremental_scratch_bytes(n_, rings_.renumbered, count),
+                                                tet_mesh::cells_scratch_bytes(count));
+        const bool lists_in_centre = stores_faces() && tets_.centre.span() * sizeof(double) >= need_bytes;
+        const std::size_t lists = lists_in_centre ? 0 : (need_bytes / sizeof(int) + 1);
         const std::size_t doubles = 2 * static_cast<std::size_t>(count);
         tet_mesh::grow_spare(rings_, rings_.kept_ints + lists + doubles + 2);
         const auto& spare = rings_.pool[1 - rings_.in_use];
@@ -796,7 +850,9 @@ private:
                 Kokkos::realloc(Kokkos::WithoutInitializing, geometry_.area_mag, count + count / 32);
             else
                 Kokkos::realloc(Kokkos::WithoutInitializing, geometry_.area, count + count / 32);
-            if (layout_.float_centroids)
+            if (layout_.tangent_centroids)
+                Kokkos::realloc(Kokkos::WithoutInitializing, geometry_.centroid_tan, count + count / 32);
+            else if (layout_.float_centroids)
                 Kokkos::realloc(Kokkos::WithoutInitializing, geometry_.centroid32, count + count / 32);
             else
                 Kokkos::realloc(Kokkos::WithoutInitializing, geometry_.centroid, count + count / 32);
@@ -845,6 +901,7 @@ private:
         cells_current_ = false;
         faces_stored_ = false;
         volumes_stored_ = false;
+        centres_clobbered_ = false;
         updates_since_lists_ = 1;
         lists_of_last_update_ = false;
     }
@@ -904,6 +961,7 @@ private:
             tet_mesh::circumcentres(exec_, positions_, box_, tets_, state_.count);
         else
             tet_mesh::circumcentres(exec_, positions_, box_, tets_, state_.count, created);
+        centres_clobbered_ = false;
         const int faces = tet_mesh::update_face_rings(exec_, tets_, state_.count, state_.touched, created, rings_,
                                                       View<const char*>(state_.alive));
         face_owner_ = tets_.owner;
@@ -919,6 +977,7 @@ private:
         cells_current_ = false;
         faces_stored_ = false;
         volumes_stored_ = false;
+        centres_clobbered_ = false;
         // The checks need the cell volumes only if a circumradius reaches a quarter of the box (or faces are stored).
         bool small = false;
         if (!stores_faces())
@@ -1023,6 +1082,7 @@ private:
     mutable tet_mesh::Geometry<Memory> geometry_;  // the stored faces; volume shared with cells_
     mutable bool faces_stored_ = false;            // geometry_'s faces are the last update's
     mutable bool volumes_stored_ = false;          // geometry_.volume holds per-cell volumes from faces()
+    mutable bool centres_clobbered_ = false;       // tets_.centre was aliased via centre_scratch()
     mutable Kokkos::View<double*, Memory> total_vol_dev_;
     tet_mesh::CellFaces<Memory> cells_;
     tet_mesh::OwnerFaces<Memory> owner_faces_;

@@ -962,7 +962,7 @@ private:
             using Faces = geometry_derivative::RingFaces<Memory>;
             Faces faces{mesh_.face_geometry(), {}, {}};
             const voronoi::Layout& layout = mesh_.layout();
-            if (!layout.float_centroids && !layout.scalar_areas && (!layout.faces_on_read || MeshType::float_rows)) {  // rows stored in double
+            if (!layout.float_centroids && !layout.tangent_centroids && !layout.scalar_areas && (!layout.faces_on_read || MeshType::float_rows)) {  // rows stored in double
                 faces.area = mesh_.area();
                 faces.centroid = mesh_.face_centroid();
             }

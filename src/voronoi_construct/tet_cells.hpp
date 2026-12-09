@@ -101,11 +101,20 @@ KOKKOS_INLINE_FUNCTION double pyramid(const X& x, const exact_predicates::BoxN<D
     if (j < i) c = Ar::add(c, d);
     return Kokkos::abs(Ar::dot(A, d));
 }
-// Overload for stored Geometry: handles Layout::scalar_areas (area_mag) without reading 3-vector area.
+// Overload for stored Geometry: handles Layout::scalar_areas (area_mag) and Layout::tangent_centroids (centroid_tan).
 template <int D, class Ar, class X, class Memory>
 KOKKOS_INLINE_FUNCTION double pyramid(const X& x, const exact_predicates::BoxN<D>& box, const Geometry<Memory, D>& g,
                                       int i, int j, int f, VecN<D>& c) {
     const VecN<D> d = snapped_difference<D>(row<D>(x, j) - row<D>(x, i), box);
+    if constexpr (D == 3) {
+        if (g.centroid_tan.extent(0) > 0) {
+            const Vec3 d_oj = i < j ? d : Vec3{-d.x, -d.y, -d.z};
+            c = unpack_tangent_centroid(d_oj, g.centroid_tan(f));
+            if (j < i) c = Ar::add(c, d);
+            if (g.area_mag.extent(0) > 0) return g.area_mag(f) * Kokkos::sqrt(Ar::dot(d, d));
+            return Kokkos::abs(Ar::dot(row<3>(g.area, f), d));
+        }
+    }
     if (g.area_mag.extent(0) > 0) {
         c = g.centroid32.extent(0) > 0 ? row<D>(g.centroid32, f) : row<D>(g.centroid, f);
         if (j < i) c = Ar::add(c, d);
@@ -117,6 +126,24 @@ KOKKOS_INLINE_FUNCTION double pyramid(const X& x, const exact_predicates::BoxN<D
     return Kokkos::abs(Ar::dot(A, d));
 }
 
+// True only for stored 3D Geometry (which may hold centroid_tan).
+template <class Faces>
+struct has_tangent_centroids : std::false_type {};
+// Specialisation for 3D stored Geometry.
+template <class Memory>
+struct has_tangent_centroids<Geometry<Memory, 3>> : std::true_type {};
+
+// False for non-3D or on-the-fly face geometry.
+template <class Faces>
+inline bool geometry_uses_tangent(const Faces&) {
+    return false;
+}
+// True when 3D stored Geometry carries packed tangent-plane centroids.
+template <class Memory>
+inline bool geometry_uses_tangent(const Geometry<Memory, 3>& g) {
+    return g.centroid_tan.extent(0) > 0;
+}
+
 // Cell i's pyramid over face f from Geometry::pyramid, when stored: the same bits as pyramid() (the other particle is
 // the owner unless i is, as the owner is the lower id), without reading the area or, for the owner, any position.
 template <int D, class Ar, class X, class Faces, class Ints>
@@ -124,7 +151,7 @@ KOKKOS_INLINE_FUNCTION bool stored_pyramid(const X&, const exact_predicates::Box
                                            int, double&, VecN<D>&) {
     return false;
 }
-// The same for stored faces (Geometry): reads Geometry::pyramid if it was written.
+// The same for stored faces (Geometry, non-tangent centroids): reads Geometry::pyramid if it was written.
 template <int D, class Ar, class X, class Memory, class Ints>
 KOKKOS_INLINE_FUNCTION bool stored_pyramid(const X& x, const exact_predicates::BoxN<D>& box,
                                            const Geometry<Memory, D>& g, const Ints& owner, int i, int f, double& p,
@@ -155,12 +182,12 @@ KOKKOS_INLINE_FUNCTION void sort_list(const Ints& face, const Others& other, con
     }
 }
 
-// The sums of cells(), viewed through this: the lists of the `marked` cells
-// (all if `all`) are sorted and in `face`; an unmarked cell's list is its
-// old list (old_start, old_face) under new numbers (renumber), still sorted.
-template <int D, class Ar, class X, class Faces, class Ints, class Const, class Mark, class Vol, class Cent, class Map>
+// The sums of cells(), viewed through this: the lists of the `marked` cells (all if `all`) are sorted and in `face`;
+// an unmarked cell's list is its old list (old_start, old_face) under new numbers (renumber), still sorted.
+template <int D, class Ar, bool TanCent, class X, class Faces, class Ints, class Const, class Mark, class Vol, class Cent, class Map>
 struct CellLists {
     using Arith = Ar;
+    static constexpr bool tangent = TanCent;
     X x;
     exact_predicates::BoxN<D> box;
     Faces faces;  // Geometry (stored) or FaceGeometry
@@ -172,7 +199,7 @@ struct CellLists {
     Vol volume;
     Cent cell_centroid;
     int n;
-    bool all;
+    bool all, owner_bit;
 
     KOKKOS_INLINE_FUNCTION bool kept(int i) const { return !all && !marked(i); }
     // List entry `at` of a cell, moved into `face` if it is kept (its owner bit stays: the owner does not change).
@@ -182,11 +209,30 @@ struct CellLists {
         face(begin + at) = f;
         return f;
     }
-    KOKKOS_INLINE_FUNCTION double side(int i, int entry, VecN<D>& c) const {
+    KOKKOS_INLINE_FUNCTION double side(int i, const VecN<D>& xi, int entry, VecN<D>& c) const {
         const int f = list_face(entry);
-        double p;
-        if (stored_pyramid<D, Ar>(x, box, faces, owner, i, f, p, c)) return p;
-        return pyramid<D, Ar>(x, box, faces, i, owner(f) ^ neighbour(f) ^ i, f, c);
+        if constexpr (TanCent && D == 3 && has_tangent_centroids<Faces>::value) {
+            bool owned;
+            int j;
+            if (owner_bit) {
+                owned = entry >= 0;
+                j = owned ? neighbour(f) : owner(f);
+            } else {
+                const int o = owner(f);
+                owned = (o == i);
+                j = owned ? neighbour(f) : o;
+            }
+            const Vec3 d = snapped_difference<3>(row<3>(x, j) - xi, box);
+            c = unpack_tangent_centroid_side(d, owned, faces.centroid_tan(f));
+            if (faces.pyramid.extent(0) > 0) return faces.pyramid(f);
+            if (faces.area_mag.extent(0) > 0) return faces.area_mag(f) * Kokkos::sqrt(Ar::dot(d, d));
+            return Kokkos::abs(Ar::dot(row<3>(faces.area, f), d));
+        } else {
+            (void)xi;
+            double p;
+            if (stored_pyramid<D, Ar>(x, box, faces, owner, i, f, p, c)) return p;
+            return pyramid<D, Ar>(x, box, faces, i, owner(f) ^ neighbour(f) ^ i, f, c);
+        }
     }
     KOKKOS_INLINE_FUNCTION void finish(int i, double v, VecN<D> moment) const {
         volume(i) = Ar::mul(v, pyramid_volume<D>);
@@ -196,11 +242,13 @@ struct CellLists {
     KOKKOS_INLINE_FUNCTION void sum(int i) const {
         const int begin = start(i), length = start(i + 1) - begin, from = all ? 0 : old_start(i);
         const bool is_kept = kept(i);
+        VecN<D> xi{};
+        if constexpr (TanCent && D == 3) xi = row<D>(x, i);
         double v = 0;
         VecN<D> moment{};
         for (int at = 0; at < length; ++at) {
             VecN<D> c;
-            const double p = side(i, entry(begin, from, at, is_kept), c);
+            const double p = side(i, xi, entry(begin, from, at, is_kept), c);
             v += p;
             moment = Ar::add(moment, Ar::mul(c, p));
         }
@@ -275,11 +323,15 @@ struct CellSumsWarp {
             batches = Kokkos::max(batches, __shfl_xor_sync(everyone, batches, stride));
         double v = 0;
         VecN<D> moment{};
+        VecN<D> xi{};
+        if constexpr (Lists::tangent && D == 3) {
+            if (real) xi = row<D>(lists.x, i);
+        }
         for (int b = 0; b < batches; ++b) {
             const int at = lane + b * lanes;
             double p = 0;
             VecN<D> c{};
-            if (at < length) p = lists.side(i, lists.entry(begin, from, at, is_kept), c);
+            if (at < length) p = lists.side(i, xi, lists.entry(begin, from, at, is_kept), c);
             for (int r = 0; r < lanes; ++r) {
                 const double pr = __shfl_sync(everyone, p, first + r);
                 VecN<D> cr;
@@ -297,22 +349,22 @@ struct CellSumsWarp {
 #endif
 
 // Sort the `marked` lists (all if `all`), then sum every cell over its faces (Geometry or FaceGeometry).
-template <int D, class Ar, class ExecSpace, class X, class Faces, class Others, class Marks, class Renumber>
+template <int D, class Ar, bool TanCent, class ExecSpace, class X, class Faces, class Others, class Marks, class Renumber>
 void sort_and_sum_as(const ExecSpace& exec, const X& x, const exact_predicates::BoxN<D>& box, const Faces& geometry,
                      const CellFaces<typename ExecSpace::memory_space, D>& out,
                      const Kokkos::View<const int*, typename ExecSpace::memory_space>& old_start,
                      const Kokkos::View<const int*, typename ExecSpace::memory_space>& old_face,
                      const Renumber& renumber, const Kokkos::View<const int*, typename ExecSpace::memory_space>& owner,
                      const Kokkos::View<const int*, typename ExecSpace::memory_space>& neighbour, const Others& other,
-                     const Marks& marked, bool all, bool sort) {
+                     const Marks& marked, bool all, bool sort, bool owner_bit) {
     using Memory = typename ExecSpace::memory_space;
     using Const = Kokkos::View<const int*, Memory>;
     using Ints = Kokkos::View<int*, Memory>;
-    using Lists = CellLists<D, Ar, X, Faces, Ints, Const, Marks, Kokkos::View<double*, Memory>,
+    using Lists = CellLists<D, Ar, TanCent, X, Faces, Ints, Const, Marks, Kokkos::View<double*, Memory>,
                             Kokkos::View<double* [D], Kokkos::LayoutRight, Memory>, Renumber>;
     const int n = static_cast<int>(out.volume.extent(0));
-    const Lists lists{x,     box,       geometry, out.start,  out.face,     old_start, old_face, renumber,
-                      owner, neighbour, marked,   out.volume, out.centroid, n,         all};
+    const Lists lists{x,     box,       geometry, out.start,  out.face,     old_start, old_face,  renumber,
+                      owner, neighbour, marked,   out.volume, out.centroid, n,         all,       owner_bit};
 #if defined(KOKKOS_ENABLE_CUDA)
     if constexpr (std::is_same_v<ExecSpace, Kokkos::Cuda>) {
         using Sort = CellSortWarp<Ints, Others, Const, Marks>;
@@ -359,7 +411,7 @@ void sort_and_sum_as(const ExecSpace& exec, const X& x, const exact_predicates::
             });
     Kokkos::parallel_for("tet_mesh::cell_sums", Range(exec, 0, n), KOKKOS_LAMBDA(int i) { lists.sum(i); });
 }
-// The same in the arithmetic `rounded` picks (Rounded, else Fused).
+// The same in the arithmetic `rounded` picks (Rounded, else Fused), dispatching compile-time on tangent_centroids.
 template <int D, class ExecSpace, class X, class Faces, class Others, class Marks, class Renumber>
 void sort_and_sum(const ExecSpace& exec, const X& x, const exact_predicates::BoxN<D>& box, const Faces& geometry,
                   const CellFaces<typename ExecSpace::memory_space, D>& out,
@@ -367,13 +419,24 @@ void sort_and_sum(const ExecSpace& exec, const X& x, const exact_predicates::Box
                   const Kokkos::View<const int*, typename ExecSpace::memory_space>& old_face, const Renumber& renumber,
                   const Kokkos::View<const int*, typename ExecSpace::memory_space>& owner,
                   const Kokkos::View<const int*, typename ExecSpace::memory_space>& neighbour, const Others& other,
-                  const Marks& marked, bool all, bool sort, bool rounded) {
+                  const Marks& marked, bool all, bool sort, bool rounded, bool owner_bit = false) {
+    if constexpr (D == 3 && has_tangent_centroids<Faces>::value) {
+        if (geometry_uses_tangent(geometry)) {
+            if (rounded)
+                sort_and_sum_as<D, Rounded, true>(exec, x, box, geometry, out, old_start, old_face, renumber, owner,
+                                                  neighbour, other, marked, all, sort, owner_bit);
+            else
+                sort_and_sum_as<D, Fused, true>(exec, x, box, geometry, out, old_start, old_face, renumber, owner,
+                                                neighbour, other, marked, all, sort, owner_bit);
+            return;
+        }
+    }
     if (rounded)
-        sort_and_sum_as<D, Rounded>(exec, x, box, geometry, out, old_start, old_face, renumber, owner, neighbour, other,
-                                    marked, all, sort);
+        sort_and_sum_as<D, Rounded, false>(exec, x, box, geometry, out, old_start, old_face, renumber, owner, neighbour,
+                                           other, marked, all, sort, owner_bit);
     else
-        sort_and_sum_as<D, Fused>(exec, x, box, geometry, out, old_start, old_face, renumber, owner, neighbour, other,
-                                  marked, all, sort);
+        sort_and_sum_as<D, Fused, false>(exec, x, box, geometry, out, old_start, old_face, renumber, owner, neighbour,
+                                         other, marked, all, sort, owner_bit);
 }
 
 }  // namespace detail
@@ -417,7 +480,7 @@ void cells(const ExecSpace& exec, const X& x, const exact_predicates::BoxN<D>& b
         });
     detail::sort_and_sum<D>(exec, x, box, geometry, out, {}, {}, Kokkos::View<const int*, Memory>(), owner, neighbour,
                             other, Kokkos::View<const char*, Memory, Kokkos::MemoryTraits<Kokkos::Unmanaged>>(), true,
-                            true, rounded);
+                            true, rounded, bit);
 }
 
 // Bytes of scratch cells_incremental needs after the renumbering table.
@@ -522,7 +585,7 @@ void finish_incremental(const ExecSpace& exec, const X& x, const exact_predicate
             marked(j) = 2;
         });
     sort_and_sum<D>(exec, x, box, geometry, out, old_start, old_face, renumber, owner, neighbour, other,
-                    Kokkos::View<const char*, Memory, Unmanaged>(marked), false, true, rounded);
+                    Kokkos::View<const char*, Memory, Unmanaged>(marked), false, true, rounded, bit);
 }
 
 }  // namespace detail
@@ -539,13 +602,14 @@ void cells_incremental(const ExecSpace& exec, const X& x, const Box& box,
                        const Kokkos::View<const int*, typename ExecSpace::memory_space>& created,
                        const FaceRings<typename ExecSpace::memory_space>& rings, const Faces& geometry,
                        CellFaces<typename ExecSpace::memory_space, 3>& out, char* scratch, bool bit = false,
-                       bool rounded = false) {
+                       bool rounded = false, char* lists_scratch = nullptr) {
     using Range = Kokkos::RangePolicy<ExecSpace>;
     const int n = static_cast<int>(out.volume.extent(0)), faces = static_cast<int>(owner.extent(0));
     const int old_faces = rings.renumbered;
-    // After the renumbering and the dirty list (in the spare pool, update_face_rings).
-    const auto lists = detail::begin_incremental<ExecSpace, 3>(exec, reinterpret_cast<int*>(scratch) + rings.kept_ints,
-                                                               n, old_faces, faces, out);
+    // After the renumbering and the dirty list (in the spare pool, update_face_rings), or in external `lists_scratch`.
+    int* const lists_base = lists_scratch ? reinterpret_cast<int*>(lists_scratch)
+                                          : reinterpret_cast<int*>(scratch) + rings.kept_ints;
+    const auto lists = detail::begin_incremental<ExecSpace, 3>(exec, lists_base, n, old_faces, faces, out);
     const auto marked = lists.marked;
     const auto vertex = mesh.vertex;
     Kokkos::parallel_for(

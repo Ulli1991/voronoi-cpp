@@ -9,6 +9,7 @@
 #include <type_traits>
 #if defined(__CUDA_ARCH__)
 #include <cooperative_groups.h>
+#include <cuda_fp16.h>
 #endif
 #if defined(KOKKOS_ENABLE_CUDA)
 #include <cub/device/device_scan.cuh>
@@ -77,6 +78,105 @@ struct Mesh {
 template <class MemorySpace>
 using FaceRows = Kokkos::View<float* [8], Kokkos::LayoutRight, MemorySpace>;
 
+// IEEE-754 float <-> half conversion (native hardware PTX on CUDA, exact bit-level on host).
+KOKKOS_INLINE_FUNCTION std::uint16_t f32_to_fp16(float x) {
+#if defined(__CUDA_ARCH__)
+    return __half_as_ushort(__float2half_rn(x));
+#else
+    const std::uint32_t b = Kokkos::bit_cast<std::uint32_t>(x);
+    const std::uint32_t sign = (b >> 16) & 0x8000u;
+    const int exp = static_cast<int>((b >> 23) & 0xffu) - 127 + 15;
+    std::uint32_t mant = b & 0x7fffffu;
+    if (exp >= 31) return static_cast<std::uint16_t>(sign | 0x7c00u);
+    if (exp <= 0) {
+        if (exp < -10) return static_cast<std::uint16_t>(sign);
+        mant = (mant | 0x800000u) >> (14 - exp);
+        return static_cast<std::uint16_t>(sign | ((mant + 1u) >> 1));
+    }
+    const std::uint32_t rounded = mant + 0x1000u - 1u + ((mant >> 13) & 1u);
+    return static_cast<std::uint16_t>(sign | ((static_cast<std::uint32_t>(exp) << 10) + (rounded >> 13)));
+#endif
+}
+
+// IEEE-754 half to float conversion (native hardware PTX on CUDA, exact bit-level on host).
+KOKKOS_INLINE_FUNCTION float fp16_to_f32(std::uint16_t h) {
+#if defined(__CUDA_ARCH__)
+    return __half2float(__ushort_as_half(h));
+#else
+    const std::uint32_t sign = static_cast<std::uint32_t>(h & 0x8000u) << 16;
+    std::uint32_t exp = (h >> 10) & 0x1fu;
+    std::uint32_t mant = h & 0x3ffu;
+    if (exp == 0) {
+        if (mant == 0) return Kokkos::bit_cast<float>(sign);
+        exp = 127 - 14;
+        while ((mant & 0x400u) == 0) {
+            mant <<= 1;
+            --exp;
+        }
+        mant &= 0x3ffu;
+        return Kokkos::bit_cast<float>(sign | (exp << 23) | (mant << 13));
+    }
+    if (exp == 31) return Kokkos::bit_cast<float>(sign | 0x7f800000u | (mant << 13));
+    return Kokkos::bit_cast<float>(sign | ((exp + (127 - 15)) << 23) | (mant << 13));
+#endif
+}
+
+// Packs a 3D Voronoi face centroid `c` (relative to owner) as two dimensionless FP16 tangent coordinates in the Duff (2017)
+// branchless ONB of unit normal n = d/|d|, scaled by 1/|d| around midpoint 0.5*d (4 B/face, scale-invariant, never clips).
+KOKKOS_INLINE_FUNCTION std::uint32_t pack_tangent_centroid(const Vec3& d, const Vec3& c) {
+    const double d2 = d.x * d.x + d.y * d.y + d.z * d.z;
+    if (!(d2 > 0.0)) return 0u;
+#if defined(__CUDA_ARCH__)
+    const double inv_dist = rsqrt(d2);
+#else
+    const double inv_dist = 1.0 / Kokkos::sqrt(d2);
+#endif
+    const float nx = static_cast<float>(d.x * inv_dist);
+    const float ny = static_cast<float>(d.y * inv_dist);
+    const float nz = static_cast<float>(d.z * inv_dist);
+    const float s = Kokkos::copysign(1.0f, nz);
+    const float a = -1.0f / (s + nz);
+    const float b = nx * ny * a;
+    const float tx = static_cast<float>((c.x - 0.5 * d.x) * inv_dist);
+    const float ty = static_cast<float>((c.y - 0.5 * d.y) * inv_dist);
+    const float tz = static_cast<float>((c.z - 0.5 * d.z) * inv_dist);
+    const float u = tx * (1.0f + s * nx * nx * a) + ty * (s * b) + tz * (-s * nx);
+    const float v = tx * b + ty * (s + ny * ny * a) + tz * (-ny);
+    return static_cast<std::uint32_t>(f32_to_fp16(u)) | (static_cast<std::uint32_t>(f32_to_fp16(v)) << 16);
+}
+
+// Unpacks a tangent centroid given separation d, |d|, and owner-to-neighbour unit normal n (0 FP64 divs, FP32 Duff ONB).
+KOKKOS_INLINE_FUNCTION Vec3 unpack_tangent_centroid(const Vec3& d, double dist, const Vec3& n, std::uint32_t packed) {
+    const double u = static_cast<double>(fp16_to_f32(static_cast<std::uint16_t>(packed & 0xffffu))) * dist;
+    const double v = static_cast<double>(fp16_to_f32(static_cast<std::uint16_t>(packed >> 16))) * dist;
+    const float nx = static_cast<float>(n.x), ny = static_cast<float>(n.y), nz = static_cast<float>(n.z);
+    const float s = Kokkos::copysign(1.0f, nz);
+    const float a = -1.0f / (s + nz);
+    const float b = nx * ny * a;
+    return Vec3{0.5 * d.x + u * static_cast<double>(1.0f + s * nx * nx * a) + v * static_cast<double>(b),
+                0.5 * d.y + u * static_cast<double>(s * b) + v * static_cast<double>(s + ny * ny * a),
+                0.5 * d.z + u * static_cast<double>(-s * nx) + v * static_cast<double>(-ny)};
+}
+
+// Unpacks a tangent centroid relative to cell i given d_ij = x(other) - x(i) and whether i owns the face (1 rsqrt, 0 FP64 div).
+KOKKOS_INLINE_FUNCTION Vec3 unpack_tangent_centroid_side(const Vec3& d_ij, bool owned, std::uint32_t packed) {
+    const double d2 = d_ij.x * d_ij.x + d_ij.y * d_ij.y + d_ij.z * d_ij.z;
+    if (!(d2 > 0.0)) return Vec3{};
+#if defined(__CUDA_ARCH__)
+    const double inv = rsqrt(d2);
+#else
+    const double inv = 1.0 / Kokkos::sqrt(d2);
+#endif
+    const double dist = d2 * inv;
+    const double sgn = owned ? inv : -inv;
+    return unpack_tangent_centroid(d_ij, dist, Vec3{d_ij.x * sgn, d_ij.y * sgn, d_ij.z * sgn}, packed);
+}
+
+// Unpacks a tangent centroid from owner-to-neighbour separation d alone.
+KOKKOS_INLINE_FUNCTION Vec3 unpack_tangent_centroid(const Vec3& d, std::uint32_t packed) {
+    return unpack_tangent_centroid_side(d, true, packed);
+}
+
 // Face area vectors (owner to neighbour), centroids (relative to the owner) and one cell volume per particle,
 // in D = 2 or 3 dimensions; rows are contiguous (LayoutRight on every backend).
 template <class MemorySpace, int D = 3>
@@ -93,6 +193,8 @@ struct Geometry {
     Kokkos::View<double*, MemorySpace> pyramid;
     // Optional (Layout::scalar_areas): scalar |A_f| per face (8 B/face) instead of 3-vector area (24 B/face); normal is d_oj/|d_oj|.
     Kokkos::View<double*, MemorySpace> area_mag;
+    // Optional (Layout::tangent_centroids): packed FP16[2] tangent centroid offset around 0.5*d (4 B/face).
+    Kokkos::View<std::uint32_t*, MemorySpace> centroid_tan;
 };
 
 // The corners of local edge k: (0,1) (0,2) (0,3) (1,2) (1,3) (2,3).
@@ -1928,9 +2030,9 @@ struct FaceGeometry {
     KOKKOS_INLINE_FUNCTION double face(int f, Vec3& area, Vec3& centroid) const {
         return rounded ? face_as<Rounded>(f, area, centroid) : face_as<Fused>(f, area, centroid);
     }
-    // The same in arithmetic A (Fused or Rounded).
+    // The same in arithmetic A (Fused or Rounded), also returning owner-to-neighbour separation dj.
     template <class A>
-    KOKKOS_INLINE_FUNCTION double face_as(int f, Vec3& area, Vec3& centroid) const {
+    KOKKOS_INLINE_FUNCTION double face_as(int f, Vec3& area, Vec3& centroid, Vec3& dj_out) const {
         const int s = slot.data() ? slot(f) : f;
         const int i = owner(s), j = neighbour(s);
         const int begin = ring_start(s), end = begin + ring_length(s);
@@ -1938,6 +2040,7 @@ struct FaceGeometry {
         const GridPoint q(x, i, box);
         auto vertex = [&](int m) { return from_point(centre, ring(m), q, box.step); };
         const Vec3 dj = snapped_difference<3>(row(x, j) - p, box);
+        dj_out = dj;
         // Fan triangles (first, previous, v): twice the area vector and (previous + v) weighted by the triangle's
         // area projected on dj, divided once per face (idea from Doug Rennehan's plume, commit 6cbb429).
         const Vec3 first = vertex(begin);
@@ -1963,6 +2066,11 @@ struct FaceGeometry {
         centroid =
             weight > 0 ? Vec3{R::mul(sum.x, 1.0 / 3.0), R::mul(sum.y, 1.0 / 3.0), R::mul(sum.z, 1.0 / 3.0)} : first;
         return projected;
+    }
+    template <class A>
+    KOKKOS_INLINE_FUNCTION double face_as(int f, Vec3& area, Vec3& centroid) const {
+        Vec3 dj;
+        return face_as<A>(f, area, centroid, dj);
     }
 };
 
@@ -1990,6 +2098,7 @@ void faces_as(const ExecSpace& exec, const X& x, const Box& box, const Mesh<type
     const bool with_total_vol = !with_volume && vol_dev.extent(0) >= static_cast<std::size_t>(total_vol_stripes * total_vol_stride);
     const bool with_rows = out.rows.extent(0) > 0;
     const bool with_float = out.centroid32.extent(0) > 0;
+    const bool with_tan = out.centroid_tan.extent(0) > 0;
     const bool with_pyramid = out.pyramid.extent(0) > 0;
     const bool with_mag = out.area_mag.extent(0) > 0;
     const auto geometry = face_geometry(x, box, mesh, slot);
@@ -1999,8 +2108,8 @@ void faces_as(const ExecSpace& exec, const X& x, const Box& box, const Mesh<type
     Kokkos::parallel_for(
         "tet_mesh::faces", Kokkos::RangePolicy<ExecSpace, Kokkos::LaunchBounds<128, 6>>(exec, 0, mesh.owner.extent(0)),
         KOKKOS_LAMBDA(int f) {
-            Vec3 area, centroid;
-            const double projected = geometry.template face_as<A>(f, area, centroid);
+            Vec3 area, centroid, dj;
+            const double projected = geometry.template face_as<A>(f, area, centroid, dj);
             if (with_mag) {
                 out.area_mag(f) = Kokkos::sqrt(A::dot(area, area));
             } else {
@@ -2008,7 +2117,9 @@ void faces_as(const ExecSpace& exec, const X& x, const Box& box, const Mesh<type
                 out.area(f, 1) = area.y;
                 out.area(f, 2) = area.z;
             }
-            if (with_float) {
+            if (with_tan) {
+                out.centroid_tan(f) = pack_tangent_centroid(dj, centroid);
+            } else if (with_float) {
                 out.centroid32(f, 0) = static_cast<float>(centroid.x);
                 out.centroid32(f, 1) = static_cast<float>(centroid.y);
                 out.centroid32(f, 2) = static_cast<float>(centroid.z);

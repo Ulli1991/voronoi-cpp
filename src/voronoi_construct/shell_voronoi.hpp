@@ -265,46 +265,36 @@ auto cell_policy(const ExecSpace& exec, int count) {
         return Kokkos::RangePolicy<ExecSpace>(exec, 0, count);
 }
 
-// The per-thread kernel, with cells of type Cell (RoundedCell or
-// ExactCell): the walk (see Stencil), then the face walk that writes the
-// owned faces or rings and integrates the geometry.
-// filtered: the deferred cells, whose walk skips what the cell's Cylinder rules out (#60); otherwise a walk that passes
-// the clip budget stops as deferred. Ar: the arithmetic of rounded cells (Fused; Rounded gives the host's bits on a GPU).
-// Used by: construct_cells, construct_huge.
-template <class Cell, bool filtered = false, class Ar = Fused, class ExecSpace>
-void construct_pass(const ExecSpace& exec, const Grid<typename ExecSpace::memory_space>& grid,
-                    const Stencil<typename ExecSpace::memory_space>& stencil,
-                    const Cells<typename ExecSpace::memory_space>& out, Pass pass,
-                    const Selection<typename ExecSpace::memory_space>& selection) {
-    const int n = grid.n;
-    const ep::Box box = grid.box;
-    const double unit = box.step, half = start_half_width(box);
-    if (n <= 0 || out.status.extent(0) != static_cast<std::size_t>(n))
-        throw std::invalid_argument("shell_voronoi::construct: invalid grid or output size");
-    const auto positions = grid.positions;
-    const bool with_closure = out.closure.extent(0) > 0;
-    const bool with_rings = out.with_rings(), with_faces = !out.without_faces();
+// Whether a cell with prior status `before` should be built in `pass`. Used by: construct_pass.
+KOKKOS_INLINE_FUNCTION bool pass_wants(Pass pass, int before) {
+    const bool overflow = before == vertex_overflow || before == plane_overflow;
+    if ((pass == Pass::failed && (before == ok || before == face_overflow || before == deferred)) ||
+        (pass == Pass::overflowed && !overflow) ||
+        (pass == Pass::uncertain &&
+         (before == ok || before == face_overflow || overflow || before == deferred || before == unclosed)) ||
+        (pass == Pass::deferred && before != deferred))
+        return false;
+    return true;
+}
 
-    Kokkos::parallel_for(
-        "shell_voronoi::construct", cell_policy(exec, selection.count(n)), KOKKOS_LAMBDA(int i) {
+// One cell's clipping walk and face/ring emission into `cell` (stack on host, global scratch on GPU -> 0 B stack).
+template <class Cell, bool filtered, class Ar, class ExecSpace>
+KOKKOS_INLINE_FUNCTION void construct_one(int i, Cell& cell,
+                                          const Grid<typename ExecSpace::memory_space>& grid,
+                                          const Stencil<typename ExecSpace::memory_space>& stencil,
+                                          const Cells<typename ExecSpace::memory_space>& out,
+                                          const Selection<typename ExecSpace::memory_space>& selection,
+                                          const ep::Box& box, double unit, double half,
+                                          bool with_closure, bool with_rings, bool with_faces) {
+            const int n = grid.n;
+            const auto positions = grid.positions;
             const int t = selection.slot(i);
             const int id = grid.order(t);
-            const int before = out.status(id);
-            // A full pool stays full: those cells wait for a bigger one.
-            const bool overflow = before == vertex_overflow || before == plane_overflow;
-            if ((pass == Pass::failed && (before == ok || before == face_overflow || before == deferred)) ||
-                (pass == Pass::overflowed && !overflow) ||
-                (pass == Pass::uncertain &&
-                 (before == ok || before == face_overflow || overflow || before == deferred || before == unclosed)) ||
-                (pass == Pass::deferred && before != deferred))
-                return;
             const Vec3 p{positions(t, 0), positions(t, 1), positions(t, 2)};
             ep::i64 self[3] = {0, 0, 0};
             if (Cell::exact)
                 for (int k = 0; k < 3; ++k) self[k] = ep::snap(positions(t, k), box, k);
 
-            Held<Cell> holder;
-            Cell& cell = holder.cell;
             start_cube(cell, half, unit, n);
 #if defined(VORONOI_VERTEX64)
             if constexpr (!Cell::exact) {
@@ -564,7 +554,71 @@ void construct_pass(const ExecSpace& exec, const Grid<typename ExecSpace::memory
                 vertex64::write(id, cell.v64, Kokkos::sqrt(cell.radius2));
             }
 #endif
-        });
+}
+
+// The per-thread kernel, with cells of type Cell (RoundedCell or ExactCell): stack-allocated on host, global worker
+// scratch on GPU (0 B per-thread local stack so CUDA never reserves GBs of persistent thread stack).
+// Used by: construct_cells, construct_huge, finish_failed.
+template <class Cell, bool filtered = false, class Ar = Fused, class ExecSpace>
+void construct_pass(const ExecSpace& exec, const Grid<typename ExecSpace::memory_space>& grid,
+                    const Stencil<typename ExecSpace::memory_space>& stencil,
+                    const Cells<typename ExecSpace::memory_space>& out, Pass pass,
+                    const Selection<typename ExecSpace::memory_space>& selection) {
+    using Memory = typename ExecSpace::memory_space;
+    const int n = grid.n;
+    const ep::Box box = grid.box;
+    const double unit = box.step, half = start_half_width(box);
+    if (n <= 0 || out.status.extent(0) != static_cast<std::size_t>(n))
+        throw std::invalid_argument("shell_voronoi::construct: invalid grid or output size");
+    const bool with_closure = out.closure.extent(0) > 0;
+    const bool with_rings = out.with_rings(), with_faces = !out.without_faces();
+    const int total = selection.count(n);
+    if (total <= 0) return;
+
+    if constexpr (Kokkos::SpaceAccessibility<Kokkos::HostSpace, Memory>::accessible) {
+        Kokkos::parallel_for(
+            "shell_voronoi::construct", cell_policy(exec, total), KOKKOS_LAMBDA(int i) {
+                if (!pass_wants(pass, out.status(grid.order(selection.slot(i))))) return;
+                Held<Cell> holder;
+                construct_one<Cell, filtered, Ar, ExecSpace>(i, holder.cell, grid, stencil, out, selection, box, unit,
+                                                             half, with_closure, with_rings, with_faces);
+            });
+    } else {
+        const bool all_pass = (pass == Pass::all);
+        int active = total;
+        Kokkos::View<int*, Memory> active_idx;
+        if (!all_pass) {
+            active = 0;
+            Kokkos::parallel_reduce(
+                "shell_voronoi::count_pass", Kokkos::RangePolicy<ExecSpace>(exec, 0, total),
+                KOKKOS_LAMBDA(int i, int& sum) {
+                    sum += pass_wants(pass, out.status(grid.order(selection.slot(i)))) ? 1 : 0;
+                },
+                active);
+            if (active == 0) return;
+            active_idx = Kokkos::View<int*, Memory>(
+                Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("shell_active_idx")), active);
+            Kokkos::View<int, Memory> cursor(Kokkos::view_alloc(exec, "shell_active_cursor"));
+            Kokkos::parallel_for(
+                "shell_voronoi::compact_pass", Kokkos::RangePolicy<ExecSpace>(exec, 0, total), KOKKOS_LAMBDA(int i) {
+                    if (pass_wants(pass, out.status(grid.order(selection.slot(i)))))
+                        active_idx(Kokkos::atomic_fetch_inc(&cursor())) = i;
+                });
+        }
+        const int workers = Kokkos::min(active, 4096);
+        Kokkos::View<Cell*, Memory> scratch(
+            Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("shell_cell_scratch")), workers);
+        Kokkos::parallel_for(
+            "shell_voronoi::construct", Kokkos::RangePolicy<ExecSpace>(exec, 0, workers), KOKKOS_LAMBDA(int w) {
+                Cell& cell = scratch(w);
+                for (int idx = w; idx < active; idx += workers) {
+                    const int i = all_pass ? idx : active_idx(idx);
+                    construct_one<Cell, filtered, Ar, ExecSpace>(i, cell, grid, stencil, out, selection, box, unit,
+                                                                 half, with_closure, with_rings, with_faces);
+                }
+            });
+        exec.fence();
+    }
 }
 
 // A host copy of view `from`, of type To (the host's layout); an empty view
@@ -788,16 +842,30 @@ template <class Ar = Fused, class ExecSpace>
 void finish_failed(const ExecSpace& exec, const Grid<typename ExecSpace::memory_space>& grid,
                    const Stencil<typename ExecSpace::memory_space>& stencil,
                    const Cells<typename ExecSpace::memory_space>& out) {
-    construct_pass<RoundedCell<max_planes, max_vertices>, false, Ar>(exec, grid, stencil, out, Pass::uncertain, {});
     const auto status = out.status;
-    int count = 0;
+    long long counts = 0;  // low 32: uncertain; high 32: overflowed | deferred
     Kokkos::parallel_reduce(
-        "shell_voronoi::count_overflows", Kokkos::RangePolicy<ExecSpace>(exec, 0, grid.n),
-        KOKKOS_LAMBDA(int i, int& sum) {
-            sum += status(i) == vertex_overflow || status(i) == plane_overflow || status(i) == deferred;
+        "shell_voronoi::count_warp_failed", Kokkos::RangePolicy<ExecSpace>(exec, 0, grid.n),
+        KOKKOS_LAMBDA(int i, long long& sum) {
+            const int s = status(i);
+            const bool ov = (s == vertex_overflow || s == plane_overflow || s == deferred);
+            const bool unc = (s != ok && s != face_overflow && !ov && s != unclosed);
+            sum += static_cast<long long>(unc) + (static_cast<long long>(ov) << 32);
         },
-        count);
-    if (count == 0) return;
+        counts);
+    if ((counts & 0xffffffffLL) > 0) {
+        construct_pass<RoundedCell<max_planes, max_vertices>, false, Ar>(exec, grid, stencil, out, Pass::uncertain, {});
+        int count = 0;
+        Kokkos::parallel_reduce(
+            "shell_voronoi::count_overflows", Kokkos::RangePolicy<ExecSpace>(exec, 0, grid.n),
+            KOKKOS_LAMBDA(int i, int& sum) {
+                sum += status(i) == vertex_overflow || status(i) == plane_overflow || status(i) == deferred;
+            },
+            count);
+        if (count == 0) return;
+    } else if ((counts >> 32) == 0) {
+        return;
+    }
     construct_pass<RoundedCell<big_planes, big_vertices>, false, Ar>(exec, grid, stencil, out, Pass::overflowed, {});
     construct_pass<RoundedCell<big_planes, big_vertices>, true, Ar>(exec, grid, stencil, out, Pass::deferred, {});
 }
