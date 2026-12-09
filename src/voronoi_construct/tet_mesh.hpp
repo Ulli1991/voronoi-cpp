@@ -91,6 +91,8 @@ struct Geometry {
     // Optional (3D): |A . d| per face, d between the generators: 2D times the volume of either cell's pyramid over it
     // (-d is exact, so both cells' sums read it). Lets update_cells skip the area and, for the owner, the positions.
     Kokkos::View<double*, MemorySpace> pyramid;
+    // Optional (Layout::scalar_areas): scalar |A_f| per face (8 B/face) instead of 3-vector area (24 B/face); normal is d_oj/|d_oj|.
+    Kokkos::View<double*, MemorySpace> area_mag;
 };
 
 // The corners of local edge k: (0,1) (0,2) (0,3) (1,2) (1,3) (2,3).
@@ -1989,6 +1991,7 @@ void faces_as(const ExecSpace& exec, const X& x, const Box& box, const Mesh<type
     const bool with_rows = out.rows.extent(0) > 0;
     const bool with_float = out.centroid32.extent(0) > 0;
     const bool with_pyramid = out.pyramid.extent(0) > 0;
+    const bool with_mag = out.area_mag.extent(0) > 0;
     const auto geometry = face_geometry(x, box, mesh, slot);
     if (with_volume) Kokkos::deep_copy(exec, out.volume, 0.0);
     if (with_total_vol) Kokkos::deep_copy(exec, vol_dev, 0.0);
@@ -1998,9 +2001,13 @@ void faces_as(const ExecSpace& exec, const X& x, const Box& box, const Mesh<type
         KOKKOS_LAMBDA(int f) {
             Vec3 area, centroid;
             const double projected = geometry.template face_as<A>(f, area, centroid);
-            out.area(f, 0) = area.x;
-            out.area(f, 1) = area.y;
-            out.area(f, 2) = area.z;
+            if (with_mag) {
+                out.area_mag(f) = Kokkos::sqrt(A::dot(area, area));
+            } else {
+                out.area(f, 0) = area.x;
+                out.area(f, 1) = area.y;
+                out.area(f, 2) = area.z;
+            }
             if (with_float) {
                 out.centroid32(f, 0) = static_cast<float>(centroid.x);
                 out.centroid32(f, 1) = static_cast<float>(centroid.y);

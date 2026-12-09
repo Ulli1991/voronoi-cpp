@@ -59,6 +59,24 @@ inline void keep_cuda_mempool(const ExecSpace& exec) {
 #endif
 }
 
+// Trims unused cached slabs from `exec`'s CUDA default mempool (called after rebuild frees its ~20 GB temporaries).
+// Safe no-op on non-CUDA execution spaces. Used by: Mesh<3>::rebuild.
+template <class ExecSpace>
+inline void trim_cuda_mempool(const ExecSpace& exec) {
+#if defined(KOKKOS_ENABLE_CUDA)
+    if constexpr (std::is_same_v<ExecSpace, Kokkos::Cuda>) {
+        exec.fence();
+        const int device = exec.cuda_device();
+        if (device >= 0 && device < 64) {
+            cudaMemPool_t pool{};
+            if (cudaDeviceGetDefaultMemPool(&pool, device) == cudaSuccess) cudaMemPoolTrimTo(pool, 0);
+        }
+    }
+#else
+    (void)exec;
+#endif
+}
+
 // Stage 1, snap: positions = x quantised to the grid (whole grid steps), so all later tests are exact; with a `point`
 // of n rows, also its whole grid steps in the same pass (#69): quantising k * step gives k back (ep::snap), so point
 // equals what a pass of ep::snap over the positions would write. A thread per coordinate, the padding column too
@@ -235,6 +253,8 @@ struct Layout {
     // Face centroids stored as float (12 B a face, face_centroid32()), not double; areas stay double, so cells close
     // as before; cell centroids are summed from the float rows. 3D, stored faces.
     bool float_centroids = false;
+    // Scalar |A_f| (8 B/face, area_magnitude()) instead of 3-vector area (24 B/face); normal is (x_j - x_o)/|x_j - x_o|.
+    bool scalar_areas = false;
     // The geometry (faces, cell sums, the volume check) and the clipping's per-thread kernel round every operation on
     // its own (tet_mesh::Rounded): a GPU gives the host's bits, at some cost in the step (TESTING.md, "Bits across
     // backends"). Off: written arithmetic, which nvcc fuses (the fastest). voronoi::Engine turns it on for hybrid.
@@ -407,6 +427,7 @@ public:
                 throw std::runtime_error(why);
             }
         }
+        detail::trim_cuda_mempool(exec_);
         // Capacities: 1/32 more tetrahedra and faces than the starting mesh (ring pools 1/4 more); repair grows them.
         const int tets = static_cast<int>(tets_.vertex.extent(0));
         const int faces = static_cast<int>(tets_.owner.extent(0)) + static_cast<int>(tets_.owner.extent(0)) / 32;
@@ -420,12 +441,14 @@ public:
         using Areas = typename tet_mesh::Geometry<Memory>::Areas;
         const int stored = stores_faces() ? faces : 0;
         const int halves = layout_.float_centroids ? stored : 0;
-        geometry_ = {Areas("face_area", stored),
+        const int scalar_a = layout_.scalar_areas ? stored : 0;
+        geometry_ = {Areas("face_area", stored - scalar_a),
                      Areas("face_centroid", stored - halves),
                      View<double*>("cell_volume", n_),
                      tet_mesh::FaceRows<Memory>("face_rows", float_rows ? faces : 0),
                      typename tet_mesh::Geometry<Memory>::Centroids32("face_centroid32", halves),
-                     View<double*>()};  // borrowed by geometry(), see borrow_pyramid
+                     View<double*>(),
+                     View<double*>("face_area_mag", scalar_a)};
         cells_ = {View<int*>("cell_face_start", n_ + 1),
                   View<int*>("cell_face", 0),
                   View<int*>("cell_face_cursor", n_),
@@ -444,6 +467,7 @@ public:
             forget();
             throw std::runtime_error(why);
         }
+        detail::trim_cuda_mempool(exec_);
         return report;
     }
 
@@ -622,8 +646,11 @@ public:
     void for_each_face(const Visit& visit, const std::string& label = "voronoi::for_each_face") const {
         const auto owner = face_owner_, neighbour = face_neighbour_;
         const auto area = geometry_.area, centroid = geometry_.centroid;
+        const auto area_mag = geometry_.area_mag;
         const auto centroid32 = geometry_.centroid32;
-        const bool rows = faces_stored_ || !built(), half = centroid32.extent(0) > 0;
+        const auto pos = positions_;
+        const ep::Box box = box_;
+        const bool rows = faces_stored_ || !built(), half = centroid32.extent(0) > 0, scalar_a = area_mag.extent(0) > 0;
         const auto ring = face_geometry();
         Kokkos::parallel_for(
             label, Kokkos::RangePolicy<ExecSpace>(exec_, 0, faces()), KOKKOS_LAMBDA(int f) {
@@ -631,7 +658,16 @@ public:
                 if (!rows) {
                     ring.face(f, a, c);
                 } else {
-                    a = {area(f, 0), area(f, 1), area(f, 2)};
+                    if (scalar_a) {
+                        const int o = owner(f), j = neighbour(f);
+                        const tet_mesh::Vec3 d = tet_mesh::snapped_difference<3>(
+                            tet_mesh::row<3>(pos, j) - tet_mesh::row<3>(pos, o), box);
+                        const double d2 = d.x * d.x + d.y * d.y + d.z * d.z;
+                        const double sc = d2 > 0.0 ? area_mag(f) / Kokkos::sqrt(d2) : 0.0;
+                        a = {d.x * sc, d.y * sc, d.z * sc};
+                    } else {
+                        a = {area(f, 0), area(f, 1), area(f, 2)};
+                    }
                     c = half ? tet_mesh::Vec3{centroid32(f, 0), centroid32(f, 1), centroid32(f, 2)}
                              : tet_mesh::Vec3{centroid(f, 0), centroid(f, 1), centroid(f, 2)};
                 }
@@ -654,6 +690,11 @@ public:
     Rows area() const {
         store_faces();
         return geometry_.area;
+    }
+    // Layout::scalar_areas: scalar |A_f| (8 B/face); area() is then empty and normal is (x_j - x_o)/|x_j - x_o|.
+    View<const double*> area_magnitude() const {
+        store_faces();
+        return geometry_.area_mag;
     }
     Rows face_centroid() const {
         store_faces();
@@ -749,8 +790,12 @@ private:
         if (!built()) return;
         if (faces_stored_ && (!need_volume || volumes_stored_ || cells_current_)) return;
         const int count = faces();
-        if (count > static_cast<int>(geometry_.area.extent(0))) {
-            Kokkos::realloc(Kokkos::WithoutInitializing, geometry_.area, count + count / 32);
+        const int cap = static_cast<int>(layout_.scalar_areas ? geometry_.area_mag.extent(0) : geometry_.area.extent(0));
+        if (count > cap) {
+            if (layout_.scalar_areas)
+                Kokkos::realloc(Kokkos::WithoutInitializing, geometry_.area_mag, count + count / 32);
+            else
+                Kokkos::realloc(Kokkos::WithoutInitializing, geometry_.area, count + count / 32);
             if (layout_.float_centroids)
                 Kokkos::realloc(Kokkos::WithoutInitializing, geometry_.centroid32, count + count / 32);
             else

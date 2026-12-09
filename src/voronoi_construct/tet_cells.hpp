@@ -101,6 +101,21 @@ KOKKOS_INLINE_FUNCTION double pyramid(const X& x, const exact_predicates::BoxN<D
     if (j < i) c = Ar::add(c, d);
     return Kokkos::abs(Ar::dot(A, d));
 }
+// Overload for stored Geometry: handles Layout::scalar_areas (area_mag) without reading 3-vector area.
+template <int D, class Ar, class X, class Memory>
+KOKKOS_INLINE_FUNCTION double pyramid(const X& x, const exact_predicates::BoxN<D>& box, const Geometry<Memory, D>& g,
+                                      int i, int j, int f, VecN<D>& c) {
+    const VecN<D> d = snapped_difference<D>(row<D>(x, j) - row<D>(x, i), box);
+    if (g.area_mag.extent(0) > 0) {
+        c = g.centroid32.extent(0) > 0 ? row<D>(g.centroid32, f) : row<D>(g.centroid, f);
+        if (j < i) c = Ar::add(c, d);
+        return g.area_mag(f) * Kokkos::sqrt(Ar::dot(d, d));
+    }
+    VecN<D> A;
+    face_of<Ar>(g, f, A, c);
+    if (j < i) c = Ar::add(c, d);
+    return Kokkos::abs(Ar::dot(A, d));
+}
 
 // Cell i's pyramid over face f from Geometry::pyramid, when stored: the same bits as pyramid() (the other particle is
 // the owner unless i is, as the owner is the lower id), without reading the area or, for the owner, any position.
