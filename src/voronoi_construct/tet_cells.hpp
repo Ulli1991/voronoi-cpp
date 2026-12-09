@@ -16,6 +16,7 @@ struct CellFaces {
     Kokkos::View<double*, MemorySpace> volume;
     Kokkos::View<double* [D], Kokkos::LayoutRight, MemorySpace> centroid;
     Kokkos::View<char*, MemorySpace> scan_temp;  // CUB's temporary storage of scan_starts
+    mutable Kokkos::View<int, MemorySpace> sort_count;  // compacted count of marked==2 cells for CellSortWarp
 };
 
 // start[0, n] := its exclusive prefix sum, in place (counts in start(0..n-1), start(n) = 0 on entry): CUB's scan on CUDA
@@ -188,16 +189,18 @@ struct CellLists {
 template <class Ints, class Others, class Const, class Marks>
 struct CellSortWarp {
     static constexpr int warps = 4;  // cells per block
-    Ints start, face;
+    Ints start, face, list;
     Others other;
     Const owner, neighbour;
     Marks marked;
     int n;
-    bool all;
+    bool all, use_list;
 
     KOKKOS_FUNCTION void operator()(const typename Kokkos::TeamPolicy<Kokkos::Cuda>::member_type& member) const {
-        const int i = member.league_rank() * warps + member.team_rank();
-        if (i >= n || !(all || marked(i) == 2)) return;
+        const int idx = member.league_rank() * warps + member.team_rank();
+        if (idx >= n) return;
+        const int i = use_list ? list(idx) : idx;
+        if (!use_list && !(all || marked(i) == 2)) return;
 #if defined(__CUDA_ARCH__)
         const int begin = start(i), end = start(i + 1);
         constexpr unsigned everyone = 0xffffffffu;
@@ -290,11 +293,32 @@ void sort_and_sum_as(const ExecSpace& exec, const X& x, const exact_predicates::
     if constexpr (std::is_same_v<ExecSpace, Kokkos::Cuda>) {
         using Sort = CellSortWarp<Ints, Others, Const, Marks>;
         using Sums = CellSumsWarp<Lists, D>;
-        if (sort)
-            Kokkos::parallel_for(
-                "tet_mesh::cell_sort",
-                Kokkos::TeamPolicy<ExecSpace>(exec, (n + Sort::warps - 1) / Sort::warps, Sort::warps, 32),
-                Sort{out.start, out.face, other, owner, neighbour, marked, n, all});
+        if (sort) {
+            if (!all && out.cursor.extent(0) >= static_cast<std::size_t>(n)) {
+                if (!out.sort_count.data())
+                    out.sort_count = Kokkos::View<int, Memory>(Kokkos::view_alloc(exec, "cell_sort_count"));
+                const auto cnt = out.sort_count;
+                Kokkos::deep_copy(exec, cnt, 0);
+                const auto list = out.cursor;
+                Kokkos::parallel_for(
+                    "tet_mesh::sort_compact", Kokkos::RangePolicy<ExecSpace>(exec, 0, n), KOKKOS_LAMBDA(int i) {
+                        if (marked(i) == 2) list(Kokkos::atomic_fetch_add(cnt.data(), 1)) = i;
+                    });
+                int n_sort = 0;
+                Kokkos::deep_copy(exec, n_sort, cnt);
+                exec.fence();
+                if (n_sort > 0)
+                    Kokkos::parallel_for(
+                        "tet_mesh::cell_sort",
+                        Kokkos::TeamPolicy<ExecSpace>(exec, (n_sort + Sort::warps - 1) / Sort::warps, Sort::warps, 32),
+                        Sort{out.start, out.face, list, other, owner, neighbour, marked, n_sort, false, true});
+            } else {
+                Kokkos::parallel_for(
+                    "tet_mesh::cell_sort",
+                    Kokkos::TeamPolicy<ExecSpace>(exec, (n + Sort::warps - 1) / Sort::warps, Sort::warps, 32),
+                    Sort{out.start, out.face, out.cursor, other, owner, neighbour, marked, n, all, false});
+            }
+        }
         Kokkos::parallel_for("tet_mesh::cell_sums",
                              Kokkos::TeamPolicy<ExecSpace>(exec, (n + Sums::block - 1) / Sums::block, Sums::warps, 32),
                              Sums{lists});

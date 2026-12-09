@@ -1517,11 +1517,17 @@ int update_face_rings(const ExecSpace& exec, Mesh<typename ExecSpace::memory_spa
             const auto& pool = rings.pool[rings.in_use];
             const std::size_t tail = rings.tail_pinned_ints;
             if (tail > 0) {
-                if (spare.extent(0) < static_cast<std::size_t>(entries) + tail)
-                    Kokkos::realloc(Kokkos::WithoutInitializing, spare,
-                                    static_cast<std::size_t>(entries) + entries / 4 + tail);
-                Kokkos::deep_copy(exec, Kokkos::subview(spare, std::make_pair(spare.extent(0) - tail, spare.extent(0))),
-                                  Kokkos::subview(pool, std::make_pair(pool.extent(0) - tail, pool.extent(0))));
+                // Keep the smaller pool as active rings and the larger pool (holding pinned `tail` untouched!) as spare.
+                if (spare.extent(0) < static_cast<std::size_t>(entries) + entries / 4) {
+                    using Pool = std::decay_t<decltype(spare)>;
+                    spare = Pool();
+                    spare = Pool(Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("face_rings_pool")),
+                                 std::min<std::size_t>(static_cast<std::size_t>(entries) + entries / 4,
+                                                       pool.extent(0) > tail ? pool.extent(0) - tail : static_cast<std::size_t>(entries)));
+                }
+                Kokkos::deep_copy(exec, Kokkos::subview(spare, std::make_pair(std::size_t(0), static_cast<std::size_t>(entries))),
+                                  Kokkos::subview(pool, std::make_pair(std::size_t(0), static_cast<std::size_t>(entries))));
+                rings.in_use = 1 - rings.in_use;
             } else if (spare.extent(0) < pool.extent(0)) {
                 if (static_cast<std::size_t>(entries) + entries / 4 > spare.extent(0))
                     Kokkos::realloc(Kokkos::WithoutInitializing, spare,
@@ -1654,6 +1660,30 @@ KOKKOS_INLINE_FUNCTION Vec3 circumcentre(const X& x, const Box& box, const int* 
 
 namespace R = rounded;
 
+// Offsets d[k] = x(v[k + 1]) - x(v[0]) (nearest images) of corners v, in whole grid steps, from int4 exact_predicates::Points (0-ULP exact on snapped points).
+template <class MemorySpace>
+KOKKOS_INLINE_FUNCTION void rounded_offsets_int(const exact_predicates::Points<MemorySpace, 3>& pt, const Box& box, const int* v, Vec3* d) {
+    int p0[3];
+#if defined(__CUDA_ARCH__)
+    const int4 r0 = __ldg(reinterpret_cast<const int4*>(&pt.view(v[0], 0)));
+    p0[0] = r0.x; p0[1] = r0.y; p0[2] = r0.z;
+#else
+    for (int a = 0; a < 3; ++a) p0[a] = pt(v[0], a);
+#endif
+    for (int k = 0; k < 3; ++k) {
+        int pk[3];
+#if defined(__CUDA_ARCH__)
+        const int4 rk = __ldg(reinterpret_cast<const int4*>(&pt.view(v[k + 1], 0)));
+        pk[0] = rk.x; pk[1] = rk.y; pk[2] = rk.z;
+#else
+        for (int a = 0; a < 3; ++a) pk[a] = pt(v[k + 1], a);
+#endif
+        d[k] = {static_cast<double>(exact_predicates::delta(p0[0], pk[0], box.period[0])),
+                static_cast<double>(exact_predicates::delta(p0[1], pk[1], box.period[1])),
+                static_cast<double>(exact_predicates::delta(p0[2], pk[2], box.period[2]))};
+    }
+}
+
 // Offsets d[k] = x(v[k + 1]) - x(v[0]) (nearest images) of corners v, in whole grid steps.
 template <class X>
 KOKKOS_INLINE_FUNCTION void rounded_offsets(const X& x, const Box& box, const int* v, Vec3* d) {
@@ -1712,6 +1742,34 @@ KOKKOS_INLINE_FUNCTION CentreRow store_centre(const X& x, const Box& box, int v0
     return row;
 }
 
+// Same as store_centre, reading exact integer grid steps from ep::Points (no nearbyint, streaming store on CUDA).
+template <class MemorySpace, class Centre>
+KOKKOS_INLINE_FUNCTION CentreRow store_centre_int(const exact_predicates::Points<MemorySpace, 3>& pt, const Box& box, int v0, Vec3 c,
+                                                  const Centre& centre, int t) {
+    const double g[3] = {c.x, c.y, c.z};
+    int p0[3];
+#if defined(__CUDA_ARCH__)
+    const int4 r0 = __ldg(reinterpret_cast<const int4*>(&pt.view(v0, 0)));
+    p0[0] = r0.x; p0[1] = r0.y; p0[2] = r0.z;
+#else
+    for (int a = 0; a < 3; ++a) p0[a] = pt(v0, a);
+#endif
+    CentreRow row;
+    for (int a = 0; a < 3; ++a) {
+        const double k = static_cast<double>(p0[a]), period = static_cast<double>(box.period[a]);
+        double at = R::add(k, g[a]);
+        if (!(at >= 0 && at < period)) {
+            const double n = Kokkos::floor(at / period);
+            at = R::add(R::sub(k, R::mul(n, period)), g[a]);
+            if (at >= period) at = R::add(R::sub(k, R::mul(n + 1, period)), g[a]);
+        }
+        row.c[a] = at;
+        centre(t, a) = at;
+    }
+    row.c[3] = R::mul(R::mul(R::dot(c, c), box.step), box.step);
+    return row;
+}
+
 // Whole grid steps k and periods of a point, for from_point. Used by: faces, tet_repair::move_screened.
 struct GridPoint {
     double k[3], period[3];
@@ -1721,6 +1779,18 @@ struct GridPoint {
             k[a] = Kokkos::nearbyint(x(i, a) * box.per_step);
             period[a] = static_cast<double>(box.period[a]);
         }
+    }
+    template <class MemorySpace>
+    KOKKOS_INLINE_FUNCTION GridPoint(const exact_predicates::Points<MemorySpace, 3>& pt, int i, const Box& box) {
+#if defined(__CUDA_ARCH__)
+        const int4 r = __ldg(reinterpret_cast<const int4*>(&pt.view(i, 0)));
+        k[0] = static_cast<double>(r.x);
+        k[1] = static_cast<double>(r.y);
+        k[2] = static_cast<double>(r.z);
+#else
+        for (int a = 0; a < 3; ++a) k[a] = static_cast<double>(pt(i, a));
+#endif
+        for (int a = 0; a < 3; ++a) period[a] = static_cast<double>(box.period[a]);
     }
 };
 
@@ -1868,18 +1938,26 @@ FaceGeometry<MemorySpace, X> face_geometry(const X& x, const Box& box, const Mes
 }
 
 // 2. Face area vectors (owner to neighbour), centroids (relative to the owner) and, if out.volume is allocated,
-// cell volumes (summed by atomics), one thread per owned face; face f is slot `slot(f)` of the mesh's faces if given.
+// Padded stripe layout for lock-free device total-volume reduction in faces_as (128 B cache line per stripe).
+inline constexpr int total_vol_stripes = 1024;
+inline constexpr int total_vol_stride = 16;
+
+// Every Voronoi face's oriented area vector, centroid relative to the owner, and (if out.volume is non-empty) per-cell
+// volumes; if out.volume is empty and vol_dev has >= total_vol_stripes*total_vol_stride entries, sums total volume.
 // Used by: Mesh<3>::geometry and the stored faces of Mesh<3> (area(), face_centroid()), after update_face_rings.
 template <class A, class ExecSpace, class X>
 void faces_as(const ExecSpace& exec, const X& x, const Box& box, const Mesh<typename ExecSpace::memory_space>& mesh,
               const Geometry<typename ExecSpace::memory_space>& out,
-              const Kokkos::View<const int*, typename ExecSpace::memory_space>& slot) {
+              const Kokkos::View<const int*, typename ExecSpace::memory_space>& slot,
+              const Kokkos::View<double*, typename ExecSpace::memory_space>& vol_dev = {}) {
     const bool with_volume = out.volume.extent(0) > 0;
+    const bool with_total_vol = !with_volume && vol_dev.extent(0) >= static_cast<std::size_t>(total_vol_stripes * total_vol_stride);
     const bool with_rows = out.rows.extent(0) > 0;
     const bool with_float = out.centroid32.extent(0) > 0;
     const bool with_pyramid = out.pyramid.extent(0) > 0;
     const auto geometry = face_geometry(x, box, mesh, slot);
     if (with_volume) Kokkos::deep_copy(exec, out.volume, 0.0);
+    if (with_total_vol) Kokkos::deep_copy(exec, vol_dev, 0.0);
     // At most 80 registers (78 unbounded): 6 blocks of 128 per SM, 7 % faster on the A100; 64 registers spill.
     Kokkos::parallel_for(
         "tet_mesh::faces", Kokkos::RangePolicy<ExecSpace, Kokkos::LaunchBounds<128, 6>>(exec, 0, mesh.owner.extent(0)),
@@ -1899,6 +1977,24 @@ void faces_as(const ExecSpace& exec, const X& x, const Box& box, const Mesh<type
                 out.centroid(f, 2) = centroid.z;
             }
             if (with_pyramid) out.pyramid(f) = Kokkos::abs(projected);
+            if (with_total_vol) {
+                double vsum = A::mul(projected, 1.0 / 3.0);
+#if defined(__CUDA_ARCH__)
+                const int stripe = (static_cast<int>(blockIdx.x) & (total_vol_stripes - 1)) * total_vol_stride;
+                const unsigned mask = __activemask();
+                if (mask == 0xffffffffu) {
+                    for (int off = 16; off > 0; off >>= 1) vsum += __shfl_down_sync(mask, vsum, off);
+                    unsigned lane = 0;
+                    asm("mov.u32 %0, %%laneid;" : "=r"(lane));
+                    if (lane == 0) atomicAdd(&vol_dev(stripe), vsum);
+                } else {
+                    atomicAdd(&vol_dev(stripe), vsum);
+                }
+#else
+                const int stripe = (f & (total_vol_stripes - 1)) * total_vol_stride;
+                Kokkos::atomic_add(&vol_dev(stripe), vsum);
+#endif
+            }
             if (!with_rows && !with_volume) return;
             const int s = geometry.slot.data() ? geometry.slot(f) : f;
             const int i = mesh.owner(s), j = mesh.neighbour(s);
@@ -1918,11 +2014,12 @@ void faces_as(const ExecSpace& exec, const X& x, const Box& box, const Mesh<type
 template <class ExecSpace, class X>
 void faces(const ExecSpace& exec, const X& x, const Box& box, const Mesh<typename ExecSpace::memory_space>& mesh,
            const Geometry<typename ExecSpace::memory_space>& out,
-           const Kokkos::View<const int*, typename ExecSpace::memory_space>& slot = {}, bool rounded = false) {
+           const Kokkos::View<const int*, typename ExecSpace::memory_space>& slot = {}, bool rounded = false,
+           const Kokkos::View<double*, typename ExecSpace::memory_space>& vol_dev = {}) {
     if (rounded)
-        faces_as<Rounded>(exec, x, box, mesh, out, slot);
+        faces_as<Rounded>(exec, x, box, mesh, out, slot, vol_dev);
     else
-        faces_as<Fused>(exec, x, box, mesh, out, slot);
+        faces_as<Fused>(exec, x, box, mesh, out, slot, vol_dev);
 }
 
 // What the checks of an update need without the faces: the live tetrahedra of the first `count` slots, the sum of

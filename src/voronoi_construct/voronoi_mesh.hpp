@@ -83,6 +83,16 @@ void snap_positions(const ExecSpace& exec, const X& x, const ep::Box& box,
         });
 }
 
+// Counts live tetrahedra in the first `count` slots. Used by: Mesh::geometry when total volume came from faces().
+template <class ExecSpace, class Alive>
+int count_live(const ExecSpace& exec, const Alive& alive, int count) {
+    int live = 0;
+    Kokkos::parallel_reduce(
+        "voronoi::count_live", Kokkos::RangePolicy<ExecSpace>(exec, 0, count),
+        KOKKOS_LAMBDA(int i, int& tets) { tets += alive(i) != 0; }, live);
+    return live;
+}
+
 // The sum of the cell volumes, and the live tetrahedra of the first `count` slots (count >= cells).
 // Used by: Mesh::geometry, for the checks that the mesh fills the box once and numbers each edge once.
 template <class ExecSpace, class Volume, class Alive>
@@ -417,6 +427,7 @@ public:
                   View<int*>("cell_face_cursor", n_),
                   geometry_.volume,
                   Areas("cell_centroid", n_),
+                  {},
                   {}};
         lap(timer, timings, &Timings::build);
         if (layout_.at_build) resort(timings);
@@ -655,7 +666,7 @@ public:
     // centroids (relative to the generator) and the faces of cell i,
     // cell_face(cell_face_start(i)) .. cell_face(cell_face_start(i + 1) - 1).
     View<const double*> volume() const {
-        if (!cells_current_) store_faces();
+        if (!cells_current_ && !volumes_stored_) store_faces(true);
         return geometry_.volume;
     }
     Rows centroid() const { return cells_.centroid; }
@@ -684,12 +695,32 @@ private:
     // Used by: update, before move_screened.
     void lend_repair_lists() {
         const std::size_t slots = state_.alive.extent(0);
+        const std::size_t dirty_bytes = (slots + 3) / 4 * 4;
+        const std::size_t dirty_ints = dirty_bytes / sizeof(int);
+        const std::size_t wcap = static_cast<std::size_t>(n_) / 4 + 1024;
+        const std::size_t plan_ints = (sizeof(tet_repair::detail::Packed) / sizeof(int)) * wcap;
+        // listed (slots) + lock (slots) + dirty (dirty_ints) + work (2*wcap) + freed (wcap) + stuck (2*wcap) + plans (9*wcap)
+        const std::size_t total_ints = 2 * slots + dirty_ints + 5 * wcap + plan_ints + 8;
         geometry_.pyramid = {};
-        tet_mesh::grow_spare(rings_, 2 * slots);
+        tet_mesh::grow_spare(rings_, total_ints);
         auto& spare = rings_.pool[1 - rings_.in_use];
-        state_.listed = View<int*>(spare.data(), slots);
-        state_.lock = View<unsigned*>(reinterpret_cast<unsigned*>(spare.data()) + slots, slots);
+        int* base = spare.data();
+        state_.listed = View<int*>(base, slots);
+        base += slots;
+        state_.lock = View<unsigned*>(reinterpret_cast<unsigned*>(base), slots);
+        base += slots;
+        state_.dirty = View<char*>(reinterpret_cast<char*>(base), dirty_bytes);
+        base += dirty_ints;
+        state_.work = Kokkos::View<int* [2], Memory>(base, wcap);
+        base += 2 * wcap;
+        state_.freed = View<int*>(base, wcap);
+        base += wcap;
+        state_.stuck = Kokkos::View<int* [2], Memory>(base, wcap);
+        base += 2 * wcap;
+        state_.plans = Kokkos::View<tet_repair::detail::Packed*, Memory>(
+            reinterpret_cast<tet_repair::detail::Packed*>(base), wcap);
         Kokkos::deep_copy(exec_, state_.lock, 0u);
+        Kokkos::deep_copy(exec_, state_.dirty, static_cast<char>(0));
         state_.lock_base = state_.round;
     }
 
@@ -708,10 +739,11 @@ private:
         geometry_.pyramid = View<double*>(reinterpret_cast<double*>(spare.data() + at), count);
     }
 
-    // The face areas and centroids of the last update (tet_mesh::faces), and the cell volumes by atomics unless
-    // update_cells() summed them; nothing if stored. Used by: geometry, area, face_centroid, volume.
-    void store_faces() const {
-        if (faces_stored_ || !built()) return;
+    // The face areas and centroids of the last update (tet_mesh::faces); writes per-cell volumes only when requested
+    // (`need_volume`), otherwise accumulates scalar total volume into `total_vol` without 260M per-cell atomics.
+    void store_faces(bool need_volume = false, double* total_vol = nullptr) const {
+        if (!built()) return;
+        if (faces_stored_ && (!need_volume || volumes_stored_ || cells_current_)) return;
         const int count = faces();
         if (count > static_cast<int>(geometry_.area.extent(0))) {
             Kokkos::realloc(Kokkos::WithoutInitializing, geometry_.area, count + count / 32);
@@ -722,10 +754,25 @@ private:
             if (float_rows) Kokkos::realloc(Kokkos::WithoutInitializing, geometry_.rows, count + count / 32);
         }
         auto out = geometry_;
-        if (cells_current_) out.volume = {};
+        const bool write_vol = need_volume && !cells_current_;
+        if (!write_vol) out.volume = {};
         const auto slot = face_geometry().slot;
-        tet_mesh::faces(exec_, positions_, box_, tets_, out, slot, layout_.same_bits_as_host);
+        if (!write_vol && total_vol != nullptr) {
+            constexpr int n_buf = tet_mesh::total_vol_stripes * tet_mesh::total_vol_stride;
+            if (total_vol_dev_.extent(0) < static_cast<std::size_t>(n_buf))
+                total_vol_dev_ = Kokkos::View<double*, Memory>(Kokkos::view_alloc(exec_, "voronoi_total_vol"), n_buf);
+            tet_mesh::faces(exec_, positions_, box_, tets_, out, slot, layout_.same_bits_as_host, total_vol_dev_);
+            auto h = Kokkos::create_mirror_view(Kokkos::HostSpace{}, total_vol_dev_);
+            Kokkos::deep_copy(exec_, h, total_vol_dev_);
+            exec_.fence();
+            double sum = 0;
+            for (int s = 0; s < tet_mesh::total_vol_stripes; ++s) sum += h(s * tet_mesh::total_vol_stride);
+            *total_vol = sum;
+        } else {
+            tet_mesh::faces(exec_, positions_, box_, tets_, out, slot, layout_.same_bits_as_host);
+        }
         faces_stored_ = true;
+        if (write_vol) volumes_stored_ = true;
     }
     // On the torus V - E + F - T = 0 and F = 2T: a mesh has cells + tetrahedra edges, each one face.
     // Used by: update, rebuild, after geometry.
@@ -748,6 +795,7 @@ private:
         n_ = 0;
         cells_current_ = false;
         faces_stored_ = false;
+        volumes_stored_ = false;
         updates_since_lists_ = 1;
         lists_of_last_update_ = false;
     }
@@ -789,6 +837,15 @@ private:
     int geometry(Timings* timings) {
         Kokkos::Timer timer;
         geometry_.pyramid = {};
+        if (state_.listed_borrowed) {
+            state_.listed = {};
+            state_.lock = {};
+            state_.dirty = {};
+            state_.work = {};
+            state_.freed = {};
+            state_.stuck = {};
+            state_.plans = {};
+        }
         lists_of_last_update_ = updates_since_lists_ == 0;
         ++updates_since_lists_;
         const Kokkos::View<const int*, Memory> created =
@@ -812,6 +869,7 @@ private:
         }
         cells_current_ = false;
         faces_stored_ = false;
+        volumes_stored_ = false;
         // The checks need the cell volumes only if a circumradius reaches a quarter of the box (or faces are stored).
         bool small = false;
         if (!stores_faces())
@@ -819,8 +877,10 @@ private:
                                                   state_.count, live_tets_, small, layout_.same_bits_as_host);
         if (!small) {
             borrow_pyramid(faces);
-            store_faces();
-            total_volume_ = detail::total_volume(exec_, geometry_.volume, state_.alive, state_.count, live_tets_);
+            double vol = 0;
+            store_faces(false, &vol);
+            total_volume_ = vol;
+            live_tets_ = detail::count_live(exec_, state_.alive, state_.count);
         }
         if (layout_.far > 0 && since_sort_ % 16 == 0)
             far_share_ = mesh_order::far_share(exec_, face_owner_, face_neighbour_);
@@ -913,6 +973,8 @@ private:
     tet_mesh::FaceRings<Memory> rings_;
     mutable tet_mesh::Geometry<Memory> geometry_;  // the stored faces; volume shared with cells_
     mutable bool faces_stored_ = false;            // geometry_'s faces are the last update's
+    mutable bool volumes_stored_ = false;          // geometry_.volume holds per-cell volumes from faces()
+    mutable Kokkos::View<double*, Memory> total_vol_dev_;
     tet_mesh::CellFaces<Memory> cells_;
     tet_mesh::OwnerFaces<Memory> owner_faces_;
     View<const int*> face_owner_, face_neighbour_;  // by face number: tets_'s, or owner_faces_'s

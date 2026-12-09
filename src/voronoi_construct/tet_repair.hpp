@@ -613,7 +613,7 @@ void reserve(tet_mesh::Mesh<MemorySpace>& m, State<MemorySpace>& s, int capacity
     Kokkos::resize(m.edges, capacity);
     Kokkos::resize(s.alive, capacity);
     Kokkos::resize(s.touched, capacity);
-    Kokkos::resize(s.dirty, (capacity + 3) / 4 * 4);
+    if (!s.listed_borrowed || s.dirty.extent(0) > 0) Kokkos::resize(s.dirty, (capacity + 3) / 4 * 4);
     if (!s.listed_borrowed || s.listed.extent(0) > 0) Kokkos::resize(s.listed, capacity);  // lent: grown only in use
     if (!s.listed_borrowed || s.lock.extent(0) > 0) Kokkos::resize(s.lock, capacity);
 }
@@ -642,11 +642,13 @@ State<typename ExecSpace::memory_space> prepare(const ExecSpace& exec, const X& 
     s.lock = Kokkos::View<unsigned*, Memory>("tet_repair_lock", 0);
     s.free_slots = Kokkos::View<int*, Memory>("tet_repair_free", capacity / 64 + 1024);  // grows in repair
     reserve(m, s, capacity);
-    s.work = Kokkos::View<int* [2], Memory>("tet_repair_work", work_capacity);
-    s.plans = Kokkos::View<detail::Packed*, Memory>(
-        Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("tet_repair_plans")), work_capacity);
-    s.freed = Kokkos::View<int*, Memory>("tet_repair_freed", work_capacity);
-    s.stuck = Kokkos::View<int* [2], Memory>("tet_repair_stuck", work_capacity);
+    if (!lend_listed) {
+        s.work = Kokkos::View<int* [2], Memory>("tet_repair_work", work_capacity);
+        s.plans = Kokkos::View<detail::Packed*, Memory>(
+            Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string("tet_repair_plans")), work_capacity);
+        s.freed = Kokkos::View<int*, Memory>("tet_repair_freed", work_capacity);
+        s.stuck = Kokkos::View<int* [2], Memory>("tet_repair_stuck", work_capacity);
+    }
     s.touched_list = Kokkos::View<int*, Memory>("tet_repair_touched_list", capacity / 4 + 1024);
     s.counters = Kokkos::View<int*, Memory>("tet_repair_counters", counter::count);
     s.host_counters = Kokkos::View<int*, Kokkos::SharedHostPinnedSpace>("tet_repair_host_counters", counter::count);
@@ -684,14 +686,14 @@ void move_screened(const ExecSpace& exec, const X& x, const ep::Box& box,
     if (!snapped) ep::snap(exec, x, box, s.point);
     Kokkos::deep_copy(exec, s.counters, 0);
     const auto& st = s;
+    const auto pt = s.point;
     const auto vertex = m.vertex;
     const auto adjacent = m.adjacent;
     const auto centre = m.centre;
     const auto counters = s.counters;
     const auto slivers = s.freed;                       // free until the repair starts; counter::freed counts them
     const double snap = box.step * 1.7320508075688772;  // largest move by snapping
-    // At most 64 registers: 8 blocks of 128 per SM. The kernel spills at this cap (985 B/cell of local traffic at 128³,
-    // 0.1 spacings) and is still 4 to 7 % faster than without it (76 registers, no spills): occupancy pays more here.
+    // At most 64 registers: 8 blocks of 128 per SM. Reading int4 s.point removes nearbyint + halves gather bandwidth.
     Kokkos::parallel_for(
         "tet_repair::screen", Kokkos::RangePolicy<ExecSpace, Kokkos::LaunchBounds<128, 8>>(exec, 0, s.count),
         KOKKOS_LAMBDA(int t) {
@@ -699,10 +701,16 @@ void move_screened(const ExecSpace& exec, const X& x, const ep::Box& box,
             if (!st.alive(t)) return;
             // Corners sorted by particle id and the centre in rounded arithmetic, as tet_mesh::stored_centre for
             // created tetrahedra: the same bits whichever kernel and corner order computed it.
-            int v[4] = {vertex(t, 0), vertex(t, 1), vertex(t, 2), vertex(t, 3)};
+            int v[4];
+#if defined(__CUDA_ARCH__)
+            const int4 vr = __ldg(reinterpret_cast<const int4*>(&vertex(t, 0)));
+            v[0] = vr.x; v[1] = vr.y; v[2] = vr.z; v[3] = vr.w;
+#else
+            v[0] = vertex(t, 0); v[1] = vertex(t, 1); v[2] = vertex(t, 2); v[3] = vertex(t, 3);
+#endif
             const int parity = tet_mesh::sort_corners(v);
             Vec3 d[3];
-            tet_mesh::rounded_offsets(x, box, v, d);
+            tet_mesh::rounded_offsets_int(pt, box, v, d);
             double volume6, shape;
             // Slivers: suspect; their centres are computed exactly below.
             if (tet_mesh::rounded_sliver(d, volume6, shape)) {
@@ -715,21 +723,35 @@ void move_screened(const ExecSpace& exec, const X& x, const ep::Box& box,
             bool suspect = !(parity * volume6 > 1e-3 * shape);
             const Vec3 c = tet_mesh::rounded_circumcentre(d, volume6);
             // The row as stored, kept in registers: the tests below read no centre back.
-            const tet_mesh::CentreRow row = tet_mesh::store_centre(x, box, v[0], c, centre, t);
+            const tet_mesh::CentreRow row = tet_mesh::store_centre_int(pt, box, v[0], c, centre, t);
             const double r2 = row.c[3];
             const double margin = 1e-6 * r2 + 8 * snap * (Kokkos::sqrt(r2) + snap);
+            int adj[4];
+#if defined(__CUDA_ARCH__)
+            const int4 ar = __ldg(reinterpret_cast<const int4*>(&adjacent(t, 0)));
+            adj[0] = ar.x; adj[1] = ar.y; adj[2] = ar.z; adj[3] = ar.w;
+#else
+            adj[0] = adjacent(t, 0); adj[1] = adjacent(t, 1); adj[2] = adjacent(t, 2); adj[3] = adjacent(t, 3);
+#endif
             for (int k = 0; k < 4 && !suspect; ++k) {
-                const int u = adjacent(t, k);
+                const int u = adj[k];
                 // A triangle fails from both sides or from neither: the side with the lower index decides.
                 if (u < t) continue;
                 // The particle of u that t lacks (t's corners are in registers).
                 int far = -1;
+                int uv[4];
+#if defined(__CUDA_ARCH__)
+                const int4 uvr = __ldg(reinterpret_cast<const int4*>(&vertex(u, 0)));
+                uv[0] = uvr.x; uv[1] = uvr.y; uv[2] = uvr.z; uv[3] = uvr.w;
+#else
+                uv[0] = vertex(u, 0); uv[1] = vertex(u, 1); uv[2] = vertex(u, 2); uv[3] = vertex(u, 3);
+#endif
                 for (int j = 0; j < 4; ++j) {
-                    const int w = vertex(u, j);
+                    const int w = uv[j];
                     if (far < 0 && w != v[0] && w != v[1] && w != v[2] && w != v[3]) far = w;
                 }
                 if (far < 0) continue;
-                const Vec3 e = tet_mesh::from_point(row, tet_mesh::GridPoint(x, far, box), box.step);
+                const Vec3 e = tet_mesh::from_point(row, tet_mesh::GridPoint(pt, far, box), box.step);
                 suspect = dot(e, e) < r2 + margin;
             }
             if (suspect) detail::mark(st, t);
