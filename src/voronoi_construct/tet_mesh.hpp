@@ -2095,7 +2095,7 @@ void faces_as(const ExecSpace& exec, const X& x, const Box& box, const Mesh<type
               const Kokkos::View<const int*, typename ExecSpace::memory_space>& slot,
               const Kokkos::View<double*, typename ExecSpace::memory_space>& vol_dev = {}) {
     const bool with_volume = out.volume.extent(0) > 0;
-    const bool with_total_vol = !with_volume && vol_dev.extent(0) >= static_cast<std::size_t>(total_vol_stripes * total_vol_stride);
+    const bool with_total_vol = !with_volume && vol_dev.extent(0) >= static_cast<std::size_t>(total_vol_stripes) * total_vol_stride;
     const bool with_rows = out.rows.extent(0) > 0;
     const bool with_float = out.centroid32.extent(0) > 0;
     const bool with_tan = out.centroid_tan.extent(0) > 0;
