@@ -1,5 +1,5 @@
 #!/bin/bash
-# The measurements of research_notes/voronoi-cpp/docs/measure_2026-11-10.md on one A100: sbatch -o build-measure/jobs/%x-%j.out scripts/measure_a100.sh <mode>
+# The measurements of the internal note measure_2026-11-10 on one A100: sbatch -o build-measure/jobs/%x-%j.out scripts/measure_a100.sh <mode>
 #SBATCH -J measure
 #SBATCH -p gpudev
 #SBATCH --gres=gpu:a100:1
