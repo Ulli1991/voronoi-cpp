@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """paper/data/memory_by_array.csv from stages_a100.sh memory output (paper/data/raw/memory-<job>.txt): B/cell of every
 Kokkos array at the peak of the rebuild ("warp"), the exact start ("start_and_prepare") and the steps, per input and n."""
+
 import csv
 import glob
 import os
@@ -24,7 +25,9 @@ def main():
                 f = dict(re.findall(r"(\w+)=([-\w.+]+)", line))
                 phase = PHASES.get(f["phase"])
                 if phase:
-                    rows.append([job, kind, n, phase, "(peak, all arrays)", f["peak_bytes_per_cell"]])
+                    rows.append(
+                        [job, kind, n, phase, "(peak, all arrays)", f["peak_bytes_per_cell"]]
+                    )
             elif phase and line.startswith("  ") and line.rstrip().endswith("B/cell"):
                 parts = line.split()
                 rows.append([job, kind, n, phase, parts[0], parts[-2]])

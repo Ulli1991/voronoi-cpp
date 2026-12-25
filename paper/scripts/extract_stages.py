@@ -2,6 +2,7 @@
 """paper/data/stages.csv and kernels.csv from stages_a100.sh kernels output (paper/data/raw/kernels-<job>.txt): per
 input and spacings the median ms per step of each stage (steps 2 to 10) and each kernel label (KernelTimes), and
 the rebuild's and start's stages. Usage: extract_stages.py [kernels-<job>.txt ...] (default: all)."""
+
 import csv
 import glob
 import os
@@ -11,8 +12,14 @@ import sys
 
 from paperfig import DATA
 
-STAGES = [("repair", "gpu_ms"), ("host fallback", "host_ms"), ("rebuild", "rebuild_ms"), ("re-sort", "resort_ms"),
-          ("geometry", "centres_faces_ms"), ("cells", "cells_ms")]
+STAGES = [
+    ("repair", "gpu_ms"),
+    ("host fallback", "host_ms"),
+    ("rebuild", "rebuild_ms"),
+    ("re-sort", "resort_ms"),
+    ("geometry", "centres_faces_ms"),
+    ("cells", "cells_ms"),
+]
 
 
 def fields(line):
@@ -37,8 +44,16 @@ def main(paths):
                 if line.startswith("start:"):
                     f = fields(line)
                     stages.append([job, kind, n, "start", "clipping with rings", f["clip_ms"]])
-                    stages.append([job, kind, n, "start", "exact start after clipping",
-                                   f"{float(f['start_ms']) - float(f['clip_ms']):.4g}"])
+                    stages.append(
+                        [
+                            job,
+                            kind,
+                            n,
+                            "start",
+                            "exact start after clipping",
+                            f"{float(f['start_ms']) - float(f['clip_ms']):.4g}",
+                        ]
+                    )
                 elif line.startswith("gpuflips:"):
                     steps.append(fields(line))
                 elif line.startswith("kernel:"):

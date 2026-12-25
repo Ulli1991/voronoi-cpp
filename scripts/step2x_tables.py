@@ -2,6 +2,7 @@
 """Tables of scripts/step2x_a100.sh logs: step rates per build, input, size and spacing; the 500-step runs; checksums.
 
 Usage: step2x_tables.py <mode> <log>...   mode: rates, long, bits, kernels."""
+
 import re
 import statistics
 import sys
@@ -35,8 +36,15 @@ def rates(paths):
     names = {k[3] for k in runs}
     main = "ref" if "ref" in names else "main"  # the baseline's name
     builds = sorted(names, key=lambda b: (b != main, b))
-    print("| n | input | spacings | " + " | ".join(f"{b} M cells/s" for b in builds) + " | " +
-          " | ".join(f"{b} / {main}" for b in builds if b != main) + " | " + " | ".join(f"{b} ns/cell" for b in builds) + " |")
+    print(
+        "| n | input | spacings | "
+        + " | ".join(f"{b} M cells/s" for b in builds)
+        + " | "
+        + " | ".join(f"{b} / {main}" for b in builds if b != main)
+        + " | "
+        + " | ".join(f"{b} ns/cell" for b in builds)
+        + " |"
+    )
     print("|---" * (3 + 3 * len(builds) - 1) + "|")
     for key in sorted({k[:3] for k in runs}, key=lambda k: (int(k[0]), k[1], float(k[2]))):
         n = int(key[0])
@@ -45,7 +53,11 @@ def rates(paths):
         size = round(n ** (1 / 3))
         row = [f"{size}³", key[1], key[2]]
         row += [f"{rate[b]:.1f}" if b in rate else "" for b in builds]
-        row += [f"{rate[b] / rate[main]:.3f}" if b in rate and main in rate else "" for b in builds if b != main]
+        row += [
+            f"{rate[b] / rate[main]:.3f}" if b in rate and main in rate else ""
+            for b in builds
+            if b != main
+        ]
         row += [f"{ms[b] * 1e6 / n:.2f}" if b in ms else "" for b in builds]
         print("| " + " | ".join(row) + " |")
 
@@ -57,7 +69,9 @@ def long_runs(paths):
         # 500-step runs; a line cut off by the end of a job is dropped
         if kind == "gpuflips" and "advect_ms" in text and args.split()[4] == "500":
             runs[(build, args)].append(fields(text))
-    print("| build | flags | n | spacings | M cells/s over the run | steps 2-11 | last 10 | re-sorts | re-sort ms (mean) |")
+    print(
+        "| build | flags | n | spacings | M cells/s over the run | steps 2-11 | last 10 | re-sorts | re-sort ms (mean) |"
+    )
     print("|---|---|---|---|---|---|---|---|---|")
     for (build, args), steps in runs.items():
         a = args.split()
@@ -68,8 +82,10 @@ def long_runs(paths):
         late = sum(float(s["all_ms"]) for s in steps[-10:])
         resorts = [float(s["resort_ms"]) for s in steps if s.get("resorted") == "1"]
         mean = f"{statistics.mean(resorts):.1f}" if resorts else ""
-        print(f"| {build} | {flags} | {round(n ** (1 / 3))}³ | {a[3]} | {n * (len(steps) - 1) / total / 1e3:.1f} | "
-              f"{n * 10 / early / 1e3:.1f} | {n * 10 / late / 1e3:.1f} | {len(resorts)} | {mean} |")
+        print(
+            f"| {build} | {flags} | {round(n ** (1 / 3))}³ | {a[3]} | {n * (len(steps) - 1) / total / 1e3:.1f} | "
+            f"{n * 10 / early / 1e3:.1f} | {n * 10 / late / 1e3:.1f} | {len(resorts)} | {mean} |"
+        )
 
 
 def bits(paths):
@@ -81,7 +97,12 @@ def bits(paths):
         a = args.split()
         f = fields(text)
         key = (a[2], a[3], f["step"])
-        sums[key][build] = (text.split()[1], f["faces_checksum"], f["lists_checksum"], f["cells_checksum"])
+        sums[key][build] = (
+            text.split()[1],
+            f["faces_checksum"],
+            f["lists_checksum"],
+            f["cells_checksum"],
+        )
     # geometry, faces and lists do not depend on the face numbering; cells_checksum hashes the face numbers too
     same = differ = numbering = 0
     for key, by in sorted(sums.items()):
@@ -92,8 +113,10 @@ def bits(paths):
             differ += 1
             print("DIFFER", key, by)
         numbering += len({v[3] for v in by.values()}) > 1
-    print(f"geometry, faces, lists equal across builds: {same} lines, differing: {differ}; "
-          f"cells_checksum (face numbers) differing: {numbering}")
+    print(
+        f"geometry, faces, lists equal across builds: {same} lines, differing: {differ}; "
+        f"cells_checksum (face numbers) differing: {numbering}"
+    )
 
 
 def kernels(paths):

@@ -4,12 +4,13 @@ moving mesh (n_x = 256), each pixel coloured by the cell it lies in (the plane's
 today's scheme), the static Voronoi mesh and LUNA MC (Cartesian). 190 mm. Data: paper/data/luna/ (vortex_slab_256_t<t>.npz
 from hydro_wave3d --out, cut to the slab around the plane by vortex_slab(); vortex_norms.csv from the luna-cpp job
 logs; LUNA MC from luna-reference-solutions; see SOURCES.md)."""
+
 import csv
 import os
 
 import numpy as np
 
-from paperfig import DATA, DOUBLE, LW, figstyle, figure, save
+from paperfig import DATA, LW, figstyle, figure, save
 
 NX = (32, 64, 128, 256)
 COLUMN = 110.0  # mm: the two panels one above the other
@@ -24,7 +25,12 @@ def vortex_slab(npy, t, nx=NX_PICTURE):
     r = np.load(npy)
     x = (r[:, :3] - np.array(ORIGIN)) % np.array(SIDE)
     near = np.abs(x[:, 2] - PLANE) < 3 * SIDE[0] / nx
-    np.savez_compressed(SLAB.format(nx=nx, t=t), x=x[near].astype(np.float32), rho=r[near, 7].astype(np.float32), nx=nx)
+    np.savez_compressed(
+        SLAB.format(nx=nx, t=t),
+        x=x[near].astype(np.float32),
+        rho=r[near, 7].astype(np.float32),
+        nx=nx,
+    )
 
 
 def picture(ax, t, limits, pixels=1200):
@@ -37,10 +43,19 @@ def picture(ax, t, limits, pixels=1200):
     gx, gy = np.meshgrid(at, at, indexing="ij")
     query = np.c_[gx.ravel(), gy.ravel(), np.full(gx.size, PLANE)]
     # periodic in x and y; the slab does not reach the box's z faces
-    tiles = np.concatenate([x + np.array([i * SIDE[0], j * SIDE[1], 0.0]) for i in (-1, 0, 1) for j in (-1, 0, 1)])
+    tiles = np.concatenate(
+        [x + np.array([i * SIDE[0], j * SIDE[1], 0.0]) for i in (-1, 0, 1) for j in (-1, 0, 1)]
+    )
     cell = (cKDTree(tiles).query(query, workers=4)[1] % len(x)).reshape(pixels, pixels)
-    image = ax.imshow(rho[cell].T, origin="lower", extent=(ORIGIN[0], ORIGIN[0] + SIDE[0], ORIGIN[1], ORIGIN[1] + SIDE[1]),
-                      cmap="magma", interpolation="nearest", vmin=limits[0], vmax=limits[1])
+    image = ax.imshow(
+        rho[cell].T,
+        origin="lower",
+        extent=(ORIGIN[0], ORIGIN[0] + SIDE[0], ORIGIN[1], ORIGIN[1] + SIDE[1]),
+        cmap="magma",
+        interpolation="nearest",
+        vmin=limits[0],
+        vmax=limits[1],
+    )
     ax.set_xlabel("x")
     ax.set_ylabel("y")
     ax.set_aspect("equal")
@@ -51,10 +66,18 @@ def picture(ax, t, limits, pixels=1200):
 
 def main():
     rows = {}
-    for r in csv.DictReader(line for line in open(os.path.join(DATA, "luna", "vortex_norms.csv")) if line[0] != "#"):
+    for r in csv.DictReader(
+        line for line in open(os.path.join(DATA, "luna", "vortex_norms.csv")) if line[0] != "#"
+    ):
         rows[r["series"], int(r["nx"])] = r
     d = np.load(os.path.join(DATA, "luna", "yee_vortex_convergence.npz"))
-    pick = (d["dim"] == 3) & (d["limiter"] == 1) & (d["vx"] == 0) & (d["cfl"] == 0.8) & (d["ic_quad"] == 8)
+    pick = (
+        (d["dim"] == 3)
+        & (d["limiter"] == 1)
+        & (d["vx"] == 0)
+        & (d["cfl"] == 0.8)
+        & (d["ic_quad"] == 8)
+    )
     order = np.argsort(d["nx"][pick])
     # (a) the density in the plane through the vortex on the moving mesh after 10 time units; (b) the L1 error of the
     # density against resolution. A third panel, the code's cell updates per second against problem size on the A100 and
@@ -65,12 +88,33 @@ def main():
     for ax, key, label, v in ((axes[1], "L1_rho", r"$L_1(\rho)$", "rho"),):
         nx = d["nx"][pick][order]
         keep = nx <= 256
-        ax.plot(nx[keep], d[f"avg_{v}_L1"][pick][order][keep], "o-", color="#1f77b4", lw=LW, ms=7,
-                label="LUNA, fixed grid")
-        ax.plot(NX, [float(rows["sta", n][key]) for n in NX], "s--", color="#ff7f0e", lw=LW, ms=7,
-                label="Kikkou + luna-cpp, static mesh (this work)")
-        ax.plot(NX, [float(rows["tp", n][key]) for n in NX], "D-", color="#2ca02c", lw=LW, ms=7,
-                label="Kikkou + luna-cpp, moving mesh (this work)")
+        ax.plot(
+            nx[keep],
+            d[f"avg_{v}_L1"][pick][order][keep],
+            "o-",
+            color="#1f77b4",
+            lw=LW,
+            ms=7,
+            label="LUNA, fixed grid",
+        )
+        ax.plot(
+            NX,
+            [float(rows["sta", n][key]) for n in NX],
+            "s--",
+            color="#ff7f0e",
+            lw=LW,
+            ms=7,
+            label="Kikkou + luna-cpp, static mesh (this work)",
+        )
+        ax.plot(
+            NX,
+            [float(rows["tp", n][key]) for n in NX],
+            "D-",
+            color="#2ca02c",
+            lw=LW,
+            ms=7,
+            label="Kikkou + luna-cpp, moving mesh (this work)",
+        )
         ref = [float(rows["tp", 32][key]) * (32 / n) ** 2 for n in NX]
         ax.plot(NX, ref, ":", color="k", lw=1.6, label=r"$\propto n_x^{-2}$")
         ax.set_xscale("log", base=2)
@@ -91,7 +135,9 @@ def main():
 if __name__ == "__main__":
     import sys
 
-    if len(sys.argv) > 2:  # fig_vortex.py <hydro_wave3d --out file of the moving mesh at t = 0> <the same at t = 10> (n_x = NX_PICTURE)
+    if (
+        len(sys.argv) > 2
+    ):  # fig_vortex.py <hydro_wave3d --out file of the moving mesh at t = 0> <the same at t = 10> (n_x = NX_PICTURE)
         vortex_slab(sys.argv[1], 0)
         vortex_slab(sys.argv[2], 10)
     main()

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Fail on a run of more than 3 full-line // comments unless it sits directly above a declaration, or on a file
 without a header comment in its first 30 lines, or on a multi-line library definition without a docstring."""
+
 import re
 import sys
 from pathlib import Path
@@ -9,7 +10,9 @@ LIMIT = 3
 HEADER_LINES = 30
 LIBRARY = ("neighbour_search", "voronoi_construct")
 CONTROL = re.compile(r"(return|if|for|while|else|switch|case|throw|do|using)\b|[}#]|//")
-KEYWORD = re.compile(r"(template|struct|class|enum|inline|static|KOKKOS|constexpr|\[\[|namespace)\b")
+KEYWORD = re.compile(
+    r"(template|struct|class|enum|inline|static|KOKKOS|constexpr|\[\[|namespace)\b"
+)
 SIGNATURE = re.compile(r"^[\w:<>,\*&\s]+[\s\*&]\**&?[\w:~]+\(")
 
 
@@ -29,11 +32,15 @@ def undocumented(path):
     lines = path.read_text().split("\n")
     found = []
     for i, line in enumerate(lines):
-        if not line[:1].isalpha() or line.startswith(("namespace", "using", "return", "if ", "for ")):
+        if not line[:1].isalpha() or line.startswith(
+            ("namespace", "using", "return", "if ", "for ")
+        ):
             continue
         if not is_declaration(line) or (i and lines[i - 1].startswith(("template", "//"))):
             continue
-        if line.rstrip().endswith(";") or ("=" in line.split("(")[0] and not line.startswith("template")):
+        if line.rstrip().endswith(";") or (
+            "=" in line.split("(")[0] and not line.startswith("template")
+        ):
             continue
         end = i
         while end < len(lines) and not lines[end].rstrip().endswith(("{", "}", ";")):
@@ -63,7 +70,9 @@ def check(path):
 
 def main(argv):
     root = Path(__file__).resolve().parent.parent
-    files = [Path(a) for a in argv] or sorted(p for p in (root / "src").rglob("*") if p.suffix in (".hpp", ".cpp", ".h", ".cu"))
+    files = [Path(a) for a in argv] or sorted(
+        p for p in (root / "src").rglob("*") if p.suffix in (".hpp", ".cpp", ".h", ".cu")
+    )
     failed = 0
     for path in files:
         if not has_header(path):

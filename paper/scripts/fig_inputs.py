@@ -4,6 +4,7 @@ benchmarks; 64³ points, the fcc solid 2^17 atoms), one square panel each in the
 mean spacing thick: a 16 x 16-spacing zoom for the even inputs and the fcc solid, the whole box for clustered, halo,
 cosmic web and surface (clustered and halo shifted periodically so the densest blob or halo is centred); below, one
 shared panel of the nearest-neighbour distances of all eight."""
+
 import os
 
 import matplotlib.pyplot as plt
@@ -11,7 +12,10 @@ import numpy as np
 
 from paperfig import COLOR, DATA, DOUBLE, LABEL, LW, MM, SCALE, figstyle, save, style
 
-ROWS = [["jittered", "bluenoise", "uniform", "clustered"], ["halo", "cosmicweb", "fccsolid", "surface"]]
+ROWS = [
+    ["jittered", "bluenoise", "uniform", "clustered"],
+    ["halo", "cosmicweb", "fccsolid", "surface"],
+]
 APPLICATION = ("cosmicweb", "fccsolid", "surface")
 WHOLE = ("clustered", "halo", "cosmicweb", "surface")
 ZOOM = 16  # mean spacings shown by the zoomed panels
@@ -22,7 +26,9 @@ def contrast(c):
     if c < 1000:  # two significant digits
         return f"1 : {float(f'{c:.2g}'):.0f}"
     mantissa, power = c / 10 ** np.floor(np.log10(c)), int(np.log10(c))
-    return f"1 : 10$^{{{power}}}$" if round(mantissa) == 1 else f"1 : {mantissa:.0f}·10$^{{{power}}}$"
+    return (
+        f"1 : 10$^{{{power}}}$" if round(mantissa) == 1 else f"1 : {mantissa:.0f}·10$^{{{power}}}$"
+    )
 
 
 def points(fig, cell, kind, d):
@@ -32,10 +38,21 @@ def points(fig, cell, kind, d):
     whole = kind in WHOLE
     lo, hi = (0.0, 1.0) if whole else (0.5 - ZOOM / side / 2, 0.5 + ZOOM / side / 2)
     keep = (xy[:, 0] >= lo) & (xy[:, 0] < hi) & (xy[:, 1] >= lo) & (xy[:, 1] < hi)
-    dense = kind == "halo"  # at the common size the whole halo is solid ink and its core does not show
-    size = SIZE / 3 if dense else SIZE if whole else 2.5 * SIZE  # the zooms hold few points: larger, so light colours show
-    ax.scatter(xy[keep, 0], xy[keep, 1], s=size, c=COLOR[kind], alpha=0.5 if dense else 1,
-               linewidths=0, rasterized=True)
+    dense = (
+        kind == "halo"
+    )  # at the common size the whole halo is solid ink and its core does not show
+    size = (
+        SIZE / 3 if dense else SIZE if whole else 2.5 * SIZE
+    )  # the zooms hold few points: larger, so light colours show
+    ax.scatter(
+        xy[keep, 0],
+        xy[keep, 1],
+        s=size,
+        c=COLOR[kind],
+        alpha=0.5 if dense else 1,
+        linewidths=0,
+        rasterized=True,
+    )
     ax.set_xlim(lo, hi)
     ax.set_ylim(lo, hi)
     ax.set_aspect("equal")
@@ -50,20 +67,49 @@ def points(fig, cell, kind, d):
     bar = (8 if whole else 1) / side
     # the scale bar and its label without a box: a white outline keeps them readable on the points
     from matplotlib import patheffects
+
     halo = [patheffects.withStroke(linewidth=3.5, foreground="white")]
     x0, y0 = lo + 0.05 * span, lo + 0.07 * span
-    ax.plot([x0, x0 + bar], [y0, y0], color="black", lw=2.2, solid_capstyle="butt", zorder=5, path_effects=halo)
-    ax.text(x0 + bar + 0.03 * span, y0, "8 Δ" if whole else "Δ", color="black", ha="left",
-            va="center", fontsize=11, zorder=5, path_effects=halo)
-    ax.set_xlabel(f"{LABEL[kind]} · {contrast(float(d[kind + '_contrast']))}", fontsize=12, labelpad=4)
+    ax.plot(
+        [x0, x0 + bar],
+        [y0, y0],
+        color="black",
+        lw=2.2,
+        solid_capstyle="butt",
+        zorder=5,
+        path_effects=halo,
+    )
+    ax.text(
+        x0 + bar + 0.03 * span,
+        y0,
+        "8 Δ" if whole else "Δ",
+        color="black",
+        ha="left",
+        va="center",
+        fontsize=11,
+        zorder=5,
+        path_effects=halo,
+    )
+    ax.set_xlabel(
+        f"{LABEL[kind]} · {contrast(float(d[kind + '_contrast']))}", fontsize=12, labelpad=4
+    )
 
 
 def main():
     d = np.load(os.path.join(DATA, "inputs.npz"))
     style()
     fig = plt.figure(figsize=(DOUBLE * MM / SCALE, 146 * MM / SCALE))
-    grid = fig.add_gridspec(3, 4, height_ratios=[1, 1, 0.66], hspace=0.16, wspace=0.08,
-                            left=0.075, right=0.99, top=0.995, bottom=0.075)
+    grid = fig.add_gridspec(
+        3,
+        4,
+        height_ratios=[1, 1, 0.66],
+        hspace=0.16,
+        wspace=0.08,
+        left=0.075,
+        right=0.99,
+        top=0.995,
+        bottom=0.075,
+    )
     for row, kinds in enumerate(ROWS):
         for i, kind in enumerate(kinds):
             points(fig, grid[row, i], kind, d)
@@ -73,8 +119,14 @@ def main():
     for kind in ROWS[0] + ROWS[1]:
         h = d[f"{kind}_nn_hist"].astype(float)
         f = h / h.sum()
-        ax.stairs(np.where(f > 0, f, np.nan), bins, color=COLOR[kind], lw=LW * 0.8, label=LABEL[kind],
-                  ls="--" if kind in APPLICATION else "-")
+        ax.stairs(
+            np.where(f > 0, f, np.nan),
+            bins,
+            color=COLOR[kind],
+            lw=LW * 0.8,
+            label=LABEL[kind],
+            ls="--" if kind in APPLICATION else "-",
+        )
     ax.axvline(1.0, color="0.4", lw=1.0, ls=":")
     ax.set_xscale("log")
     ax.set_yscale("log")

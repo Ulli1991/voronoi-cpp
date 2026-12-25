@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Draws docs/figures/flow_mesh.png, the control flow of Mesh::update, in LUNA's figure style."""
+
 import importlib.util
 import os
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.patches import Circle, FancyArrowPatch, FancyBboxPatch, Polygon
@@ -23,17 +25,70 @@ REFUSE = ("#f8dcdc", "#d62728")
 
 
 def box(ax, x, y, w, h, title, text="", tone=SETUP, lw=1.5):
-    ax.add_patch(FancyBboxPatch((x - w / 2, y - h / 2), w, h, boxstyle="round,pad=0,rounding_size=1.1", fc=tone[0], ec=tone[1], lw=lw, zorder=3))
+    ax.add_patch(
+        FancyBboxPatch(
+            (x - w / 2, y - h / 2),
+            w,
+            h,
+            boxstyle="round,pad=0,rounding_size=1.1",
+            fc=tone[0],
+            ec=tone[1],
+            lw=lw,
+            zorder=3,
+        )
+    )
     if text:
-        ax.text(x, y + 0.2 * h, title, ha="center", va="center", fontsize=11, fontweight="bold", color=INK, zorder=4)
-        ax.text(x, y - 0.2 * h, text, ha="center", va="center", fontsize=9, color=INK, linespacing=1.15, zorder=4)
+        ax.text(
+            x,
+            y + 0.2 * h,
+            title,
+            ha="center",
+            va="center",
+            fontsize=11,
+            fontweight="bold",
+            color=INK,
+            zorder=4,
+        )
+        ax.text(
+            x,
+            y - 0.2 * h,
+            text,
+            ha="center",
+            va="center",
+            fontsize=9,
+            color=INK,
+            linespacing=1.15,
+            zorder=4,
+        )
     else:
-        ax.text(x, y, title, ha="center", va="center", fontsize=11, fontweight="bold", color=INK, zorder=4)
+        ax.text(
+            x,
+            y,
+            title,
+            ha="center",
+            va="center",
+            fontsize=11,
+            fontweight="bold",
+            color=INK,
+            zorder=4,
+        )
 
 
 def diamond(ax, x, y, w, h, text):
-    ax.add_patch(Polygon([(x - w / 2, y), (x, y + h / 2), (x + w / 2, y), (x, y - h / 2)], closed=True, fc=TEST[0], ec=TEST[1], lw=1.5, zorder=3, joinstyle="round"))
-    ax.text(x, y, text, ha="center", va="center", fontsize=9.5, color=INK, linespacing=1.1, zorder=4)
+    ax.add_patch(
+        Polygon(
+            [(x - w / 2, y), (x, y + h / 2), (x + w / 2, y), (x, y - h / 2)],
+            closed=True,
+            fc=TEST[0],
+            ec=TEST[1],
+            lw=1.5,
+            zorder=3,
+            joinstyle="round",
+        )
+    )
+    ax.text(
+        x, y, text, ha="center", va="center", fontsize=9.5, color=INK, linespacing=1.1, zorder=4
+    )
 
 
 def arrow(ax, start, end, label=None, at=None, bend=None, color=INK):
@@ -42,9 +97,31 @@ def arrow(ax, start, end, label=None, at=None, bend=None, color=INK):
         for a, b in zip(points, points[1:]):
             ax.plot(*zip(a, b), color=color, lw=1.6, solid_capstyle="round", zorder=2)
         start = points[-1]
-    ax.add_patch(FancyArrowPatch(start, end, arrowstyle="-|>", mutation_scale=15, lw=1.6, color=color, shrinkA=0, shrinkB=0, zorder=2))
+    ax.add_patch(
+        FancyArrowPatch(
+            start,
+            end,
+            arrowstyle="-|>",
+            mutation_scale=15,
+            lw=1.6,
+            color=color,
+            shrinkA=0,
+            shrinkB=0,
+            zorder=2,
+        )
+    )
     if label:
-        ax.text(*at, label, ha="center", va="center", fontsize=10, color=FAINT, style="italic", zorder=5, bbox=dict(fc="white", ec="none", pad=1.2))
+        ax.text(
+            *at,
+            label,
+            ha="center",
+            va="center",
+            fontsize=10,
+            color=FAINT,
+            style="italic",
+            zorder=5,
+            bbox=dict(fc="white", ec="none", pad=1.2),
+        )
 
 
 def line(ax, x, y):
@@ -52,7 +129,18 @@ def line(ax, x, y):
 
 
 def note(ax, x, y, text):
-    ax.text(x, y, text, ha="center", va="center", fontsize=10, color=FAINT, style="italic", zorder=5, bbox=dict(fc="white", ec="none", pad=1.2))
+    ax.text(
+        x,
+        y,
+        text,
+        ha="center",
+        va="center",
+        fontsize=10,
+        color=FAINT,
+        style="italic",
+        zorder=5,
+        bbox=dict(fc="white", ec="none", pad=1.2),
+    )
 
 
 def main():
@@ -67,7 +155,17 @@ def main():
     diamond(ax, 25, top, 12, 13, "mesh built,\nsame n?")
     box(ax, 42, top, 14, 10, "Snap", "to the 2³⁰ grid", REPAIR)
     box(ax, 60, top, 16, 10, "Screen", "tetrahedra that may\nfail, in double", REPAIR)
-    box(ax, 80, top, 18, 10, "Flip on the GPU", "2-3, 3-2 flips, decided\nby exact predicates", REPAIR, lw=2.4)
+    box(
+        ax,
+        80,
+        top,
+        18,
+        10,
+        "Flip on the GPU",
+        "2-3, 3-2 flips, decided\nby exact predicates",
+        REPAIR,
+        lw=2.4,
+    )
     diamond(ax, 97, top, 9, 12, "stuck?")
     box(ax, 113, top, 13, 10, "Geometry", "centres, faces,\nvolumes", REPAIR)
     diamond(ax, 129, top, 13, 13, "volumes sum\nto the box?")
@@ -111,9 +209,27 @@ def main():
     arrow(ax, (97, low - 6), (145, low - 5), "yes", (120, 2), bend=[(97, 2), (145, 2)])
     arrow(ax, (145, low + 5), (145, top - 5))
 
-    for k, (tone, label) in enumerate(((REPAIR, "each step: repair"), (REBUILD, "rebuild"), (TEST, "decision"), (REFUSE, "refusal"))):
+    for k, (tone, label) in enumerate(
+        (
+            (REPAIR, "each step: repair"),
+            (REBUILD, "rebuild"),
+            (TEST, "decision"),
+            (REFUSE, "refusal"),
+        )
+    ):
         x = 46 + k * 22
-        ax.add_patch(FancyBboxPatch((x, 56.2), 2.4, 1.6, boxstyle="round,pad=0,rounding_size=0.4", fc=tone[0], ec=tone[1], lw=1.2, zorder=3))
+        ax.add_patch(
+            FancyBboxPatch(
+                (x, 56.2),
+                2.4,
+                1.6,
+                boxstyle="round,pad=0,rounding_size=0.4",
+                fc=tone[0],
+                ec=tone[1],
+                lw=1.2,
+                zorder=3,
+            )
+        )
         ax.text(x + 3.2, 57, label, va="center", fontsize=10.5, color=INK)
     fig.savefig(os.path.join(HERE, "..", "docs", "figures", "flow_mesh.png"), dpi=200)
 

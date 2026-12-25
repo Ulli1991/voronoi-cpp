@@ -24,7 +24,6 @@ cache. Records: the JSON keys and order of libbench.hpp record().
 
 import argparse
 import itertools
-import math
 import os
 import socket
 import sys
@@ -145,9 +144,15 @@ double peak_stop();
 
 def ours():
     here = os.path.dirname(os.path.abspath(__file__))
-    return load_inline(name="libbench_paragram_faces", cpp_sources=CPP_SRC, cuda_sources=CUDA_SRC,
-                       functions=["cell_faces", "peak_start", "peak_stop"], extra_include_paths=[here],
-                       extra_cuda_cflags=["-O3"], verbose=False)
+    return load_inline(
+        name="libbench_paragram_faces",
+        cpp_sources=CPP_SRC,
+        cuda_sources=CUDA_SRC,
+        functions=["cell_faces", "peak_start", "peak_stop"],
+        extra_include_paths=[here],
+        extra_cuda_cflags=["-O3"],
+        verbose=False,
+    )
 
 
 def read_frames(path):
@@ -164,13 +169,16 @@ def g9(x):
 def record(s, points_file, n, phase, repeat, seconds, peak, extra=""):
     """One JSON line with the keys and order of libbench::record()."""
     inp = os.path.basename(points_file).split("_")[0]
-    print("{" + f"\"library\":\"{s['library']}\",\"variant\":\"{s['variant']}\",\"version\":\"{s['version']}\","
-          f"\"device\":\"{s['device']}\",\"threads\":{s['threads']},\"outputs\":\"{s['outputs']}\","
-          f"\"periodic\":\"{s['periodic']}\",\"precision\":\"{s['precision']}\",\"timed\":\"{s['timed']}\","
-          f"\"note\":\"{s['note']}\",\"points\":\"{points_file}\",\"input\":\"{inp}\",\"n\":{n},"
-          f"\"phase\":\"{phase}\",\"repeat\":{repeat},\"seconds\":{g9(seconds)},\"Mcells_s\":{g9(n / seconds / 1e6)},"
-          f"\"peak_bytes\":{g9(peak)},\"bytes_per_cell\":{g9(peak / n)},\"job\":\"{os.environ.get('SLURM_JOB_ID', '')}\","
-          f"\"host\":\"{socket.gethostname()}\"{extra}" + "}", flush=True)
+    print(
+        "{" + f'"library":"{s["library"]}","variant":"{s["variant"]}","version":"{s["version"]}",'
+        f'"device":"{s["device"]}","threads":{s["threads"]},"outputs":"{s["outputs"]}",'
+        f'"periodic":"{s["periodic"]}","precision":"{s["precision"]}","timed":"{s["timed"]}",'
+        f'"note":"{s["note"]}","points":"{points_file}","input":"{inp}","n":{n},'
+        f'"phase":"{phase}","repeat":{repeat},"seconds":{g9(seconds)},"Mcells_s":{g9(n / seconds / 1e6)},'
+        f'"peak_bytes":{g9(peak)},"bytes_per_cell":{g9(peak / n)},"job":"{os.environ.get("SLURM_JOB_ID", "")}",'
+        f'"host":"{socket.gethostname()}"{extra}' + "}",
+        flush=True,
+    )
 
 
 SHIFTS = [s for s in itertools.product((-1.0, 0.0, 1.0), repeat=3) if s != (0.0, 0.0, 0.0)]
@@ -191,7 +199,9 @@ def padded(x, w):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("points")
-    ap.add_argument("--shell", type=float, default=4.0, help="shell width in mean spacings n^(-1/3)")
+    ap.add_argument(
+        "--shell", type=float, default=4.0, help="shell width in mean spacings n^(-1/3)"
+    )
     ap.add_argument("--repeats", type=int, default=3)
     ap.add_argument("--volumes", default="")
     a = ap.parse_args()
@@ -202,6 +212,7 @@ def main():
     sys.path[:] = [q for q in sys.path if os.path.abspath(q or ".") != here]
     sys.modules.pop("paragram", None)
     import paragram
+
     assert hasattr(paragram, "voronoi_diagram"), paragram.__file__
 
     ext = ours()
@@ -230,38 +241,62 @@ def main():
     nan = int(torch.isnan(vol).sum())
     closed = torch.where(torch.isnan(vol), torch.zeros_like(rmax), rmax)
     rmax_all = float(closed.max())  # over the closed cells
-    rmax_ok = float(torch.where(status == 0, closed, torch.zeros_like(closed)).max())  # and those with status 0
+    rmax_ok = float(
+        torch.where(status == 0, closed, torch.zeros_like(closed)).max()
+    )  # and those with status 0
     shell_ok = 2.0 * rmax_all <= w
     shell_ok0 = 2.0 * rmax_ok <= w
     vsum = float(torch.nansum(vol))
-    degree = float((d.offsets[1:n + 1] - d.offsets[:n]).double().mean())
+    degree = float((d.offsets[1 : n + 1] - d.offsets[:n]).double().mean())
     codes, counts = torch.unique(status, return_counts=True)
-    print("# status codes of the n cells:", dict(zip(codes.tolist(), counts.tolist())), file=sys.stderr)
-    print(f"# {a.points}: n {n}, images {m}, w {w:.6g}, failed status {failed}, NaN volumes {nan}, "
-          f"max R {rmax_all:.6g} (2R <= w: {shell_ok}), max R of status-0 cells {rmax_ok:.6g} (2R <= w: {shell_ok0}), sum {vsum:.15g}, mean neighbours {degree:.3f}, faces per cell {faces_per_cell:.3f}",
-          file=sys.stderr, flush=True)
+    print(
+        "# status codes of the n cells:",
+        dict(zip(codes.tolist(), counts.tolist())),
+        file=sys.stderr,
+    )
+    print(
+        f"# {a.points}: n {n}, images {m}, w {w:.6g}, failed status {failed}, NaN volumes {nan}, "
+        f"max R {rmax_all:.6g} (2R <= w: {shell_ok}), max R of status-0 cells {rmax_ok:.6g} (2R <= w: {shell_ok0}), sum {vsum:.15g}, mean neighbours {degree:.3f}, faces per cell {faces_per_cell:.3f}",
+        file=sys.stderr,
+        flush=True,
+    )
     if a.volumes:
         vol.cpu().numpy().astype("<f8").tofile(a.volumes)
     del p, d, vol, rmax, out
 
-    periodic = (f"images: shell of width {g9(w)} ({g9(a.shell)} mean spacings), {m} extra points"
-                f" ({g9(m / n)} n); 2 max R <= w: {'yes' if shell_ok else 'NO'} over all closed cells,"
-                f" {'yes' if shell_ok0 else 'NO'} over the cells of status 0")
-    common = dict(library="Paragram", version=VERSION, device="A100-SXM4-40GB", threads=1, periodic=periodic)
-    extra = f",\"status_failed\":{failed},\"images\":{m},\"nan_volumes\":{nan}"
+    periodic = (
+        f"images: shell of width {g9(w)} ({g9(a.shell)} mean spacings), {m} extra points"
+        f" ({g9(m / n)} n); 2 max R <= w: {'yes' if shell_ok else 'NO'} over all closed cells,"
+        f" {'yes' if shell_ok0 else 'NO'} over the cells of status 0"
+    )
+    common = dict(
+        library="Paragram", version=VERSION, device="A100-SXM4-40GB", threads=1, periodic=periodic
+    )
+    extra = f',"status_failed":{failed},"images":{m},"nan_volumes":{nan}'
     variants = [
-        (dict(common, variant="voronoi_diagram (adjacency)", outputs="Voronoi adjacency (neighbour lists)",
-              precision="float32 (the library takes float32 only; -use_fast_math, its default build)",
-              timed="double points on the device to padded float32 set and adjacency CSR on the device",
-              note="torch.cuda.synchronize around the Python call; chunking automatic (none at these sizes)"),
-         adjacency),
-        (dict(common, variant="voronoi_diagram + faces from its adjacency (ours)",
-              outputs="Voronoi adjacency; cells (ours): volumes centroids faces areas neighbours",
-              precision="float32 adjacency (library), cells in double from the double points (ours)",
-              timed="double points on the device to padded set, adjacency and the full cells of the n originals on "
-                    "the device",
-              note="our cell kernel: clip a cube by the bisectors of the listed neighbours (clip_cells.hpp)"),
-         with_faces),
+        (
+            dict(
+                common,
+                variant="voronoi_diagram (adjacency)",
+                outputs="Voronoi adjacency (neighbour lists)",
+                precision="float32 (the library takes float32 only; -use_fast_math, its default build)",
+                timed="double points on the device to padded float32 set and adjacency CSR on the device",
+                note="torch.cuda.synchronize around the Python call; chunking automatic (none at these sizes)",
+            ),
+            adjacency,
+        ),
+        (
+            dict(
+                common,
+                variant="voronoi_diagram + faces from its adjacency (ours)",
+                outputs="Voronoi adjacency; cells (ours): volumes centroids faces areas neighbours",
+                precision="float32 adjacency (library), cells in double from the double points (ours)",
+                timed="double points on the device to padded set, adjacency and the full cells of the n originals on "
+                "the device",
+                note="our cell kernel: clip a cube by the bisectors of the listed neighbours (clip_cells.hpp)",
+            ),
+            with_faces,
+        ),
     ]
     for s, body in variants:
         start = time.perf_counter()
@@ -271,7 +306,9 @@ def main():
         torch.cuda.synchronize()
         peak = ext.peak_stop()
         del r
-        while time.perf_counter() - start < 2.0:  # warm-up as libbench::run_protocol: clocks ramp up
+        while (
+            time.perf_counter() - start < 2.0
+        ):  # warm-up as libbench::run_protocol: clocks ramp up
             r = body()
             torch.cuda.synchronize()
             del r

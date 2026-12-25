@@ -3,6 +3,7 @@
 Rebuild: construct_ms (median of 5 per run); start: total_ms of the exact start; steps: step_ms + cells_ms, the median
 over steps 2 on. Each run's value, then the median over the rounds; per-round ratios in brackets.
 usage: modes_rounding_tables.py <speed.log>"""
+
 import re
 import statistics as st
 import sys
@@ -23,7 +24,8 @@ def load(path):
             values[key + ("start " + kv["d"],)][kv["build"]].append(float(kv["total_ms"]))
         elif "gpuflips:" in line and int(kv["step"]) >= 2:
             steps[key + ("steps " + kv["d"],)][kv["build"]][kv["round"]].append(
-                float(kv["step_ms"]) + float(kv["cells_ms"]))
+                float(kv["step_ms"]) + float(kv["cells_ms"])
+            )
     for key, builds in steps.items():
         for build, rounds in builds.items():
             for r in sorted(rounds):
@@ -34,7 +36,9 @@ def load(path):
 def main(path):
     values = load(path)
     ratios = defaultdict(list)
-    print(f"{'case':36s} {'main ms':>9s} {'gpu/main':>9s} {'same_bits/main':>14s}  per-round gpu/main")
+    print(
+        f"{'case':36s} {'main ms':>9s} {'gpu/main':>9s} {'same_bits/main':>14s}  per-round gpu/main"
+    )
     for key in sorted(values, key=lambda k: (int(k[1]), k[0], k[2])):
         m, g, s = (values[key][b] for b in ("main", "gpu", "same_bits"))
         rg, rs = st.median(g) / st.median(m), st.median(s) / st.median(m)

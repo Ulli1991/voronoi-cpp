@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tables of scripts/fewer_clips_a100.sh logs: rate (M cells/s, kNN pass and clip ms), work (clips, cuts, fallbacks)
 and measure (candidate reads). Usage: fewer_clips_tables.py <log>... (any mix of modes)."""
+
 import re
 import sys
 from collections import defaultdict
@@ -23,7 +24,9 @@ for path in sys.argv[1:]:
         m = re.match(r"^== (\w+) (\S+) (\w+) (\d+)", line)
         if m:
             mode = m.group(1)
-            design = re.sub(r"^measure:", MEASURED + ":", m.group(2))  # the measurement build counts for MEASURED
+            design = re.sub(
+                r"^measure:", MEASURED + ":", m.group(2)
+            )  # the measurement build counts for MEASURED
             key = (design, m.group(3), int(m.group(4)))
             if m.group(3) not in kinds:
                 kinds.append(m.group(3))
@@ -38,15 +41,20 @@ for path in sys.argv[1:]:
         elif line.startswith("listed:") and (mode == "rate" or key not in listed):
             listed[key] = {k: number(v) for k, v in fields.items()}
         elif re.match(r"^work\d:", line):
-            work.setdefault(key, {})[line.split(":")[0]] = (float(fields["mean"]), int(fields["p99"]))
+            work.setdefault(key, {})[line.split(":")[0]] = (
+                float(fields["mean"]),
+                int(fields["p99"]),
+            )
         elif line.startswith("measure: tested "):
             reads[key] = (float(fields["mean"]), int(fields["p99"]))
 
 sizes = sorted({k[2] for k in list(rate) + list(work) + list(reads)})
 for n in sizes:
     print(f"\n## n = {n}\n")
-    print("| design | input | M cells/s | vs ref | kNN pass ms | clip ms | walk ms | fallback | clips mean/p99 |"
-          " cuts | reads |")
+    print(
+        "| design | input | M cells/s | vs ref | kNN pass ms | clip ms | walk ms | fallback | clips mean/p99 |"
+        " cuts | reads |"
+    )
     print("|---|---|---|---|---|---|---|---|---|---|---|")
     for kind in kinds:
         ref = rate.get(("ref:0", kind, n))
@@ -69,7 +77,13 @@ for n in sizes:
             cuts = f"{w['work2'][0]:.1f}" if "work2" in w else ""
             r = ""
             if key in reads:
-                total = reads[key][0] + l.get("list_reads_per_cell", 0) + l.get("relist_reads_per_cell", 0)
+                total = (
+                    reads[key][0]
+                    + l.get("list_reads_per_cell", 0)
+                    + l.get("relist_reads_per_cell", 0)
+                )
                 r = f"{total:.0f}"
-            print(f"| {d} | {kind} | {speed} | {versus} | {l.get('list_ms', '')} | {l.get('clip_ms', '')} |"
-                  f" {l.get('walk_ms', '')} | {fall} | {clips} | {cuts} | {r} |")
+            print(
+                f"| {d} | {kind} | {speed} | {versus} | {l.get('list_ms', '')} | {l.get('clip_ms', '')} |"
+                f" {l.get('walk_ms', '')} | {fall} | {clips} | {cuts} | {r} |"
+            )

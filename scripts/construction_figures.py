@@ -2,6 +2,7 @@
 """Draws docs/figures/construction_*.png in LUNA's figure style; with --paper the clipping and exact-ties figures
 for the paper (paper/figures, numbered, panel letters only: the sentences under the panels are the captions). The geometry is computed by ports of the library's 2D
 code (polygon_clip.hpp, neighbor_search.hpp, tri_repair.hpp, exact_predicates_2d.hpp), checked against scipy.spatial."""
+
 import bisect
 import importlib.util
 import itertools
@@ -10,6 +11,7 @@ import os
 import sys
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -66,8 +68,15 @@ def circle_rounded(a, b, e):
     la, lb, le = ax * ax + ay * ay, bx * bx + by * by, ex * ex + ey * ey
     mx, my, det = la * bx - lb * ax, la * by - lb * ay, ax * by - ay * bx
     value = ey * mx - ex * my + le * det
-    bound = 16 * 2.0**-53 * (abs(ey) * (la * abs(bx) + lb * abs(ax)) + abs(ex) * (la * abs(by) + lb * abs(ay)) +
-                             le * (abs(ax * by) + abs(ay * bx)))
+    bound = (
+        16
+        * 2.0**-53
+        * (
+            abs(ey) * (la * abs(bx) + lb * abs(ax))
+            + abs(ex) * (la * abs(by) + lb * abs(ay))
+            + le * (abs(ax * by) + abs(ay * bx))
+        )
+    )
     return value, bound
 
 
@@ -192,7 +201,9 @@ class Clipper:
         half = STEPS // 4
         self.half = half
         o = [(2 * half, 0), (0, 2 * half), (-2 * half, 0), (0, -2 * half)]
-        self.edges = [(o[m], m - 4) for m in range(4)]  # offset of the particle beyond the edge, slot (negative: virtual)
+        self.edges = [
+            (o[m], m - 4) for m in range(4)
+        ]  # offset of the particle beyond the edge, slot (negative: virtual)
         self.measure()
         self.start_reach2 = self.reach2
         self.steps, self.walked, self.buffer, self.gaps = [], [], [], 0
@@ -210,8 +221,16 @@ class Clipper:
 
     def clip(self, offset, slot):
         e, m_count = self.edges, len(self.edges)
-        ids = lambda m: [self.id, self.particle(e[m][1]), self.particle(e[(m + 1) % m_count][1]), self.particle(slot)]
-        cut = [in_circle([(0, 0), e[m][0], e[(m + 1) % m_count][0], offset], ids(m)) for m in range(m_count)]
+        ids = lambda m: [
+            self.id,
+            self.particle(e[m][1]),
+            self.particle(e[(m + 1) % m_count][1]),
+            self.particle(slot),
+        ]
+        cut = [
+            in_circle([(0, 0), e[m][0], e[(m + 1) % m_count][0], offset], ids(m))
+            for m in range(m_count)
+        ]
         before = self.vertices()
         if any(cut):
             assert not all(cut)
@@ -227,8 +246,18 @@ class Clipper:
                 m = (m + 1) % m_count
             self.edges = keep + [(offset, slot)]
             self.measure()
-        self.steps.append(dict(slot=slot, offset=offset, cut=any(cut), before=before, after=self.vertices(), reach2=self.reach2,
-                               gaps=self.gaps, edges_after=list(self.edges)))
+        self.steps.append(
+            dict(
+                slot=slot,
+                offset=offset,
+                cut=any(cut),
+                before=before,
+                after=self.vertices(),
+                reach2=self.reach2,
+                gaps=self.gaps,
+                edges_after=list(self.edges),
+            )
+        )
 
     def flush(self):
         self.buffer.sort(key=lambda c: c[0])
@@ -298,8 +327,10 @@ class Clipper:
         for s in range(begin, end):
             if s == self.t:
                 continue
-            o = (int(cl.k[cl.order[s]][0]) + shift[0] * STEPS - self.self[0],
-                 int(cl.k[cl.order[s]][1]) + shift[1] * STEPS - self.self[1])
+            o = (
+                int(cl.k[cl.order[s]][0]) + shift[0] * STEPS - self.self[0],
+                int(cl.k[cl.order[s]][1]) + shift[1] * STEPS - self.self[1],
+            )
             d2 = float(o[0]) ** 2 + float(o[1]) ** 2
             if not d2 <= self.reach2:
                 continue
@@ -310,9 +341,9 @@ class Clipper:
 
 # ---- tri_repair.hpp: Lawson rounds with votes, on a tiled patch of the periodic box ----
 def hash32(x):
-    x = x * 0x9e3779b1 & 0xffffffff
+    x = x * 0x9E3779B1 & 0xFFFFFFFF
     x ^= x >> 16
-    x = x * 0x85ebca6b & 0xffffffff
+    x = x * 0x85EBCA6B & 0xFFFFFFFF
     return x ^ x >> 13
 
 
@@ -324,7 +355,9 @@ class Triangulation:
         self.tris = []
         for a, b, c in triangles:
             a, b, c = int(a), int(b), int(c)
-            self.tris.append((a, b, c) if cross(minus(p[b], p[a]), minus(p[c], p[a])) > 0 else (a, c, b))
+            self.tris.append(
+                (a, b, c) if cross(minus(p[b], p[a]), minus(p[c], p[a])) > 0 else (a, c, b)
+            )
         self.flips, self.touched = [], set()
         self.rounds = 0
 
@@ -399,12 +432,32 @@ def sketch(ax):
 
 
 def arrow(ax, start, end, color=INK, lw=1.6, scale=15, zorder=6):
-    ax.add_patch(FancyArrowPatch(start, end, arrowstyle="-|>", mutation_scale=scale, lw=lw, color=color, shrinkA=0, shrinkB=0, zorder=zorder))
+    ax.add_patch(
+        FancyArrowPatch(
+            start,
+            end,
+            arrowstyle="-|>",
+            mutation_scale=scale,
+            lw=lw,
+            color=color,
+            shrinkA=0,
+            shrinkB=0,
+            zorder=zorder,
+        )
+    )
 
 
 def outlined(ax, x, y, text, **kwargs):
-    ax.text(x, y, text, color=kwargs.pop("color", INK), fontsize=kwargs.pop("fontsize", 14), zorder=kwargs.pop("zorder", 12),
-            bbox=dict(fc="white", ec="none", pad=1.0, alpha=0.85), **kwargs)
+    ax.text(
+        x,
+        y,
+        text,
+        color=kwargs.pop("color", INK),
+        fontsize=kwargs.pop("fontsize", 14),
+        zorder=kwargs.pop("zorder", 12),
+        bbox=dict(fc="white", ec="none", pad=1.0, alpha=0.85),
+        **kwargs,
+    )
 
 
 def save(fig, name):
@@ -476,21 +529,45 @@ def clipping_figure():
     def frame(ax, label):
         sketch(ax)
         ax.set_xlim(lo[0], hi[0])
-        ax.set_ylim(lo[1] - (0.012 if PAPER else 0.085), hi[1] + 0.07)  # room for the sentence under the panel
+        ax.set_ylim(
+            lo[1] - (0.012 if PAPER else 0.085), hi[1] + 0.07
+        )  # room for the sentence under the panel
         x0, x1 = math.floor(lo[0] / width), math.ceil(hi[0] / width)
         y0, y1 = math.floor(lo[1] / width), math.ceil(hi[1] / width)
-        grid = [[(a * width, lo[1]), (a * width, hi[1])] for a in range(x0, x1 + 1) if lo[0] <= a * width <= hi[0]]
-        grid += [[(lo[0], b * width), (hi[0], b * width)] for b in range(y0, y1 + 1) if lo[1] <= b * width <= hi[1]]
+        grid = [
+            [(a * width, lo[1]), (a * width, hi[1])]
+            for a in range(x0, x1 + 1)
+            if lo[0] <= a * width <= hi[0]
+        ]
+        grid += [
+            [(lo[0], b * width), (hi[0], b * width)]
+            for b in range(y0, y1 + 1)
+            if lo[1] <= b * width <= hi[1]
+        ]
         ax.add_collection(LineCollection(grid, colors="0.82", linewidths=THIN, zorder=1))
-        ax.text(lo[0] + 0.004, hi[1] + 0.035, title(label), fontsize=15, color=INK, va="center", ha="left")
+        ax.text(
+            lo[0] + 0.004,
+            hi[1] + 0.035,
+            title(label),
+            fontsize=15,
+            color=INK,
+            va="center",
+            ha="left",
+        )
 
     def cells(ax, which, fc, ec="none", lw=0):
         for lv, a, b in which:
             w = 1.0 / (1 << lv)
-            ax.add_patch(Rectangle((a * w, b * w), w, w, fc=fc, ec=ec, lw=lw, zorder=1.5 if ec == "none" else 6))
+            ax.add_patch(
+                Rectangle(
+                    (a * w, b * w), w, w, fc=fc, ec=ec, lw=lw, zorder=1.5 if ec == "none" else 6
+                )
+            )
 
     def particles(ax, styles):
-        inside = [j for j in range(len(k)) if j != i and np.all(np.abs(k[j] / STEPS - g) < half + 0.03)]
+        inside = [
+            j for j in range(len(k)) if j != i and np.all(np.abs(k[j] / STEPS - g) < half + 0.03)
+        ]
         for j in inside:
             q = k[j] / STEPS
             style = styles(j)
@@ -513,7 +590,9 @@ def clipping_figure():
             a, b = after[m - 1], after[m]
             d = b - a
             ext = 0.03 / np.linalg.norm(d)
-            ax.plot(*zip(a - d * ext, b + d * ext), color=TEST[1], lw=THIN, ls=(0, (3, 2)), zorder=3)
+            ax.plot(
+                *zip(a - d * ext, b + d * ext), color=TEST[1], lw=THIN, ls=(0, (3, 2)), zorder=3
+            )
             ax.plot(*zip(a, b), color=TEST[1], lw=HEAVY, solid_capstyle="round", zorder=4)
 
     def label_order(ax, group, color=INK):
@@ -521,8 +600,16 @@ def clipping_figure():
             q = k[cl.order[s["slot"]]] / STEPS
             away = q - g
             away = away / np.linalg.norm(away)
-            outlined(ax, *(q + away * 0.022), str(order_of[s["slot"]]), ha="center", va="center", fontsize=13,
-                     color=color, fontweight="bold")
+            outlined(
+                ax,
+                *(q + away * 0.022),
+                str(order_of[s["slot"]]),
+                ha="center",
+                va="center",
+                fontsize=13,
+                color=color,
+                fontweight="bold",
+            )
 
     # (a) the start square
     ax = axes[0, 0]
@@ -536,8 +623,16 @@ def clipping_figure():
     ax.plot(*zip(g, corner), color=INK, lw=THIN, zorder=7)
     outlined(ax, *(0.5 * (g + corner) + (0.012, -0.022)), "R = √2 L/4", fontsize=13)
     outlined(ax, *(g + (0.012, -0.03)), "home grid cell", fontsize=12, color=FAINT)
-    note(ax, lo[0] + 0.004, lo[1] - 0.04, "2R = 0.71 L: every particle in view may cut.\n"
-            f"Grid level {level}: {1 << level} × {1 << level} cells, about one particle each.", fontsize=13, va="center", color=INK)
+    note(
+        ax,
+        lo[0] + 0.004,
+        lo[1] - 0.04,
+        "2R = 0.71 L: every particle in view may cut.\n"
+        f"Grid level {level}: {1 << level} × {1 << level} cells, about one particle each.",
+        fontsize=13,
+        va="center",
+        color=INK,
+    )
 
     # (b) the first ring of grid cells, clipped nearest first
     ax = axes[0, 1]
@@ -545,12 +640,28 @@ def clipping_figure():
     ring0 = [w[:3] for w in c.walked if w[3] == 0]
     cells(ax, ring0, "none", SETUP[1], 1.2)
     cut_steps(ax, first)
-    ax.add_patch(polygon_patch(rel(first[-1]["after"]), fc=REBUILD[0], ec=REBUILD[1], lw=HEAVY, zorder=5, alpha=0.9))
-    particles(ax, lambda j: dict(plain, mfc=TEST[1]) if cl.order.index(j) in {s["slot"] for s in first} else plain)
+    ax.add_patch(
+        polygon_patch(
+            rel(first[-1]["after"]), fc=REBUILD[0], ec=REBUILD[1], lw=HEAVY, zorder=5, alpha=0.9
+        )
+    )
+    particles(
+        ax,
+        lambda j: (
+            dict(plain, mfc=TEST[1]) if cl.order.index(j) in {s["slot"] for s in first} else plain
+        ),
+    )
     label_order(ax, first)
     r = math.sqrt(first[-1]["reach2"]) / 2 / STEPS
-    note(ax, lo[0] + 0.004, lo[1] - 0.04, f"Each bisector cuts off a corner (orange).\nR falls to {r:.2f} L.", fontsize=13,
-            va="center", color=INK)
+    note(
+        ax,
+        lo[0] + 0.004,
+        lo[1] - 0.04,
+        f"Each bisector cuts off a corner (orange).\nR falls to {r:.2f} L.",
+        fontsize=13,
+        va="center",
+        color=INK,
+    )
 
     # (c) the next rings
     ax = axes[1, 0]
@@ -558,20 +669,40 @@ def clipping_figure():
     later_cells = [w[:3] for w in c.walked if w[3] > 0]
     cells(ax, ring0, SETUP[0])
     cells(ax, later_cells, "#e4e8ee")
-    ax.add_patch(polygon_patch(rel(first[-1]["after"]), fc="none", ec=REBUILD[1], lw=THIN, ls=(0, (4, 2)), zorder=5))
+    ax.add_patch(
+        polygon_patch(
+            rel(first[-1]["after"]), fc="none", ec=REBUILD[1], lw=THIN, ls=(0, (4, 2)), zorder=5
+        )
+    )
     cut_steps(ax, later)
-    ax.add_patch(polygon_patch(rel(c.vertices()), fc=REBUILD[0], ec=REBUILD[1], lw=HEAVY, zorder=5, alpha=0.9))
+    ax.add_patch(
+        polygon_patch(
+            rel(c.vertices()), fc=REBUILD[0], ec=REBUILD[1], lw=HEAVY, zorder=5, alpha=0.9
+        )
+    )
     later_slots = {s["slot"] for s in later}
 
     def style_c(j):
         q = cl.order.index(j)
         if q in later_slots:
-            return dict(plain, mfc=TEST[1]) if q in cut_slots else dict(plain, mfc="white", mec=TEST[1], mew=1.8)
+            return (
+                dict(plain, mfc=TEST[1])
+                if q in cut_slots
+                else dict(plain, mfc="white", mec=TEST[1], mew=1.8)
+            )
         return plain
+
     particles(ax, style_c)
     label_order(ax, later)
-    note(ax, lo[0] + 0.004, lo[1] - 0.04, "Hollow: tested, its bisector misses the cell.\nDashed: the cell after (b).",
-            fontsize=13, va="center", color=INK)
+    note(
+        ax,
+        lo[0] + 0.004,
+        lo[1] - 0.04,
+        "Hollow: tested, its bisector misses the cell.\nDashed: the cell after (b).",
+        fontsize=13,
+        va="center",
+        color=INK,
+    )
 
     # (d) certified
     ax = axes[1, 1]
@@ -580,16 +711,36 @@ def clipping_figure():
     if c.stop:
         lv, a, b = c.stop
         w = 1.0 / (1 << lv)
-        ax.add_patch(Rectangle((a * w, b * w), w, w, fc="none", ec=INK, lw=1.4, ls=(0, (3, 2)), zorder=6))
+        ax.add_patch(
+            Rectangle((a * w, b * w), w, w, fc="none", ec=INK, lw=1.4, ls=(0, (3, 2)), zorder=6)
+        )
         if not PAPER:
-            outlined(ax, (a + 1) * w + 0.006, (b + 0.5) * w, "walk stops: this cell\nis 2R from the home cell", fontsize=12,
-                     va="center", color=INK)
+            outlined(
+                ax,
+                (a + 1) * w + 0.006,
+                (b + 0.5) * w,
+                "walk stops: this cell\nis 2R from the home cell",
+                fontsize=12,
+                va="center",
+                color=INK,
+            )
     reach = math.sqrt(c.reach2) / STEPS
     ax.add_patch(Circle(g, reach, fc="none", ec=REFUSE[1], lw=HEAVY, zorder=6))
-    ax.add_patch(polygon_patch(rel(c.vertices()), fc=REBUILD[0], ec=REBUILD[1], lw=HEAVY, zorder=5, alpha=0.9))
+    ax.add_patch(
+        polygon_patch(
+            rel(c.vertices()), fc=REBUILD[0], ec=REBUILD[1], lw=HEAVY, zorder=5, alpha=0.9
+        )
+    )
     angle = math.radians(140)
-    outlined(ax, g[0] + reach * math.cos(angle) - 0.045, g[1] + reach * math.sin(angle) + 0.01, "2R", fontsize=14,
-             color=REFUSE[1], fontweight="bold")
+    outlined(
+        ax,
+        g[0] + reach * math.cos(angle) - 0.045,
+        g[1] + reach * math.sin(angle) + 0.01,
+        "2R",
+        fontsize=14,
+        color=REFUSE[1],
+        fontweight="bold",
+    )
 
     def style_d(j):
         q = cl.order.index(j)
@@ -598,18 +749,30 @@ def clipping_figure():
         if q in tested:
             return dict(plain, mfc="white", mec=TEST[1], mew=1.8)
         return dict(plain, mfc="white", mec="0.6", mew=1.2, ms=5.5)
+
     particles(ax, style_d)
-    handles = [plt.Line2D([], [], **dict(plain, mfc=REBUILD[1], ms=8)),
-               plt.Line2D([], [], **dict(plain, mfc="white", mec=TEST[1], mew=1.8)),
-               plt.Line2D([], [], **dict(plain, mfc="white", mec="0.6", mew=1.2, ms=5.5))]
-    labels = ["neighbours: the cell's faces", f"tested, not a face ({len(tested) - len(final)})",
-              f"never needed ({sum(1 for j in range(len(k)) if j != i and cl.order.index(j) not in tested and np.all(np.abs(k[j] / STEPS - g) < half + 0.03))} in view)"]
+    handles = [
+        plt.Line2D([], [], **dict(plain, mfc=REBUILD[1], ms=8)),
+        plt.Line2D([], [], **dict(plain, mfc="white", mec=TEST[1], mew=1.8)),
+        plt.Line2D([], [], **dict(plain, mfc="white", mec="0.6", mew=1.2, ms=5.5)),
+    ]
+    labels = [
+        "neighbours: the cell's faces",
+        f"tested, not a face ({len(tested) - len(final)})",
+        f"never needed ({sum(1 for j in range(len(k)) if j != i and cl.order.index(j) not in tested and np.all(np.abs(k[j] / STEPS - g) < half + 0.03))} in view)",
+    ]
     if not PAPER:  # the paper's caption names the three kinds of particle
-        ax.legend(handles, labels, loc="lower left", bbox_to_anchor=(0.0, 0.0), fontsize=12.5, handletextpad=0.3,
-                  borderaxespad=0.2, ncol=1)
+        ax.legend(
+            handles,
+            labels,
+            loc="lower left",
+            bbox_to_anchor=(0.0, 0.0),
+            fontsize=12.5,
+            handletextpad=0.3,
+            borderaxespad=0.2,
+            ncol=1,
+        )
     save(fig, "construction_clipping.png")
-
-
 
 
 # ---- figure 2: the cell list ----
@@ -620,14 +783,22 @@ def clustered_points():
     return np.concatenate([rng.random((230, 2)), clump, small]) % 1.0
 
 
-def cell_list_figure(into=None, headings=("(a) Each particle's grid level, its home cell shown",
-                                           "(b) Slot order: the Morton curve")):
+def cell_list_figure(
+    into=None,
+    headings=(
+        "(a) Each particle's grid level, its home cell shown",
+        "(b) Slot order: the Morton curve",
+    ),
+):
     x = clustered_points()
     k = snapped(x)
     cl = CellList(k)
     n = len(k)
     levels = sorted(set(cl.level))
-    colour = {lv: plt.cm.magma(0.25 + 0.6 * (lv - levels[0]) / max(1, levels[-1] - levels[0])) for lv in levels}
+    colour = {
+        lv: plt.cm.magma(0.25 + 0.6 * (lv - levels[0]) / max(1, levels[-1] - levels[0]))
+        for lv in levels
+    }
     if into is None:
         fig, axes = plt.subplots(1, 2, figsize=(13.2, 7.4))
         fig.subplots_adjust(left=0.005, right=0.995, bottom=0.005, top=0.995, wspace=0.03)
@@ -635,7 +806,9 @@ def cell_list_figure(into=None, headings=("(a) Each particle's grid level, its h
         axes = into
     for ax in axes:
         sketch(ax)
-        ax.set_xlim(*((-0.01, 1.01) if into is None else (-1 / 16, 17 / 16)))  # the margins of snap_panel's grid
+        ax.set_xlim(
+            *((-0.01, 1.01) if into is None else (-1 / 16, 17 / 16))
+        )  # the margins of snap_panel's grid
         ax.set_ylim(*((-0.2, 1.08) if into is None else (-1 / 16, 17 / 16)))
         ax.add_patch(Rectangle((0, 0), 1, 1, fc="none", ec=INK, lw=1.1, zorder=7))
     pts = np.array([k[cl.order[q]] for q in range(n)]) / STEPS
@@ -655,20 +828,48 @@ def cell_list_figure(into=None, headings=("(a) Each particle's grid level, its h
     handles = [Rectangle((0, 0), 1, 1, fc=colour[lv], ec="none") for lv in levels]
     labels = [f"level {lv}: {1 << lv}² cells" for lv in levels]
     if into is None:
-        ax.legend(handles, labels, loc="lower left", bbox_to_anchor=(0.0, 0.0), ncol=2, fontsize=12.5, handlelength=1.2,
-                  columnspacing=1.2, borderaxespad=0.3)
+        ax.legend(
+            handles,
+            labels,
+            loc="lower left",
+            bbox_to_anchor=(0.0, 0.0),
+            ncol=2,
+            fontsize=12.5,
+            handlelength=1.2,
+            columnspacing=1.2,
+            borderaxespad=0.3,
+        )
     else:  # inside the box, where the points are sparse; no frame
-        ax.legend(handles, [f"{1 << lv}² cells" for lv in levels], loc="upper left", bbox_to_anchor=(0.04, 0.055),
-                  ncol=len(levels), fontsize=12.5, handlelength=1.2, columnspacing=1.6, frameon=False, borderaxespad=0)
+        ax.legend(
+            handles,
+            [f"{1 << lv}² cells" for lv in levels],
+            loc="upper left",
+            bbox_to_anchor=(0.04, 0.055),
+            ncol=len(levels),
+            fontsize=12.5,
+            handlelength=1.2,
+            columnspacing=1.6,
+            frameon=False,
+            borderaxespad=0,
+        )
 
     # (b) slot order: the Morton curve, coloured from the first slot to the last
     ax = axes[1]
     base = 1 << cl.levels
-    grid = [[(a / base, 0), (a / base, 1)] for a in range(1, base)] + [[(0, b / base), (1, b / base)] for b in range(1, base)]
+    grid = [[(a / base, 0), (a / base, 1)] for a in range(1, base)] + [
+        [(0, b / base), (1, b / base)] for b in range(1, base)
+    ]
     ax.add_collection(LineCollection(grid, colors="0.85", linewidths=THIN, zorder=1))
     segments = np.stack([pts[:-1], pts[1:]], axis=1)
-    curve = LineCollection(segments, cmap="magma", norm=plt.Normalize(0, 1.25 * n), linewidths=1.6, zorder=3,
-                           capstyle="round", joinstyle="round")
+    curve = LineCollection(
+        segments,
+        cmap="magma",
+        norm=plt.Normalize(0, 1.25 * n),
+        linewidths=1.6,
+        zorder=3,
+        capstyle="round",
+        joinstyle="round",
+    )
     curve.set_array(np.arange(n - 1))
     ax.add_collection(curve)
     ax.plot(*pts.T, marker="o", ms=1.7, mfc=INK, mec="none", ls="none", zorder=5)
@@ -678,15 +879,25 @@ def cell_list_figure(into=None, headings=("(a) Each particle's grid level, its h
     span = 2 * (cl.levels - node_level)
     first = morton(*node) << span
     begin, end = cl.offsets[first], cl.offsets[first + (1 << span)]
-    ax.add_patch(Rectangle((node[0] * w, node[1] * w), w, w, fc="none", ec=REBUILD[1], lw=HEAVY, zorder=6))
+    ax.add_patch(
+        Rectangle((node[0] * w, node[1] * w), w, w, fc="none", ec=REBUILD[1], lw=HEAVY, zorder=6)
+    )
     if into is None:
         ax.text(0.0, 1.04, headings[1], fontsize=15, va="center")
     else:
         ax.text(0, 1.03, headings[1], fontsize=15, va="bottom", transform=ax.transAxes)
     up = cl.levels - node_level
-    note(ax, 0.0, -0.1, f"Base grid {base} × {base}, n = {n}; colour from slot 0 (dark) to {n - 1} (light).\n"
-            f"The blue node, {up} levels above the base grid, holds slots {begin} to {end - 1}:\n"
-            "every node of the tree is one run of slots.", fontsize=13, va="center", linespacing=1.3)
+    note(
+        ax,
+        0.0,
+        -0.1,
+        f"Base grid {base} × {base}, n = {n}; colour from slot 0 (dark) to {n - 1} (light).\n"
+        f"The blue node, {up} levels above the base grid, holds slots {begin} to {end - 1}:\n"
+        "every node of the tree is one run of slots.",
+        fontsize=13,
+        va="center",
+        linespacing=1.3,
+    )
     if into is None:
         save(fig, "construction_cell_list.png")
     return cl, levels, n, base, begin, end
@@ -704,14 +915,26 @@ def moved_mesh(n=300, seed=9, amplitude=0.3):
     """A relaxed periodic set moved along a smooth flow, tiled so the box sees no hull; old and new integer positions."""
     x0 = relaxed(n, seed, 3)
     spacing = 1 / math.sqrt(n)
-    flow = np.stack([np.sin(2 * np.pi * x0[:, 1]) + 0.5 * np.sin(4 * np.pi * x0[:, 0] + 1.0),
-                     np.sin(2 * np.pi * x0[:, 0]) + 0.5 * np.cos(4 * np.pi * x0[:, 1])], axis=1)
-    x1 = x0 + amplitude * spacing * flow  # unwrapped: the code takes every offset to the nearest image
+    flow = np.stack(
+        [
+            np.sin(2 * np.pi * x0[:, 1]) + 0.5 * np.sin(4 * np.pi * x0[:, 0] + 1.0),
+            np.sin(2 * np.pi * x0[:, 0]) + 0.5 * np.cos(4 * np.pi * x0[:, 1]),
+        ],
+        axis=1,
+    )
+    x1 = (
+        x0 + amplitude * spacing * flow
+    )  # unwrapped: the code takes every offset to the nearest image
     shifts = [(a, b) for a in (-1, 0, 1) for b in (-1, 0, 1)]
     k0, k1 = snapped(x0), snapped(x1)
 
     def tile(k):
-        return [(int(k[i, 0]) + a * STEPS, int(k[i, 1]) + b * STEPS) for a, b in shifts for i in range(n)]
+        return [
+            (int(k[i, 0]) + a * STEPS, int(k[i, 1]) + b * STEPS)
+            for a, b in shifts
+            for i in range(n)
+        ]
+
     p0, p1 = tile(k0), tile(k1)
     keep = [j for j in range(len(p0)) if all(-0.3 < v / STEPS < 1.3 for v in p0[j] + p1[j])]
     p0, p1 = [p0[j] for j in keep], [p1[j] for j in keep]
@@ -732,6 +955,7 @@ def flip_figure():
 
     def central(tr):
         return np.all((xy[list(tr)].mean(0) > 0.05) & (xy[list(tr)].mean(0) < 0.95))
+
     assert {tr for tr in final if central(tr)} == {tr for tr in check if central(tr)}
     spacing = 1 / math.sqrt(n)
 
@@ -749,7 +973,11 @@ def flip_figure():
         sides = [np.linalg.norm(xy[e] - xy[h]) for e, h in ((c, a), (a, d), (d, b), (b, c))]
         quality = min(sides) / max(sides) * min(1.0, radius / (1.4 * spacing))
         half = max(1.25 * radius, 2.3 * spacing)
-        near = [j for j, tr in enumerate(before) if np.linalg.norm(xy[list(tr)].mean(0) - m) < 1.5 * half]
+        near = [
+            j
+            for j, tr in enumerate(before)
+            if np.linalg.norm(xy[list(tr)].mean(0) - m) < 1.5 * half
+        ]
         after = list(before)
         after[t], after[u] = (c, a, d), (c, d, b)
         alone = all(tuple(sorted(after[j])) in final for j in near)
@@ -763,11 +991,24 @@ def flip_figure():
     radius = np.linalg.norm(xy[c] - cc)
     half = max(1.25 * radius, 2.3 * spacing)
     window = (middle - half, middle + half)
-    near = [j for j, tr in enumerate(before) if np.linalg.norm(xy[list(tr)].mean(0) - middle) < 1.5 * half]
+    near = [
+        j
+        for j, tr in enumerate(before)
+        if np.linalg.norm(xy[list(tr)].mean(0) - middle) < 1.5 * half
+    ]
 
     fig = plt.figure(figsize=(15.2, 10.0))
-    gs = fig.add_gridspec(2, 3, width_ratios=[1, 1, 1.55], left=0.01, right=0.99, bottom=0.07, top=0.95,
-                          wspace=0.06, hspace=0.24)
+    gs = fig.add_gridspec(
+        2,
+        3,
+        width_ratios=[1, 1, 1.55],
+        left=0.01,
+        right=0.99,
+        bottom=0.07,
+        top=0.95,
+        wspace=0.06,
+        hspace=0.24,
+    )
     ax_b, ax_a = fig.add_subplot(gs[0, 0]), fig.add_subplot(gs[0, 1])
     ax_vb, ax_va = fig.add_subplot(gs[1, 0]), fig.add_subplot(gs[1, 1])
     ax_m = fig.add_subplot(gs[:, 2])
@@ -777,7 +1018,11 @@ def flip_figure():
         sketch(ax)
         ax.set_xlim(window[0][0], window[1][0])
         ax.set_ylim(window[0][1], window[1][1])
-        ax.add_patch(Rectangle(window[0], 2 * half, 2 * half, fc="none", ec="0.6", lw=1.0, zorder=10, clip_on=False))
+        ax.add_patch(
+            Rectangle(
+                window[0], 2 * half, 2 * half, fc="none", ec="0.6", lw=1.0, zorder=10, clip_on=False
+            )
+        )
         ax.text(0, 1.04, label, fontsize=15, va="bottom", transform=ax.transAxes)
         return ax.patch
 
@@ -798,15 +1043,29 @@ def flip_figure():
         lines.set_clip_path(clip)
         ax.add_collection(lines)
         for j in highlight:
-            ax.add_patch(polygon_patch(xy[list(tris[j])], fc=tone[0], ec=tone[1], lw=HEAVY, zorder=3))
+            ax.add_patch(
+                polygon_patch(xy[list(tris[j])], fc=tone[0], ec=tone[1], lw=HEAVY, zorder=3)
+            )
 
     def draw_points(ax, clip):
-        inside = [j for j in {v for jj in near for v in before[jj]} if np.all(np.abs(xy[j] - middle) < half)]
+        inside = [
+            j
+            for j in {v for jj in near for v in before[jj]}
+            if np.all(np.abs(xy[j] - middle) < half)
+        ]
         ax.plot(*xy[inside].T, marker="o", ms=6, mfc=INK, mec="white", mew=0.8, ls="none", zorder=8)
         for v, label in name.items():
             away = xy[v] - middle
             away = away / np.linalg.norm(away)
-            outlined(ax, *(xy[v] + away * 0.13 * half), label, fontsize=15, ha="center", va="center", fontweight="bold")
+            outlined(
+                ax,
+                *(xy[v] + away * 0.13 * half),
+                label,
+                fontsize=15,
+                ha="center",
+                va="center",
+                fontweight="bold",
+            )
 
     # (a) before the flip
     clip = patch_axes(ax_b, "(a) After the move: edge a-b fails")
@@ -848,9 +1107,14 @@ def flip_figure():
                 side.append(segment)
             else:
                 plain.append(segment)
-        for segs, colour, width, z in ((plain, "0.6", 1.2, 2), (side, INK, HEAVY, 3),
-                                       (special, REFUSE[1] if gone else REPAIR[1], HEAVY + 0.8, 4)):
-            lines = LineCollection(segs, colors=colour, linewidths=width, zorder=z, capstyle="round")
+        for segs, colour, width, z in (
+            (plain, "0.6", 1.2, 2),
+            (side, INK, HEAVY, 3),
+            (special, REFUSE[1] if gone else REPAIR[1], HEAVY + 0.8, 4),
+        ):
+            lines = LineCollection(
+                segs, colors=colour, linewidths=width, zorder=z, capstyle="round"
+            )
             lines.set_clip_path(clip)
             ax.add_collection(lines)
         draw_points(ax, clip)
@@ -858,8 +1122,17 @@ def flip_figure():
             ring_mark(ax, segment, REFUSE[1] if gone else REPAIR[1])
         caption(ax, text)
 
-    dual(ax_vb, before, "(c) Its Voronoi faces before", {a, b}, None, "Face a|b (red) is inside out.")
-    dual(ax_va, after, "(d) After: one face replaced", None, {c, d}, "New face c|d (green); four faces\nget a new end (black).")
+    dual(
+        ax_vb, before, "(c) Its Voronoi faces before", {a, b}, None, "Face a|b (red) is inside out."
+    )
+    dual(
+        ax_va,
+        after,
+        "(d) After: one face replaced",
+        None,
+        {c, d},
+        "New face c|d (green); four faces\nget a new end (black).",
+    )
 
     # (e) the whole moved mesh, the triangles the repair rewrote
     ax = ax_m
@@ -871,7 +1144,10 @@ def flip_figure():
     lines = LineCollection(segments, colors="0.6", linewidths=THIN, zorder=2)
     lines.set_clip_path(box)
     ax.add_collection(lines)
-    touched = [polygon_patch(xy[list(mesh.tris[j])], fc=REPAIR[0], ec=REPAIR[1], lw=1.4, zorder=3) for j in mesh.touched]
+    touched = [
+        polygon_patch(xy[list(mesh.tris[j])], fc=REPAIR[0], ec=REPAIR[1], lw=1.4, zorder=3)
+        for j in mesh.touched
+    ]
     for patch in touched:
         ax.add_patch(patch)
         patch.set_clip_path(box)
@@ -881,9 +1157,16 @@ def flip_figure():
     flips_in_box = sum(1 for f in mesh.flips if np.all((centres[f] >= 0) & (centres[f] < 1)))
     ax.text(0, 1.02, "(e) The whole moved mesh", fontsize=15, va="bottom", transform=ax.transAxes)
     rounds = f"{mesh.rounds} round" + ("s" if mesh.rounds > 1 else "")
-    ax.text(0, -0.02, f"n = {n}, periodic, particles moved up to {moved:.1f} spacings.\n"
-            f"Green: the {2 * flips_in_box} of {2 * n} triangles that {flips_in_box} flips rewrote, in {rounds}.",
-            fontsize=13, va="top", transform=ax.transAxes, linespacing=1.3)
+    ax.text(
+        0,
+        -0.02,
+        f"n = {n}, periodic, particles moved up to {moved:.1f} spacings.\n"
+        f"Green: the {2 * flips_in_box} of {2 * n} triangles that {flips_in_box} flips rewrote, in {rounds}.",
+        fontsize=13,
+        va="top",
+        transform=ax.transAxes,
+        linespacing=1.3,
+    )
     save(fig, "construction_flip.png")
     return mesh, best
 
@@ -902,7 +1185,10 @@ def cocircular():
     """Four points on one lattice circle (the drawing), the same scaled onto the 2³⁰ grid, and rounded values that disagree."""
     centre, quad = (8, 8), [(13, 8), (11, 12), (4, 11), (5, 4)]
     for scale in range(99_000_001, 107_000_000, 2):
-        big = [((1 << 29) + scale * (x - centre[0]), (1 << 29) + scale * (y - centre[1])) for x, y in quad]
+        big = [
+            ((1 << 29) + scale * (x - centre[0]), (1 << 29) + scale * (y - centre[1]))
+            for x, y in quad
+        ]
         values = {}
         for order in itertools.permutations(range(4)):
             q = [big[j] for j in order]
@@ -932,7 +1218,9 @@ def tie_break(big, ids):
     assert len(kept) == 1
     low = min(range(4), key=lambda j: ids[j])
     for order in itertools.permutations([j for j in range(4) if j != low]):
-        assert not in_circle([big[j] for j in order] + [big[low]], [ids[j] for j in order] + [ids[low]])
+        assert not in_circle(
+            [big[j] for j in order] + [big[low]], [ids[j] for j in order] + [ids[low]]
+        )
     return kept.pop(), low
 
 
@@ -941,7 +1229,9 @@ def lattice(ax, size, label):
     sketch(ax)
     ax.set_xlim(-0.5, size + 0.5)
     ax.set_ylim(-0.5, size + 0.5)
-    grid = [[(v, 0), (v, size)] for v in range(size + 1)] + [[(0, v), (size, v)] for v in range(size + 1)]
+    grid = [[(v, 0), (v, size)] for v in range(size + 1)] + [
+        [(0, v), (size, v)] for v in range(size + 1)
+    ]
     ax.add_collection(LineCollection(grid, colors="0.8", linewidths=THIN, zorder=1))
     ax.text(0, 1.03, label, fontsize=15, va="bottom", transform=ax.transAxes)
 
@@ -959,15 +1249,32 @@ def snap_panel(ax, label):
     rng = np.random.default_rng(3)
     points = rng.uniform(0.3, 7.7, (9, 2))
     x = points[np.argmax(points[:, 1])]  # one example written out: the topmost point
-    outlined(ax, x[0] - 0.1, x[1] + 0.42, f"({x[0]:.2f}, {x[1]:.2f}) → ({int(x[0])}, {int(x[1])})", fontsize=13,
-             ha="center", va="center")
+    outlined(
+        ax,
+        x[0] - 0.1,
+        x[1] + 0.42,
+        f"({x[0]:.2f}, {x[1]:.2f}) → ({int(x[0])}, {int(x[1])})",
+        fontsize=13,
+        ha="center",
+        va="center",
+    )
     for x in points:
         k = np.floor(x)
-        arrow(ax, x, k + 0.06 * (x - k) / max(np.linalg.norm(x - k), 1e-9), color=FAINT, lw=1.3, scale=12)
+        arrow(
+            ax,
+            x,
+            k + 0.06 * (x - k) / max(np.linalg.norm(x - k), 1e-9),
+            color=FAINT,
+            lw=1.3,
+            scale=12,
+        )
         ax.plot(*x, marker="o", ms=8, mfc="white", mec=INK, mew=1.4, ls="none", zorder=7)
         ax.plot(*k, marker="o", ms=8, mfc=INK, mec="white", mew=1.0, ls="none", zorder=7)
-    under(ax, "Each position goes to the grid point below and left of it\n"
-          "(floor). Drawn: 8 steps across; the code has 2³⁰.")
+    under(
+        ax,
+        "Each position goes to the grid point below and left of it\n"
+        "(floor). Drawn: 8 steps across; the code has 2³⁰.",
+    )
 
 
 def grid_figure():
@@ -987,7 +1294,9 @@ def exact_figure():
         spot, letter = dict(zip("bcd", row)), dict(zip("bcd", ("(a)", "(b)", "(c)")))
     else:
         fig, axes = plt.subplots(2, 2, figsize=(11.4, 12.8))
-        fig.subplots_adjust(left=0.01, right=0.99, bottom=0.075, top=0.955, wspace=0.06, hspace=0.33)
+        fig.subplots_adjust(
+            left=0.01, right=0.99, bottom=0.075, top=0.955, wspace=0.06, hspace=0.33
+        )
         spot, letter = dict(zip("abcd", axes.ravel())), {c: f"({c})" for c in "abcd"}
         snap_panel(spot["a"], "(a) Positions become integers")
     name = "ABCD"
@@ -1004,38 +1313,87 @@ def exact_figure():
     for j, q in enumerate(quad):
         ax.plot(*q, marker="o", ms=10, mfc=INK, mec="white", mew=1.2, ls="none", zorder=7)
         away = (np.array(q) - centre) / radius
-        outlined(ax, *(np.array(q) + 0.9 * away), name[j], fontsize=15, ha="center", va="center", fontweight="bold")
-    outlined(ax, 8, 1.3, "in-circle test:  double precision  + or −,   integers  0", fontsize=13, ha="center",
-             va="center")
+        outlined(
+            ax,
+            *(np.array(q) + 0.9 * away),
+            name[j],
+            fontsize=15,
+            ha="center",
+            va="center",
+            fontweight="bold",
+        )
+    outlined(
+        ax,
+        8,
+        1.3,
+        "in-circle test:  double precision  + or −,   integers  0",
+        fontsize=13,
+        ha="center",
+        va="center",
+    )
     up = max(values.values())
     down = min(values.values())
-    caption(ax, f"Scaled onto the 2³⁰ grid (×{scale:,}), the rounded in-circle value\n"
-            f"is {superscript(up)} in one argument order and {superscript(down)} in another,\n"
-            "inside its error bound, so double precision cannot decide.\n"
-            "In exact integers it is 0: a true tie.")
+    caption(
+        ax,
+        f"Scaled onto the 2³⁰ grid (×{scale:,}), the rounded in-circle value\n"
+        f"is {superscript(up)} in one argument order and {superscript(down)} in another,\n"
+        "inside its error bound, so double precision cannot decide.\n"
+        "In exact integers it is 0: a true tie.",
+    )
 
     # (c), (d) the perturbation by particle id
-    for ax, ids, label in ((spot["c"], [7, 3, 12, 5], letter["c"] + " A tie: the lowest id counts as outside"),
-                           (spot["d"], [2, 9, 6, 4], letter["d"] + " Other ids, other diagonal")):
+    for ax, ids, label in (
+        (spot["c"], [7, 3, 12, 5], letter["c"] + " A tie: the lowest id counts as outside"),
+        (spot["d"], [2, 9, 6, 4], letter["d"] + " Other ids, other diagonal"),
+    ):
         lattice(ax, 16, label)
         (p, q), low = tie_break(big, ids)
         ax.add_patch(Circle(centre, radius, fc="none", ec="0.6", lw=1.2, zorder=3))
         others = [j for j in range(4) if j not in (p, q)]
         for r in others:
-            ax.add_patch(polygon_patch([quad[p], quad[q], quad[r]], fc=REPAIR[0], ec=REPAIR[1], lw=HEAVY, zorder=4))
+            ax.add_patch(
+                polygon_patch(
+                    [quad[p], quad[q], quad[r]], fc=REPAIR[0], ec=REPAIR[1], lw=HEAVY, zorder=4
+                )
+            )
         dead = others
         ax.plot(*zip(quad[dead[0]], quad[dead[1]]), color="0.55", lw=1.2, ls=(0, (2, 2)), zorder=4)
         out = (np.array(quad[low]) - centre) / radius
-        arrow(ax, np.array(quad[low]) + 0.35 * out, np.array(quad[low]) + 1.9 * out, color=REFUSE[1], lw=2.0, scale=16)
+        arrow(
+            ax,
+            np.array(quad[low]) + 0.35 * out,
+            np.array(quad[low]) + 1.9 * out,
+            color=REFUSE[1],
+            lw=2.0,
+            scale=16,
+        )
         for j, point in enumerate(quad):
-            ax.plot(*point, marker="o", ms=10, mfc=REFUSE[1] if j == low else INK, mec="white", mew=1.2, ls="none", zorder=7)
+            ax.plot(
+                *point,
+                marker="o",
+                ms=10,
+                mfc=REFUSE[1] if j == low else INK,
+                mec="white",
+                mew=1.2,
+                ls="none",
+                zorder=7,
+            )
             away = (np.array(point) - centre) / radius
             side = np.array([-away[1], away[0]])
-            outlined(ax, *(np.array(point) + 1.0 * side + 0.25 * away), f"{name[j]}: id {ids[j]}", fontsize=13,
-                     ha="center", va="center")
-        caption(ax, f"{name[low]} has the lowest id. Its lift grows most (by εⁱᵈ),\n"
-                f"so {name[low]} counts as outside the circle of the other three.\n"
-                f"Kept: diagonal {name[p]}{name[q]}, from every argument order.")
+            outlined(
+                ax,
+                *(np.array(point) + 1.0 * side + 0.25 * away),
+                f"{name[j]}: id {ids[j]}",
+                fontsize=13,
+                ha="center",
+                va="center",
+            )
+        caption(
+            ax,
+            f"{name[low]} has the lowest id. Its lift grows most (by εⁱᵈ),\n"
+            f"so {name[low]} counts as outside the circle of the other three.\n"
+            f"Kept: diagonal {name[p]}{name[q]}, from every argument order.",
+        )
     save(fig, "construction_exact.png")
 
 
@@ -1054,10 +1412,12 @@ def rings_figure():
     # (a) 2D: the ring of one clipped cell and the triangles it emits
     ax = axes[0]
     n = 60
+
     def owned(j):
         c = Clipper(cl, cl.order.index(j))
         r = [cl.order[sl] for _, sl in c.edges]
         return c, r, sum(j < r[m] and j < r[(m + 1) % len(r)] for m in range(len(r)))
+
     for seed in range(2, 40):
         x = relaxed(n, seed, 3)
         k = snapped(x)
@@ -1070,8 +1430,14 @@ def rings_figure():
     clip, ring, _ = owned(i)
     tiled = np.concatenate([k / STEPS + (a, b) for a in (-1, 0, 1) for b in (-1, 0, 1)])
     tri = Delaunay(tiled)
-    neighbours = set(tri.vertex_neighbor_vertices[1][tri.vertex_neighbor_vertices[0][4 * n + i]:
-                                                     tri.vertex_neighbor_vertices[0][4 * n + i + 1]] % n)
+    neighbours = set(
+        tri.vertex_neighbor_vertices[1][
+            tri.vertex_neighbor_vertices[0][4 * n + i] : tri.vertex_neighbor_vertices[0][
+                4 * n + i + 1
+            ]
+        ]
+        % n
+    )
     assert neighbours == set(ring)
     g = k[i] / STEPS
     offsets = {q: np.array(clip.edges[m][0]) / STEPS for m, q in enumerate(ring)}
@@ -1086,22 +1452,48 @@ def rings_figure():
     for m, q in enumerate(ring):
         r = ring[(m + 1) % len(ring)]
         mine = i < q and i < r
-        ax.add_patch(polygon_patch([g, pos[q], pos[r]], fc=REPAIR[0] if mine else "none", ec=REPAIR[1] if mine else "0.55",
-                                   lw=HEAVY if mine else 1.2, ls="-" if mine else (0, (3, 2)), zorder=3))
-    ax.add_patch(polygon_patch(np.array(clip.vertices()) / STEPS + g, fc="none", ec=REBUILD[1], lw=HEAVY, zorder=4))
+        ax.add_patch(
+            polygon_patch(
+                [g, pos[q], pos[r]],
+                fc=REPAIR[0] if mine else "none",
+                ec=REPAIR[1] if mine else "0.55",
+                lw=HEAVY if mine else 1.2,
+                ls="-" if mine else (0, (3, 2)),
+                zorder=3,
+            )
+        )
+    ax.add_patch(
+        polygon_patch(
+            np.array(clip.vertices()) / STEPS + g, fc="none", ec=REBUILD[1], lw=HEAVY, zorder=4
+        )
+    )
     others = np.array([tiled[j] for j in range(len(tiled)) if np.all(np.abs(tiled[j] - g) < half)])
     ax.plot(*others.T, marker="o", ms=6, mfc=FAINT, mec="white", mew=0.8, ls="none", zorder=5)
-    for m, q in enumerate(ring):
+    for q in ring:
         ax.plot(*pos[q], marker="o", ms=8, mfc=INK, mec="white", mew=1.0, ls="none", zorder=6)
         away = offsets[q] / np.linalg.norm(offsets[q])
         outlined(ax, *(pos[q] + away * 0.03), f"{q}", fontsize=13, ha="center", va="center")
     ax.plot(*g, marker="o", ms=11, mfc=INK, mec="white", mew=1.4, ls="none", zorder=7)
     outlined(ax, g[0] - 0.012, g[1] + 0.018, f"i = {i}", fontsize=13, fontweight="bold", ha="right")
-    ax.text(0, 1.03, "(a) 2D: a cell's ring gives triangles", fontsize=15, va="bottom", transform=ax.transAxes)
-    ax.text(0, -0.03, f"Cell {i} (blue) and its ring of neighbours, labelled by id.\n"
-            f"Triangle (i, q, r) of two ring neighbours belongs to its lowest id:\n"
-            f"cell {i} writes the green ones; the dashed ones are written\nby a neighbour with a lower id.",
-            fontsize=13, va="top", transform=ax.transAxes, linespacing=1.3)
+    ax.text(
+        0,
+        1.03,
+        "(a) 2D: a cell's ring gives triangles",
+        fontsize=15,
+        va="bottom",
+        transform=ax.transAxes,
+    )
+    ax.text(
+        0,
+        -0.03,
+        f"Cell {i} (blue) and its ring of neighbours, labelled by id.\n"
+        f"Triangle (i, q, r) of two ring neighbours belongs to its lowest id:\n"
+        f"cell {i} writes the green ones; the dashed ones are written\nby a neighbour with a lower id.",
+        fontsize=13,
+        va="top",
+        transform=ax.transAxes,
+        linespacing=1.3,
+    )
 
     # (b) 3D: the tetrahedra around edge i-j, seen along it; their circumcentres are the face of i and j
     ax = axes[1]
@@ -1112,7 +1504,11 @@ def rings_figure():
     for simplex in tet.simplices:
         for a, b in itertools.combinations(simplex, 2):
             if np.all(np.abs(pts[[a, b]] - 0.5) < 0.2):
-                around = [t for t in range(len(tet.simplices)) if a in tet.simplices[t] and b in tet.simplices[t]]
+                around = [
+                    t
+                    for t in range(len(tet.simplices))
+                    if a in tet.simplices[t] and b in tet.simplices[t]
+                ]
                 if len(around) == 6:
                     best = (min(a, b), max(a, b), around)
                     break
@@ -1129,6 +1525,7 @@ def rings_figure():
     def project(point):
         d = point - mid
         return np.array([d @ u, d @ v])
+
     centres = [circumcentre3(pts[tet.simplices[t]]) for t in around]
     for c in centres:
         assert abs((c - mid) @ e) < 1e-9
@@ -1143,24 +1540,44 @@ def rings_figure():
     ax.set_ylim(-span, span)
     for m, q in enumerate(ring3):
         r = ring3[(m + 1) % len(ring3)]
-        ax.add_patch(polygon_patch([(0, 0), project(pts[q]), project(pts[r])], fc="none", ec="0.6", lw=1.2, zorder=2))
+        ax.add_patch(
+            polygon_patch(
+                [(0, 0), project(pts[q]), project(pts[r])], fc="none", ec="0.6", lw=1.2, zorder=2
+            )
+        )
     ax.add_patch(polygon_patch(face, fc=REBUILD[0], ec=REBUILD[1], lw=HEAVY, zorder=3, alpha=0.95))
     ax.plot(*face.T, marker="o", ms=8, mfc=REBUILD[1], mec="white", mew=1.0, ls="none", zorder=5)
     for q in ring3:
         pq = project(pts[q])
         ax.plot(*pq, marker="o", ms=8, mfc=INK, mec="white", mew=1.0, ls="none", zorder=6)
-        outlined(ax, *(pq + pq / np.linalg.norm(pq) * 0.08 * span), f"q{ring3.index(q) + 1}", fontsize=13,
-                 ha="center", va="center")
+        outlined(
+            ax,
+            *(pq + pq / np.linalg.norm(pq) * 0.08 * span),
+            f"q{ring3.index(q) + 1}",
+            fontsize=13,
+            ha="center",
+            va="center",
+        )
     ax.plot(0, 0, marker="o", ms=12, mfc=INK, mec="white", mew=1.4, ls="none", zorder=7)
     ax.plot([0, -0.27 * span], [0, 0.82 * span], color=INK, lw=THIN, zorder=4)
     outlined(ax, -0.55 * span, 0.84 * span, "edge i-j, seen end on", fontsize=12.5, va="bottom")
-    ax.text(0, 1.03, "(b) 3D: the face of i and j", fontsize=15, va="bottom", transform=ax.transAxes)
-    ax.text(0, -0.03, f"The {len(around)} tetrahedra (i, j, qₘ, qₘ₊₁) around edge i-j, seen along it.\n"
-            "Their circumcentres (blue dots) are the corners of the Voronoi\n"
-            "face of i and j, which lies in the plane halfway between them.\n"
-            "Clipping writes the ring q1 ... qₖ; the start reads it back as these tetrahedra.",
-            fontsize=13, va="top", transform=ax.transAxes, linespacing=1.3)
+    ax.text(
+        0, 1.03, "(b) 3D: the face of i and j", fontsize=15, va="bottom", transform=ax.transAxes
+    )
+    ax.text(
+        0,
+        -0.03,
+        f"The {len(around)} tetrahedra (i, j, qₘ, qₘ₊₁) around edge i-j, seen along it.\n"
+        "Their circumcentres (blue dots) are the corners of the Voronoi\n"
+        "face of i and j, which lies in the plane halfway between them.\n"
+        "Clipping writes the ring q1 ... qₖ; the start reads it back as these tetrahedra.",
+        fontsize=13,
+        va="top",
+        transform=ax.transAxes,
+        linespacing=1.3,
+    )
     save(fig, "construction_rings.png")
+
 
 if __name__ == "__main__":
     clipping_figure()

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Per-kernel DRAM bytes per cell of the moving step, from the jobs of scripts/bytes_a100.sh: one column per build.
 Usage: bytes_tables.py <jobs dir> <job id> <tag> [<tag> ...]"""
+
 import csv
 import sys
 from collections import defaultdict
@@ -32,8 +33,10 @@ def main():
     for d in ("0.03", "0.1"):
         data = {t: kernels(f"{jobs}/ncu_{t}_{d}-{job}.csv") for t in tags}
         for phase in ("update", "cells"):
-            keys = sorted({k for t in tags for k in data[t] if k[0] == phase},
-                          key=lambda k: -max(sum(data[t][k][2:]) for t in tags if k in data[t]))
+            keys = sorted(
+                {k for t in tags for k in data[t] if k[0] == phase},
+                key=lambda k: -max(sum(data[t][k][2:]) for t in tags if k in data[t]),
+            )
             print(f"\n{d} spacings, {phase}: B/cell read + written (ms)")
             print("| kernel | " + " | ".join(tags) + " |")
             print("|---|" + "---|" * len(tags))
@@ -50,8 +53,13 @@ def main():
                     total[t][2] += e[3]
                     cells.append(f"{e[2]:.0f} + {e[3]:.0f} = {e[2] + e[3]:.0f} ({e[1]:.2f})")
                 print(f"| `{k[1]}` | " + " | ".join(cells) + " |")
-            print("| **total** | " + " | ".join(
-                f"**{total[t][1] + total[t][2]:.0f}** ({total[t][0]:.2f})" for t in tags) + " |")
+            print(
+                "| **total** | "
+                + " | ".join(
+                    f"**{total[t][1] + total[t][2]:.0f}** ({total[t][0]:.2f})" for t in tags
+                )
+                + " |"
+            )
 
 
 if __name__ == "__main__":

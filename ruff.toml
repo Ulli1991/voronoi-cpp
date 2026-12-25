@@ -1,0 +1,17 @@
+# The Python in this repository: the same rules and line length as LUNA.
+line-length = 100
+target-version = "py311"
+
+[lint]
+# Bug-finding rules only.
+select = ["E", "F", "W", "B"]
+ignore = [
+    "E501",  # line too long: the formatter's job
+    "E731",  # lambda assignment
+    "E401",  # multiple imports on one line
+    "E402",  # imports after environment or sys.path setup
+    "E741",  # `l` as a name
+    "B008",  # call in a default argument
+    "B023",  # closures defined and called in the same loop iteration
+    "B905",  # zip() without strict=
+]

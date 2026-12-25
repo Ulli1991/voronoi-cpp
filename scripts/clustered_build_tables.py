@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tables of scripts/clustered_build_a100.sh logs: rebuild and start rates (M cells/s, median over rounds), and whether
 every checksum of `new` equals `ref` (all but the step's cells_checksum). Usage: clustered_build_tables.py <log>..."""
+
 import re
 import statistics
 import sys
@@ -16,11 +17,17 @@ for path in sys.argv[1:]:
             kind = kind.split("/")[-1].split("_")[0].replace(".pts", "")
             continue
         if mode == "rate" and line.startswith("warp:"):
-            rate[(kind, n, design)].append(int(n) / float(re.search(r"construct_ms=(\S+)", line).group(1)) / 1e3)
+            rate[(kind, n, design)].append(
+                int(n) / float(re.search(r"construct_ms=(\S+)", line).group(1)) / 1e3
+            )
         if mode == "start" and line.startswith("start:"):
-            start[(kind, n, design)].append(int(n) / float(re.search(r"start_ms=(\S+)", line).group(1)) / 1e3)
+            start[(kind, n, design)].append(
+                int(n) / float(re.search(r"start_ms=(\S+)", line).group(1)) / 1e3
+            )
         if mode in ("checksum", "work", "start"):
-            for key, value in re.findall(r"(\w*checksum\w*|rings_topology|clip_topology)[=:] ?(?:step=\S+ )?(\S+)", line):
+            for key, value in re.findall(
+                r"(\w*checksum\w*|rings_topology|clip_topology)[=:] ?(?:step=\S+ )?(\S+)", line
+            ):
                 sums[(kind, n, design)][f"{mode}:{line.split(':')[0]}:{key}"] = value
 for name, table in (("rebuild", rate), ("exact start", start)):
     if not table:
@@ -37,4 +44,7 @@ for kind, n in sorted({k[:2] for k in sums}, key=lambda k: (int(k[1]), k[0])):
     # The step's cells_checksum hashes the face numbering, which differs between runs of main too.
     keys = [k for k in keys if k != "checksum:geometry_checksum:cells_checksum"]
     differ = [k for k in keys if r.get(k) != w.get(k)]
-    print(f"checksums {kind:10s} {n:>9s}: {len(keys)} compared, " + ("all equal" if not differ else "DIFFER " + ", ".join(differ)))
+    print(
+        f"checksums {kind:10s} {n:>9s}: {len(keys)} compared, "
+        + ("all equal" if not differ else "DIFFER " + ", ".join(differ))
+    )

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Fail if clang-format would change a line this branch changed relative to BASE (default origin/main).
 Only changed lines are checked, so code that predates .clang-format is left alone. Set CLANG_FORMAT to pick the binary."""
+
 import os
 import re
 import subprocess
@@ -37,12 +38,17 @@ def main(argv):
             continue
         cmd = [tool, "--style=file", path] + ["--lines=%d:%d" % r for r in ranges]
         formatted = subprocess.run(cmd, check=True, capture_output=True, text=True).stdout
-        diff = subprocess.run(["diff", "-u", path, "-"], input=formatted, capture_output=True, text=True).stdout
+        diff = subprocess.run(
+            ["diff", "-u", path, "-"], input=formatted, capture_output=True, text=True
+        ).stdout
         if diff:
             print(diff)
             failed += 1
     if failed:
-        print("%d file(s) need formatting: run `clang-format -i --style=file --lines=A:B FILE` on the changed lines" % failed)
+        print(
+            "%d file(s) need formatting: run `clang-format -i --style=file --lines=A:B FILE` on the changed lines"
+            % failed
+        )
     return 1 if failed else 0
 
 

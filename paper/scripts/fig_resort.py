@@ -2,13 +2,14 @@
 """Figure resort: step rate (update + update_cells, M cells/s, median of 11 steps around each) over 500 steps at 0.1
 spacings, jittered, without re-sort and with a Hilbert re-sort every 50 updates, 128³ and 256³. Rates over the whole
 run (re-sorts paid) in the legend. Data: paper/data/raw/long128-<job>.txt, long256-<job>.txt (stages_a100.sh)."""
+
 import glob
 import os
 import re
 
 import numpy as np
 
-from paperfig import DATA, LW, SINGLE, figstyle, figure, save
+from paperfig import DATA, LW, figstyle
 
 
 def runs(path):
@@ -34,11 +35,13 @@ def resort(ax, text="(c)"):
         for flags, (n, steps, ms) in runs(paths[-1]).items():
             ms = np.array(ms)
             rate = n / ms / 1e3
-            smooth = [np.median(rate[max(0, i - 5):i + 6]) for i in range(len(rate))]
+            smooth = [np.median(rate[max(0, i - 5) : i + 6]) for i in range(len(rate))]
             over = n * len(ms) / ms.sum() / 1e3
             size = "128³" if n == 2097152 else "256³"
             label = f"{size}, {'no re-sort' if flags == 'none' else 're-sort every 50'}: {over:.0f}"
-            ax.plot(steps, smooth, color=colour, lw=LW, ls="-" if flags == "none" else "--", label=label)
+            ax.plot(
+                steps, smooth, color=colour, lw=LW, ls="-" if flags == "none" else "--", label=label
+            )
     ax.set_xlabel("step")
     ax.set_ylabel("mesh update, M cells/s")
     ax.set_xlim(0, 500)

@@ -5,14 +5,32 @@ start lines of the start / kernels / checksum modes, main (ref) against start-fa
   python3 scripts/start_fast_tables.py ncu <n> <csv>...      one table per CSV: kernels of one start, by label
   python3 scripts/start_fast_tables.py log <log>...          start_ms and the start's kernels per input and design
 """
+
 import csv
 import re
 import sys
 from collections import OrderedDict
 
-STALLS = ["long_scoreboard", "short_scoreboard", "lg_throttle", "mio_throttle", "wait", "barrier", "math_pipe_throttle",
-          "no_instruction", "not_selected", "selected", "dispatch_stall", "drain", "membar", "branch_resolving", "tex_throttle",
-          "imc_miss", "sleeping", "misc"]
+STALLS = [
+    "long_scoreboard",
+    "short_scoreboard",
+    "lg_throttle",
+    "mio_throttle",
+    "wait",
+    "barrier",
+    "math_pipe_throttle",
+    "no_instruction",
+    "not_selected",
+    "selected",
+    "dispatch_stall",
+    "drain",
+    "membar",
+    "branch_resolving",
+    "tex_throttle",
+    "imc_miss",
+    "sleeping",
+    "misc",
+]
 
 
 def number(s):
@@ -34,17 +52,38 @@ def ncu_table(n, path):
     kernels = OrderedDict()
     for r in rows:
         name = r["Kernel Name"].split("/")[0]
-        k = kernels.setdefault(name, {"launches": 0, "ms": 0.0, "read": 0.0, "write": 0.0, "regs": 0, "occ": [],
-                                      "theo": 0, "tpi": [], "stall": {}, "dram": [], "l2": [], "issue": []})
-        for key, metric in (("dram", "gpu__dram_throughput.avg.pct_of_peak_sustained_elapsed"),
-                            ("l2", "lts__throughput.avg.pct_of_peak_sustained_elapsed"),
-                            ("issue", "sm__issue_active.avg.pct_of_peak_sustained_elapsed")):
+        k = kernels.setdefault(
+            name,
+            {
+                "launches": 0,
+                "ms": 0.0,
+                "read": 0.0,
+                "write": 0.0,
+                "regs": 0,
+                "occ": [],
+                "theo": 0,
+                "tpi": [],
+                "stall": {},
+                "dram": [],
+                "l2": [],
+                "issue": [],
+            },
+        )
+        for key, metric in (
+            ("dram", "gpu__dram_throughput.avg.pct_of_peak_sustained_elapsed"),
+            ("l2", "lts__throughput.avg.pct_of_peak_sustained_elapsed"),
+            ("issue", "sm__issue_active.avg.pct_of_peak_sustained_elapsed"),
+        ):
             v = number(r.get(metric))
             if v is not None:
                 k[key].append(v)
         k["launches"] += 1
         ns = number(r.get("gpu__time_duration.sum"))
-        k["ms"] += (ns or 0) / 1e6 if units[header.index("gpu__time_duration.sum")] in ("nsecond", "ns") else (ns or 0) * 1e-3
+        k["ms"] += (
+            (ns or 0) / 1e6
+            if units[header.index("gpu__time_duration.sum")] in ("nsecond", "ns")
+            else (ns or 0) * 1e-3
+        )
         k["read"] += number(r.get("dram__bytes_read.sum")) or 0
         k["write"] += number(r.get("dram__bytes_write.sum")) or 0
         k["regs"] = int(number(r.get("launch__registers_per_thread")) or 0)
@@ -57,12 +96,15 @@ def ncu_table(n, path):
             k["tpi"].append(tpi)
         for s in STALLS:
             v = number(r.get("smsp__average_warp_latency_issue_stalled_%s.ratio" % s)) or number(
-                r.get("smsp__average_warps_issue_stalled_%s_per_issue_active.ratio" % s))
+                r.get("smsp__average_warps_issue_stalled_%s_per_issue_active.ratio" % s)
+            )
             if v:
                 k["stall"][s] = k["stall"].get(s, 0) + v
     byte_unit = units[header.index("dram__bytes_read.sum")]
     scale = {"byte": 1, "Kbyte": 1e3, "Mbyte": 1e6, "Gbyte": 1e9}.get(byte_unit, 1)
-    print("| kernel | launches | ms | B/cell read + written | GB/s | DRAM % | L2 % | issue active % | registers | warps active / possible % | threads per instruction | top stall |")
+    print(
+        "| kernel | launches | ms | B/cell read + written | GB/s | DRAM % | L2 % | issue active % | registers | warps active / possible % | threads per instruction | top stall |"
+    )
     print("|---|---|---|---|---|---|---|---|---|---|---|---|")
     total = [0, 0.0, 0.0, 0.0]
     for name, k in sorted(kernels.items(), key=lambda kv: -kv[1]["ms"]):
@@ -72,9 +114,25 @@ def ncu_table(n, path):
         tpi = sum(k["tpi"]) / len(k["tpi"]) if k["tpi"] else 0
         top = max(k["stall"].items(), key=lambda kv: kv[1])[0] if k["stall"] else ""
         mean = lambda xs: sum(xs) / len(xs) if xs else 0
-        print("| `%s` | %d | %.2f | %.0f + %.0f | %.0f | %.0f | %.0f | %.0f | %d | %.0f / %.0f | %.1f | %s |" % (
-            name, k["launches"], k["ms"], rd, wr, gbs, mean(k["dram"]), mean(k["l2"]), mean(k["issue"]), k["regs"], occ,
-            k["theo"], tpi, top))
+        print(
+            "| `%s` | %d | %.2f | %.0f + %.0f | %.0f | %.0f | %.0f | %.0f | %d | %.0f / %.0f | %.1f | %s |"
+            % (
+                name,
+                k["launches"],
+                k["ms"],
+                rd,
+                wr,
+                gbs,
+                mean(k["dram"]),
+                mean(k["l2"]),
+                mean(k["issue"]),
+                k["regs"],
+                occ,
+                k["theo"],
+                tpi,
+                top,
+            )
+        )
         total[0] += k["launches"]
         total[1] += k["ms"]
         total[2] += rd
@@ -91,7 +149,9 @@ def log_table(paths):
             if m:
                 mode, design, kind, n = m.groups()
                 key = (kind, n)
-                runs.setdefault(key, OrderedDict()).setdefault(design, {"start_ms": [], "kernels": {}, "line": ""})
+                runs.setdefault(key, OrderedDict()).setdefault(
+                    design, {"start_ms": [], "kernels": {}, "line": ""}
+                )
                 continue
             if key is None:
                 continue
@@ -111,9 +171,17 @@ def log_table(paths):
             med = ms[len(ms) // 2] if ms else 0
             rate = int(n) / med / 1e3 if med else 0
             r = re.search(r"rounds=(\d+) bad_tets=(\d+) patched_cells=(\d+)", d["line"])
-            print("  %s: start_ms %.1f (%s), %.1f M cells/s, %.1f ns/cell%s" % (
-                design, med, ", ".join("%.1f" % x for x in ms), rate, med * 1e6 / int(n),
-                (", rounds %s bad %s patched %s" % r.groups()) if r else ""))
+            print(
+                "  %s: start_ms %.1f (%s), %.1f M cells/s, %.1f ns/cell%s"
+                % (
+                    design,
+                    med,
+                    ", ".join("%.1f" % x for x in ms),
+                    rate,
+                    med * 1e6 / int(n),
+                    (", rounds %s bad %s patched %s" % r.groups()) if r else "",
+                )
+            )
         labels = []
         for d in designs.values():
             for label in d["kernels"]:
@@ -122,8 +190,14 @@ def log_table(paths):
         if labels:
             print("  | kernel | " + " | ".join("%s ms" % x for x in designs) + " |")
             for label in labels:
-                print("  | `%s` | " % label + " | ".join(
-                    "%.2f" % d["kernels"][label] if label in d["kernels"] else "" for d in designs.values()) + " |")
+                print(
+                    "  | `%s` | " % label
+                    + " | ".join(
+                        "%.2f" % d["kernels"][label] if label in d["kernels"] else ""
+                        for d in designs.values()
+                    )
+                    + " |"
+                )
 
 
 if __name__ == "__main__":
@@ -140,7 +214,13 @@ if __name__ == "__main__":
 def compare(paths):
     """Checksums of each design against ref, per input (the step's cells_checksum hashes face numbers, which follow
     the repair's atomics, so it is left out)."""
-    keys = ("tets_checksum", "rings_checksum", "rings_topology", "assembly_checksum", "start_arrays_checksum")
+    keys = (
+        "tets_checksum",
+        "rings_checksum",
+        "rings_topology",
+        "assembly_checksum",
+        "start_arrays_checksum",
+    )
     runs = OrderedDict()
     for path in paths:
         key = None
@@ -160,19 +240,33 @@ def compare(paths):
                         cur[k] = m.group(1)
             if line.startswith("mesh:"):
                 cur["build cells_checksum"] = re.search(r"cells_checksum=(\d+)", line).group(1)
-            m = re.match(r"geometry_checksum: step=(\d+) (\d+) cells_checksum=\d+ faces_checksum=(\d+) lists_checksum=(\d+)",
-                         line)
+            m = re.match(
+                r"geometry_checksum: step=(\d+) (\d+) cells_checksum=\d+ faces_checksum=(\d+) lists_checksum=(\d+)",
+                line,
+            )
             if m:
                 s = m.group(1)
-                cur["geometry " + s], cur["faces " + s], cur["lists " + s] = m.group(2), m.group(3), m.group(4)
+                cur["geometry " + s], cur["faces " + s], cur["lists " + s] = (
+                    m.group(2),
+                    m.group(3),
+                    m.group(4),
+                )
     for (kind, n), designs in runs.items():
         ref = designs.get("ref", {})
         for design, values in designs.items():
             if design == "ref":
                 continue
             differ = [k for k in ref if values.get(k) != ref[k]]
-            print("%s %s %s: %d checksums, %s" % (kind, n, design, len(ref), "identical" if not differ else
-                                                  "DIFFER: " + ", ".join(differ)))
+            print(
+                "%s %s %s: %d checksums, %s"
+                % (
+                    kind,
+                    n,
+                    design,
+                    len(ref),
+                    "identical" if not differ else "DIFFER: " + ", ".join(differ),
+                )
+            )
 
 
 if __name__ == "__main__" and sys.argv[1] == "compare":

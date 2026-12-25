@@ -4,6 +4,7 @@ Needs oracle_errors (g++ -O2 -std=c++17 oracle_errors.cpp); checks each file's m
 ORACLE_ONLY (a regular expression on the volumes file name) restricts the files, e.g. for the application inputs:
     ORACLE_ONLY='_(cosmicweb|surface)_2097152|_fccsolid_1048576' ORACLE_OUT=oracle_errors_application.csv extract_oracle.py
 """
+
 import glob, json, os, re, subprocess, sys
 
 DATA = os.environ.get("LIBBENCH_DATA", "/raven/u/uli/libbench-data")
@@ -41,13 +42,21 @@ def main(exe):
             name = os.path.basename(path)
             e = sorted(float(x) for x in errs.split())
             rec, src = records.get(name, (None, ""))
-            if rec is not None and rec["max_rel_err"] is not None and rec["median_rel_err"] is not None:
+            if (
+                rec is not None
+                and rec["max_rel_err"] is not None
+                and rec["median_rel_err"] is not None
+            ):
                 if abs(e[500] - rec["median_rel_err"]) > 0.01 * rec["median_rel_err"] + 1e-30:
-                    odd.append(f"{name}: median {e[500]:.3e} vs record {rec['median_rel_err']:.3e} ({src})")
+                    odd.append(
+                        f"{name}: median {e[500]:.3e} vs record {rec['median_rel_err']:.3e} ({src})"
+                    )
             rows.append(f"{name},{points_of(path).split('/')[-1]},{n},{missing},{src},{errs}")
     with open(OUT, "w") as f:
-        f.write(f"# per-cell |V - V_oracle| / V_oracle of the 1000 sampled cells (bench/libraries/oracle_check.cpp);"
-                f" volumes and oracle caches under {DATA}; record = the accuracy jsonl that lists the file\n")
+        f.write(
+            f"# per-cell |V - V_oracle| / V_oracle of the 1000 sampled cells (bench/libraries/oracle_check.cpp);"
+            f" volumes and oracle caches under {DATA}; record = the accuracy jsonl that lists the file\n"
+        )
         f.write("volumes,points,n,missing_or_nonpositive,record,errors\n")
         f.write("\n".join(rows) + "\n")
     print(f"{len(rows)} files -> {OUT}")

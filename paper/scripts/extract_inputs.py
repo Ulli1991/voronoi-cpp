@@ -6,6 +6,7 @@ mean spacings, and the density contrast (99.9 / 0.1 percentile of 1/r_32³). The
 surface at 64³, the fcc solid at l = 32 unit cells (2^17 atoms; the generator rounds n to 4 l³, and 2^18 would need
 l = 40.3), its slab centred on an atomic (001) plane; files from `library_bench points <n> <kind> <file>`.
 Usage: extract_inputs.py [points dir]."""
+
 import os
 import sys
 
@@ -14,7 +15,18 @@ from scipy.spatial import cKDTree
 
 from paperfig import DATA
 
-KINDS = ["jittered", "bluenoise", "uniform", "clustered", "halo", "lattice", "wave", "cosmicweb", "fccsolid", "surface"]
+KINDS = [
+    "jittered",
+    "bluenoise",
+    "uniform",
+    "clustered",
+    "halo",
+    "lattice",
+    "wave",
+    "cosmicweb",
+    "fccsolid",
+    "surface",
+]
 N = 262144
 SIZE = {"fccsolid": 131072}  # 4 * 32³ atoms
 BINS = np.logspace(-3, 1, 161)  # nearest-neighbour distance in mean spacings
@@ -36,9 +48,15 @@ def main(src):
         out[f"{kind}_contrast"] = np.percentile(rho, 99.9) / np.percentile(rho, 0.1)
         out[f"{kind}_nn_hist"] = np.histogram(d[:, 1], bins=BINS)[0]
         centre = np.array([0.5, 0.5, 0.5 + 0.5 / side])
-        if kind in ("fccsolid", "surface"):  # an atomic plane (z = 16 lattice constants); the plane of 4 shell centres
+        if kind in (
+            "fccsolid",
+            "surface",
+        ):  # an atomic plane (z = 16 lattice constants); the plane of 4 shell centres
             centre[2] = 0.5
-        if kind in ("clustered", "halo"):  # the most isolated of the densest blobs or halos, moved to the middle
+        if kind in (
+            "clustered",
+            "halo",
+        ):  # the most isolated of the densest blobs or halos, moved to the middle
             h, _ = np.histogramdd(x, bins=16, range=[(0, 1)] * 3)
             peaks = []
             for cell in np.argsort(h, axis=None)[::-1]:
@@ -47,13 +65,18 @@ def main(src):
                     peaks.append(c)
                 if len(peaks) == (8 if kind == "clustered" else 4):
                     break
-            gap = [min(np.linalg.norm((p - q + 0.5) % 1.0 - 0.5) for q in peaks if q is not p) for p in peaks]
+            gap = [
+                min(np.linalg.norm((p - q + 0.5) % 1.0 - 0.5) for q in peaks if q is not p)
+                for p in peaks
+            ]
             cell = np.floor(peaks[int(np.argmax(gap))] * 16).astype(int)
             inside = np.all(np.floor(x * 16).astype(int) == cell, axis=1)
             centre = np.median(x[inside], axis=0)  # the core of that blob or halo
         y = (x - centre + 0.5) % 1.0
         out[f"{kind}_slab"] = y[np.abs(y[:, 2] - 0.5) < 0.5 / side][:, :2].astype(np.float32)
-        print(f"{kind}: {len(out[kind + '_slab'])} slab points, contrast {out[kind + '_contrast']:.3g}")
+        print(
+            f"{kind}: {len(out[kind + '_slab'])} slab points, contrast {out[kind + '_contrast']:.3g}"
+        )
     np.savez_compressed(os.path.join(DATA, "inputs.npz"), **out)
 
 

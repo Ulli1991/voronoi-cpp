@@ -2,7 +2,7 @@
 """The tables of docs/measure_resort_2026-11-10.md from job logs of scripts/resort_a100.sh (table and decay modes).
 
 Usage: resort_tables.py <log>...   One row per run: rates over the whole run and early and late, re-sort cost, rebuild."""
-import re
+
 import statistics
 import sys
 
@@ -65,7 +65,14 @@ def name(run):
 def row(run):
     n = int(run["head"]["n"])
     steps = run["steps"]
-    whole = lambda s: s["gpu_ms"] + s["host_ms"] + s["rebuild_ms"] + s.get("resort_ms", 0) + s["centres_faces_ms"] + s["cells_ms"]
+    whole = lambda s: (
+        s["gpu_ms"]
+        + s["host_ms"]
+        + s["rebuild_ms"]
+        + s.get("resort_ms", 0)
+        + s["centres_faces_ms"]
+        + s["cells_ms"]
+    )
     total = sum(whole(s) for s in steps)
     early = [s for s in steps if 2 <= s["step"] <= 11]
     late = [s for s in steps if s["step"] > len(steps) - 10]
@@ -80,12 +87,23 @@ def row(run):
         if around:
             extra.append(whole(s) - statistics.median(around))
     rebuild = float(run["final_rebuild"]["Mcells_s"]) if "final_rebuild" in run else float("nan")
-    return (name(run), len(steps), n * len(steps) / total / 1e3, rate(early), rate(late), len(resorted), sort_ms,
-            statistics.mean(extra) if extra else 0, rebuild)
+    return (
+        name(run),
+        len(steps),
+        n * len(steps) / total / 1e3,
+        rate(early),
+        rate(late),
+        len(resorted),
+        sort_ms,
+        statistics.mean(extra) if extra else 0,
+        rebuild,
+    )
 
 
 def main(paths):
-    print("| run | steps | M cells/s over the run | steps 2-11 | last 10 | re-sorts | re-sort ms | re-sort step, ms over neighbours | rebuild M cells/s |")
+    print(
+        "| run | steps | M cells/s over the run | steps 2-11 | last 10 | re-sorts | re-sort ms | re-sort step, ms over neighbours | rebuild M cells/s |"
+    )
     print("|---|---|---|---|---|---|---|---|---|")
     for path in paths:
         for run in runs(path):
@@ -96,12 +114,25 @@ def main(paths):
             if not run["order"]:
                 continue
             print("\n%s (%s)" % (name(run), path))
-            print("| step | owner step p50 | owner step <= 64 | pair p50 | pair <= 64 | list span p50 | lines per entry | tet step <= 64 | Morton place p50 |")
+            print(
+                "| step | owner step p50 | owner step <= 64 | pair p50 | pair <= 64 | list span p50 | lines per entry | tet step <= 64 | Morton place p50 |"
+            )
             print("|---|---|---|---|---|---|---|---|---|")
             for o in run["order"]:
-                print("| %d | %g | %.3f | %g | %.3f | %g | %.3f | %.3f | %g |" % (
-                    o["step"], o["owner_step_p50"], o["owner_step_within_64"], o["pair_p50"], o["pair_within_64"],
-                    o["list_span_p50"], o["lines_per_entry"], o["tet_step_within_64"], o["morton_place_p50"]))
+                print(
+                    "| %d | %g | %.3f | %g | %.3f | %g | %.3f | %.3f | %g |"
+                    % (
+                        o["step"],
+                        o["owner_step_p50"],
+                        o["owner_step_within_64"],
+                        o["pair_p50"],
+                        o["pair_within_64"],
+                        o["list_span_p50"],
+                        o["lines_per_entry"],
+                        o["tet_step_within_64"],
+                        o["morton_place_p50"],
+                    )
+                )
 
 
 if __name__ == "__main__":

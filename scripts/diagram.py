@@ -1,9 +1,11 @@
 """Shared drawing helpers for the explanatory figures (flow_detail.py, data_figure.py, access_figures.py,
 memory_figure.py): LUNA's figstyle, boxes with a GPU or host badge, arrows, wait markers. Units are inches."""
+
 import importlib.util
 import os
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, Polygon
@@ -39,21 +41,46 @@ def canvas(width, height):
 
 def rect(ax, x, y, w, h, tone, lw=1.4, radius=0.08, z=3):
     """Rounded box with its lower-left corner at (x, y)."""
-    ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle=f"round,pad=0,rounding_size={radius}", fc=tone[0], ec=tone[1],
-                                lw=lw, zorder=z))
+    ax.add_patch(
+        FancyBboxPatch(
+            (x, y),
+            w,
+            h,
+            boxstyle=f"round,pad=0,rounding_size={radius}",
+            fc=tone[0],
+            ec=tone[1],
+            lw=lw,
+            zorder=z,
+        )
+    )
 
 
 def badge(ax, x, y, where):
     """GPU or host label, right-aligned at (x, y)."""
     tone = REBUILD if where == "GPU" else HOSTC
-    ax.text(x, y, where, ha="right", va="top", fontsize=9.5, fontweight="bold", color=tone[1], zorder=6,
-            bbox=dict(boxstyle="round,pad=0.18", fc="white", ec=tone[1], lw=1.0))
+    ax.text(
+        x,
+        y,
+        where,
+        ha="right",
+        va="top",
+        fontsize=9.5,
+        fontweight="bold",
+        color=tone[1],
+        zorder=6,
+        bbox=dict(boxstyle="round,pad=0.18", fc="white", ec=tone[1], lw=1.0),
+    )
 
 
 def card_height(code, lines, size=10.5):
     """Height in inches that card() needs for this text."""
     line = size * 1.3 / 72
-    return 0.5 + (0.27 * (code.count("\n") + 1) if code else 0) + (line * (lines.count("\n") + 1) if lines else 0) + 0.06
+    return (
+        0.5
+        + (0.27 * (code.count("\n") + 1) if code else 0)
+        + (line * (lines.count("\n") + 1) if lines else 0)
+        + 0.06
+    )
 
 
 def finish(fig, ax, bottom, top=None):
@@ -66,14 +93,43 @@ def finish(fig, ax, bottom, top=None):
 def card(ax, x, y, w, h, title, code, lines, tone, where=None, size=10.5):
     """Box at lower-left (x, y): bold title, a monospace code reference, then plain lines, top-aligned."""
     rect(ax, x, y, w, h, tone)
-    ax.text(x + 0.12, y + h - 0.1, title, ha="left", va="top", fontsize=size + 1.5, fontweight="bold", color=INK,
-            zorder=5)
+    ax.text(
+        x + 0.12,
+        y + h - 0.1,
+        title,
+        ha="left",
+        va="top",
+        fontsize=size + 1.5,
+        fontweight="bold",
+        color=INK,
+        zorder=5,
+    )
     top = y + h - 0.42
     if code:
-        ax.text(x + 0.12, top, code, ha="left", va="top", fontsize=size - 0.5, family=MONO, color=tone[1], zorder=5)
+        ax.text(
+            x + 0.12,
+            top,
+            code,
+            ha="left",
+            va="top",
+            fontsize=size - 0.5,
+            family=MONO,
+            color=tone[1],
+            zorder=5,
+        )
         top -= 0.27 * (code.count("\n") + 1)
     if lines:
-        ax.text(x + 0.12, top, lines, ha="left", va="top", fontsize=size, color=INK, linespacing=1.3, zorder=5)
+        ax.text(
+            x + 0.12,
+            top,
+            lines,
+            ha="left",
+            va="top",
+            fontsize=size,
+            color=INK,
+            linespacing=1.3,
+            zorder=5,
+        )
     if where:
         badge(ax, x + w - 0.08, y + h - 0.08, where)
 
@@ -82,28 +138,85 @@ def arrow(ax, points, color=INK, lw=1.6, label=None, at=None, size=10):
     """Polyline through `points` with an arrowhead at the last one; optional italic label at `at`."""
     for a, b in zip(points[:-2], points[1:-1]):
         ax.plot(*zip(a, b), color=color, lw=lw, solid_capstyle="round", zorder=2)
-    ax.add_patch(FancyArrowPatch(points[-2], points[-1], arrowstyle="-|>", mutation_scale=14, lw=lw, color=color,
-                                 shrinkA=0, shrinkB=0, zorder=2))
+    ax.add_patch(
+        FancyArrowPatch(
+            points[-2],
+            points[-1],
+            arrowstyle="-|>",
+            mutation_scale=14,
+            lw=lw,
+            color=color,
+            shrinkA=0,
+            shrinkB=0,
+            zorder=2,
+        )
+    )
     if label:
-        ax.text(*at, label, ha="center", va="center", fontsize=size, color=FAINT, style="italic", zorder=5,
-                bbox=dict(fc="white", ec="none", pad=1.0))
+        ax.text(
+            *at,
+            label,
+            ha="center",
+            va="center",
+            fontsize=size,
+            color=FAINT,
+            style="italic",
+            zorder=5,
+            bbox=dict(fc="white", ec="none", pad=1.0),
+        )
 
 
 def wait(ax, x, y, text, size=9.5):
     """A host-waits marker: red bar symbol and text, left-aligned at (x, y)."""
-    ax.add_patch(Polygon([(x, y - 0.09), (x + 0.05, y - 0.09), (x + 0.05, y + 0.09), (x, y + 0.09)], fc=WAIT, ec=WAIT,
-                         zorder=6))
-    ax.add_patch(Polygon([(x + 0.09, y - 0.09), (x + 0.14, y - 0.09), (x + 0.14, y + 0.09), (x + 0.09, y + 0.09)],
-                         fc=WAIT, ec=WAIT, zorder=6))
-    ax.text(x + 0.22, y, text, ha="left", va="center", fontsize=size, color=WAIT, zorder=6,
-            bbox=dict(fc="white", ec="none", pad=0.6))
+    ax.add_patch(
+        Polygon(
+            [(x, y - 0.09), (x + 0.05, y - 0.09), (x + 0.05, y + 0.09), (x, y + 0.09)],
+            fc=WAIT,
+            ec=WAIT,
+            zorder=6,
+        )
+    )
+    ax.add_patch(
+        Polygon(
+            [
+                (x + 0.09, y - 0.09),
+                (x + 0.14, y - 0.09),
+                (x + 0.14, y + 0.09),
+                (x + 0.09, y + 0.09),
+            ],
+            fc=WAIT,
+            ec=WAIT,
+            zorder=6,
+        )
+    )
+    ax.text(
+        x + 0.22,
+        y,
+        text,
+        ha="left",
+        va="center",
+        fontsize=size,
+        color=WAIT,
+        zorder=6,
+        bbox=dict(fc="white", ec="none", pad=0.6),
+    )
 
 
 def diamond(ax, x, y, w, h, text, size=10):
     """Decision at centre (x, y)."""
-    ax.add_patch(Polygon([(x - w / 2, y), (x, y + h / 2), (x + w / 2, y), (x, y - h / 2)], closed=True, fc=TEST[0],
-                         ec=TEST[1], lw=1.4, zorder=3, joinstyle="round"))
-    ax.text(x, y, text, ha="center", va="center", fontsize=size, color=INK, linespacing=1.1, zorder=4)
+    ax.add_patch(
+        Polygon(
+            [(x - w / 2, y), (x, y + h / 2), (x + w / 2, y), (x, y - h / 2)],
+            closed=True,
+            fc=TEST[0],
+            ec=TEST[1],
+            lw=1.4,
+            zorder=3,
+            joinstyle="round",
+        )
+    )
+    ax.text(
+        x, y, text, ha="center", va="center", fontsize=size, color=INK, linespacing=1.1, zorder=4
+    )
 
 
 def legend_chips(ax, x, y, items, step=2.2, size=10):
@@ -114,5 +227,7 @@ def legend_chips(ax, x, y, items, step=2.2, size=10):
 
 
 def save(fig, name):
-    fig.savefig(os.path.join(OUT, name), dpi=200, bbox_inches="tight", pad_inches=0.08, facecolor="white")
+    fig.savefig(
+        os.path.join(OUT, name), dpi=200, bbox_inches="tight", pad_inches=0.08, facecolor="white"
+    )
     plt.close(fig)

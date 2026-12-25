@@ -2,6 +2,7 @@
 """Phases of the exact start and of the steps in scripts/modes_rounding_a100.sh's speed.log, median over every run:
 gpu / main and same_bits / main of build_ms, geometry_ms, cells_ms (start) and gpu_ms, centres_faces_ms, cells_ms
 (steps 2 on). usage: modes_rounding_phases.py <speed.log>"""
+
 import re
 import statistics as st
 import sys

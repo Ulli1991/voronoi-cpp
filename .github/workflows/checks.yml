@@ -14,6 +14,11 @@ jobs:
         run: python3 scripts/check_comments.py
       - name: Formatting of changed lines
         run: python3 scripts/check_format.py origin/${{ github.base_ref || 'main' }}
+      - name: Python lint and format (ruff)
+        run: |
+          python3 -m pip install --break-system-packages "ruff>=0.16"
+          ruff check .
+          ruff format --check .
   cpp:
     runs-on: ubuntu-24.04
     strategy:

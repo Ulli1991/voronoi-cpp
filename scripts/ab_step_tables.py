@@ -2,6 +2,7 @@
 
 python3 scripts/ab_step_tables.py <log> [<log> ...]
 """
+
 import re
 import statistics
 import sys
@@ -25,8 +26,13 @@ for path in sys.argv[1:]:
                 steps[(tag, int(n), kind, d)].append((float(f["step_ms"]), float(f["cells_ms"])))
         elif rest.startswith("geometry_checksum"):
             sums[(int(n), kind, d, int(s.group(1)))][tag] = rest.split(" ", 2)[2]
-print("| cells | spacings | " + " | ".join(f"{t}: step, step + cells" for t in tags) + " | step and with cells, against "
-      + tags[0] + " |")
+print(
+    "| cells | spacings | "
+    + " | ".join(f"{t}: step, step + cells" for t in tags)
+    + " | step and with cells, against "
+    + tags[0]
+    + " |"
+)
 print("|---|---|" + "---|" * (len(tags) + 1))
 for n, kind, d in sorted({k[1:] for k in steps}):
     row, rates = [], []
@@ -44,9 +50,11 @@ for n, kind, d in sorted({k[1:] for k in steps}):
 # Per checksum (geometry, cells, faces, lists): steps where every build agrees, and where they do not.
 for field in range(4):
     same = differ = 0
-    for key, by in sorted(sums.items()):
+    for _, by in sorted(sums.items()):
         vals = {(v.split() + [""] * 4)[field].split("=")[-1] for v in by.values()}
         if len(by) > 1:
             same += len(vals) == 1
             differ += len(vals) > 1
-    print(f"{['geometry', 'cells', 'faces', 'lists'][field]}_checksum: {same} steps identical, {differ} differ")
+    print(
+        f"{['geometry', 'cells', 'faces', 'lists'][field]}_checksum: {same} steps identical, {differ} differ"
+    )

@@ -2,8 +2,8 @@
 """paper/data/throughput_vs_n.csv from the sweep's records (paper/data/raw/sweep-<job>.jsonl, throughput_vs_n_a100.sh): per
 commit, input, n, path (warp rebuild, exact start, step at s spacings) the median, min and max M cells/s (steps: frames
 2 to 10), peak B/cell, and the SM clock the job logged under load (paper/data/clocks/clock-<job>.csv)."""
+
 import csv
-import glob
 import os
 import statistics
 from collections import defaultdict
@@ -48,15 +48,42 @@ def main():
     out = os.path.join(DATA, "throughput_vs_n.csv")
     with open(out, "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["commit", "input", "n", "path", "Mcells_s_median", "Mcells_s_min", "Mcells_s_max", "runs",
-                    "bytes_per_cell", "jobs", "hosts", "sm_clock_MHz"])
+        w.writerow(
+            [
+                "commit",
+                "input",
+                "n",
+                "path",
+                "Mcells_s_median",
+                "Mcells_s_min",
+                "Mcells_s_max",
+                "runs",
+                "bytes_per_cell",
+                "jobs",
+                "hosts",
+                "sm_clock_MHz",
+            ]
+        )
         for (commit, inp, n, p), rs in sorted(groups.items()):
             rates = [float(r["Mcells_s"]) for r in rs]
             bpc = [float(r["bytes_per_cell"]) for r in rs if float(r["peak_bytes"]) > 0]
             jobs = sorted({r["job"] for r in rs})
-            w.writerow([commit, inp, n, p, f"{statistics.median(rates):.4g}", f"{min(rates):.4g}",
-                        f"{max(rates):.4g}", len(rates), f"{max(bpc):.0f}" if bpc else "", " ".join(jobs),
-                        " ".join(sorted({r["host"] for r in rs})), " ".join(clock(j) for j in jobs)])
+            w.writerow(
+                [
+                    commit,
+                    inp,
+                    n,
+                    p,
+                    f"{statistics.median(rates):.4g}",
+                    f"{min(rates):.4g}",
+                    f"{max(rates):.4g}",
+                    len(rates),
+                    f"{max(bpc):.0f}" if bpc else "",
+                    " ".join(jobs),
+                    " ".join(sorted({r["host"] for r in rs})),
+                    " ".join(clock(j) for j in jobs),
+                ]
+            )
     print(f"{len(groups)} rows -> {out}")
 
 

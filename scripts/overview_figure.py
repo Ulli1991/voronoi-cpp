@@ -3,6 +3,7 @@
 every stage of voronoi::Mesh<2>, panel by panel. The arrays come from the library itself (scripts/overview_mesh2d.cpp,
 built here against Kokkos on the host); the walk of one cell and the Morton cell list are the ports of
 construction_figures.py, checked against the library's rings and slots. Usage: overview_figure.py [--data FILE]."""
+
 import argparse
 import importlib.util
 import math
@@ -18,13 +19,18 @@ ROOT = os.path.join(HERE, "..")
 OUT = os.path.join(ROOT, "docs", "figures")
 BUILD = os.path.join(ROOT, "build-overview")
 KOKKOS = os.environ.get("KOKKOS_ROOT", "/u/uli/kokkos-gcc15")
-spec = importlib.util.spec_from_file_location("construction", os.path.join(HERE, "construction_figures.py"))
+spec = importlib.util.spec_from_file_location(
+    "construction", os.path.join(HERE, "construction_figures.py")
+)
 cf = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cf)  # applies the LUNA figure style
 import matplotlib.pyplot as plt  # noqa: E402
-plt.rcParams["pdf.fonttype"] = 42  # TrueType in the PDF, as journals ask; the LUNA style is otherwise unchanged
+
+plt.rcParams["pdf.fonttype"] = (
+    42  # TrueType in the PDF, as journals ask; the LUNA style is otherwise unchanged
+)
 from matplotlib.collections import LineCollection, PolyCollection  # noqa: E402
-from matplotlib.patches import Circle, FancyArrowPatch, FancyBboxPatch, Polygon, Rectangle  # noqa: E402
+from matplotlib.patches import Circle, FancyBboxPatch, Polygon, Rectangle  # noqa: E402
 
 INK, FAINT = cf.INK, cf.FAINT
 BLUE, GREEN, ORANGE, RED = cf.REBUILD[1], cf.REPAIR[1], cf.TEST[1], cf.REFUSE[1]
@@ -57,7 +63,9 @@ def darts(rng, count, low, high, gap, inside):
     kept = []
     while len(kept) < count:
         p = low + (high - low) * rng.random(2)
-        if inside(p) and all(np.sum(np.minimum(abs(p - q), 1 - abs(p - q)) ** 2) > gap * gap for q in kept):
+        if inside(p) and all(
+            np.sum(np.minimum(abs(p - q), 1 - abs(p - q)) ** 2) > gap * gap for q in kept
+        ):
             kept.append(p)
     return np.array(kept)
 
@@ -65,13 +73,23 @@ def darts(rng, count, low, high, gap, inside):
 def point_set():
     rng = np.random.default_rng(12)
     patch = darts(rng, 64, 0.03, 0.47, 0.038, lambda p: True)
-    rest = darts(rng, 32, 0.0, 1.0, 0.125, lambda p: not (p < 0.5).all() and all(np.hypot(*(p - q)) > 0.09 for q in patch))
+    rest = darts(
+        rng,
+        32,
+        0.0,
+        1.0,
+        0.125,
+        lambda p: not (p < 0.5).all() and all(np.hypot(*(p - q)) > 0.09 for q in patch),
+    )
     x0 = np.concatenate([patch, rest])
     return x0[hilbert_order(x0)]
 
 
 def flow(x, amplitude):
-    return np.stack([np.sin(2 * np.pi * x[:, 1] + 0.4), np.sin(2 * np.pi * x[:, 0] + 1.1)], axis=1) * amplitude
+    return (
+        np.stack([np.sin(2 * np.pi * x[:, 1] + 0.4), np.sin(2 * np.pi * x[:, 0] + 1.1)], axis=1)
+        * amplitude
+    )
 
 
 def positions():
@@ -99,8 +117,22 @@ def build_driver():
     if os.path.exists(exe) and os.path.getmtime(exe) > max(newest, os.path.getmtime(source)):
         return exe
     os.makedirs(BUILD, exist_ok=True)
-    cmd = [os.environ.get("CXX", "g++"), "-std=c++20", "-O2", "-fopenmp", "-Wall", "-Wextra", *("-I" + h for h in headers),
-           "-I" + os.path.join(KOKKOS, "include"), source, "-o", exe, "-L" + os.path.join(KOKKOS, "lib64"), "-lkokkoscore", "-ldl"]
+    cmd = [
+        os.environ.get("CXX", "g++"),
+        "-std=c++20",
+        "-O2",
+        "-fopenmp",
+        "-Wall",
+        "-Wextra",
+        *("-I" + h for h in headers),
+        "-I" + os.path.join(KOKKOS, "include"),
+        source,
+        "-o",
+        exe,
+        "-L" + os.path.join(KOKKOS, "lib64"),
+        "-lkokkoscore",
+        "-ldl",
+    ]
     print(" ".join(cmd))
     subprocess.run(cmd, check=True)
     return exe
@@ -129,8 +161,12 @@ def read_data(path):
             i += 2
             continue
         rows, cols = int(head[1]), int(head[2])
-        values = np.array([[float(v) for v in lines[i + 1 + r].split()] for r in range(rows)]).reshape(rows, cols)
-        blocks[head[0]] = values[0, 0] if (rows, cols) == (1, 1) else values[:, 0] if cols == 1 else values
+        values = np.array(
+            [[float(v) for v in lines[i + 1 + r].split()] for r in range(rows)]
+        ).reshape(rows, cols)
+        blocks[head[0]] = (
+            values[0, 0] if (rows, cols) == (1, 1) else values[:, 0] if cols == 1 else values
+        )
         i += 1 + rows
     return blocks
 
@@ -161,7 +197,15 @@ class Run:
         for row in ints(corners):
             a, b, c = row[:3]
             base = k[a] / self.period
-            out.append(np.array([base, base + self.offset(k, a, b) / self.period, base + self.offset(k, a, c) / self.period]))
+            out.append(
+                np.array(
+                    [
+                        base,
+                        base + self.offset(k, a, b) / self.period,
+                        base + self.offset(k, a, c) / self.period,
+                    ]
+                )
+            )
         return out
 
     def edges(self, corners, k):
@@ -183,7 +227,9 @@ class Run:
         polygons = []
         for i in range(self.n):
             here = k[i] / self.period
-            vs = np.array([here + (np.asarray(centre[t]) - here + 0.5) % 1.0 - 0.5 for t in around[i]])
+            vs = np.array(
+                [here + (np.asarray(centre[t]) - here + 0.5) % 1.0 - 0.5 for t in around[i]]
+            )
             angle = np.arctan2(vs[:, 1] - here[1], vs[:, 0] - here[0])
             polygons.append(vs[np.argsort(angle)])
         return polygons
@@ -221,7 +267,7 @@ def library_rings(run):
     d = run.d
     start, degree, ring = ints(d["ring_start"]), ints(d["ring_degree"]), ints(d["ring"])
     assert (ints(d["ring_status"]) == 0).all()
-    return [list(ring[start[i]:start[i] + degree[i]]) for i in range(run.n)]
+    return [list(ring[start[i] : start[i] + degree[i]]) for i in range(run.n)]
 
 
 # ---- panels ----
@@ -231,6 +277,7 @@ WRAP = 41
 
 class Sheet:
     """A grid of panels: a title line with GPU/host badges, a square drawing, and three to four lines of text."""
+
     W, S, HEAD, TEXT, GAP = 3.25, 2.95, 0.36, 1.45, 0.16
 
     def __init__(self, rows, cols):
@@ -243,20 +290,54 @@ class Sheet:
         x0 = col * self.W + (self.W - self.S) / 2
         top = self.height - row * (self.HEAD + self.S + self.TEXT + self.GAP)
         fig = self.fig
-        head = fig.add_axes([x0 / self.width, (top - self.HEAD) / self.height, self.S / self.width, self.HEAD / self.height])
+        head = fig.add_axes(
+            [
+                x0 / self.width,
+                (top - self.HEAD) / self.height,
+                self.S / self.width,
+                self.HEAD / self.height,
+            ]
+        )
         head.axis("off")
-        head.text(0, 0.45, f"{number}  {title}", fontsize=TITLE, fontweight="bold", va="center", color=INK)
+        head.text(
+            0, 0.45, f"{number}  {title}", fontsize=TITLE, fontweight="bold", va="center", color=INK
+        )
         x = 1.0
         for label in reversed(where):
             dark = label == "GPU"
             w = 0.045 + 0.028 * len(label)
             x -= w
-            head.add_patch(FancyBboxPatch((x, 0.18), w - 0.01, 0.54, boxstyle="round,pad=0,rounding_size=0.06",
-                                          fc=INK if dark else "white", ec=INK, lw=1.0, transform=head.transAxes))
-            head.text(x + (w - 0.01) / 2, 0.45, label, fontsize=CODE, fontweight="bold", ha="center", va="center",
-                      color="white" if dark else INK)
+            head.add_patch(
+                FancyBboxPatch(
+                    (x, 0.18),
+                    w - 0.01,
+                    0.54,
+                    boxstyle="round,pad=0,rounding_size=0.06",
+                    fc=INK if dark else "white",
+                    ec=INK,
+                    lw=1.0,
+                    transform=head.transAxes,
+                )
+            )
+            head.text(
+                x + (w - 0.01) / 2,
+                0.45,
+                label,
+                fontsize=CODE,
+                fontweight="bold",
+                ha="center",
+                va="center",
+                color="white" if dark else INK,
+            )
             x -= 0.015
-        ax = fig.add_axes([x0 / self.width, (top - self.HEAD - self.S) / self.height, self.S / self.width, self.S / self.height])
+        ax = fig.add_axes(
+            [
+                x0 / self.width,
+                (top - self.HEAD - self.S) / self.height,
+                self.S / self.width,
+                self.S / self.height,
+            ]
+        )
         cf.sketch(ax)
         ax.set_xlim(window[0], window[1])
         ax.set_ylim(window[2], window[3])
@@ -269,14 +350,29 @@ class Sheet:
         ax.set_yticks([])
         ax.minorticks_off()
         ax.grid(False)
-        text = fig.add_axes([x0 / self.width, (top - self.HEAD - self.S - self.TEXT) / self.height, self.S / self.width,
-                             self.TEXT / self.height])
+        text = fig.add_axes(
+            [
+                x0 / self.width,
+                (top - self.HEAD - self.S - self.TEXT) / self.height,
+                self.S / self.width,
+                self.TEXT / self.height,
+            ]
+        )
         text.axis("off")
         lines = textwrap.wrap(body, WRAP)
         if len(lines) > 5 or any(len(c) > 37 for c in code.split("\n")):
             raise ValueError(f"panel {number}: text too long: {lines} {code}")
         text.text(0, 0.93, "\n".join(lines), fontsize=BODY, va="top", color=INK, linespacing=1.25)
-        text.text(0, 0.0, code, fontsize=CODE, va="bottom", color=FAINT, family="monospace", linespacing=1.2)
+        text.text(
+            0,
+            0.0,
+            code,
+            fontsize=CODE,
+            va="bottom",
+            color=FAINT,
+            family="monospace",
+            linespacing=1.2,
+        )
         return ax
 
     def save(self, name):
@@ -287,7 +383,17 @@ class Sheet:
 
 def dots(ax, xy, size=3.2, color=INK, zorder=5, **kwargs):
     pts = np.concatenate([xy + np.array(s) for s in SHIFTS])
-    ax.plot(*pts.T, marker="o", ms=size, mfc=color, mec="white", mew=0.4, ls="none", zorder=zorder, **kwargs)
+    ax.plot(
+        *pts.T,
+        marker="o",
+        ms=size,
+        mfc=color,
+        mec="white",
+        mew=0.4,
+        ls="none",
+        zorder=zorder,
+        **kwargs,
+    )
 
 
 def segments(ax, segs, **kwargs):
@@ -305,10 +411,16 @@ def build_figure(run, cl, star):
     built = run.triangles(d["built_corners"], k)
 
     # 1: snap
-    ax = sheet.panel(0, 0, "1", "Snap to the grid", ["GPU"],
-                     "Positions go down to an integer grid of 2³⁰ steps per side (inset: one grid cell, much enlarged). "
-                     "Every later decision is an exact test on these integers; exact ties break by particle id.",
-                     "exact_predicates.hpp: snap\nvoronoi_mesh_2d.hpp: Mesh::snap")
+    ax = sheet.panel(
+        0,
+        0,
+        "1",
+        "Snap to the grid",
+        ["GPU"],
+        "Positions go down to an integer grid of 2³⁰ steps per side (inset: one grid cell, much enlarged). "
+        "Every later decision is an exact test on these integers; exact ties break by particle id.",
+        "exact_predicates.hpp: snap\nvoronoi_mesh_2d.hpp: Mesh::snap",
+    )
     dots(ax, xy, size=3.6)
     ax.add_patch(Rectangle((0.555, 0.555), 0.42, 0.42, fc="white", ec=INK, lw=1.0, zorder=7))
     inset = ax.inset_axes([0.555, 0.555, 0.42, 0.42])
@@ -331,25 +443,45 @@ def build_figure(run, cl, star):
     # 2: cell list
     levels = sorted(set(cl.level))
     shade = {lv: c for lv, c in zip(levels, ("#dbe9f6", "#9ec5e8", "#5b9bd5"))}
-    ax = sheet.panel(0, 1, "2", "Morton cell list", ["GPU"],
-                     f"Sorted along a Morton curve (line, slot 0 to {n - 1}): each tree node is one run of slots. Each "
-                     f"particle's level has about one particle per cell: {levels[-1]} ({1 << levels[-1]}²) in the patch, "
-                     f"{levels[0]} ({1 << levels[0]}²) around.",
-                     "neighbor_search.hpp: configure, build")
+    ax = sheet.panel(
+        0,
+        1,
+        "2",
+        "Morton cell list",
+        ["GPU"],
+        f"Sorted along a Morton curve (line, slot 0 to {n - 1}): each tree node is one run of slots. Each "
+        f"particle's level has about one particle per cell: {levels[-1]} ({1 << levels[-1]}²) in the patch, "
+        f"{levels[0]} ({1 << levels[0]}²) around.",
+        "neighbor_search.hpp: configure, build",
+    )
     for q in sorted(range(n), key=lambda q: cl.level[q]):
         lv = cl.level[q]
         a, b = (int(v) >> (30 - lv) for v in k[cl.order[q]])
         w = 1.0 / (1 << lv)
         ax.add_patch(Rectangle((a * w, b * w), w, w, fc=shade[lv], ec="white", lw=0.6, zorder=1))
     pts = xy[cl.order]
-    curve = LineCollection(np.stack([pts[:-1], pts[1:]], axis=1), cmap="magma", norm=plt.Normalize(0, 1.25 * n),
-                           linewidths=1.3, zorder=3)
+    curve = LineCollection(
+        np.stack([pts[:-1], pts[1:]], axis=1),
+        cmap="magma",
+        norm=plt.Normalize(0, 1.25 * n),
+        linewidths=1.3,
+        zorder=3,
+    )
     curve.set_array(np.arange(n - 1))
     ax.add_collection(curve)
     ax.plot(*pts.T, marker="o", ms=3.2, mfc=INK, mec="white", mew=0.4, ls="none", zorder=5)
     handles = [Rectangle((0, 0), 1, 1, fc=shade[lv], ec="none") for lv in levels]
-    ax.legend(handles, [f"level {lv}" for lv in levels], loc="upper right", fontsize=CODE, handlelength=1.0,
-              borderaxespad=0.3, framealpha=0.9, frameon=True, edgecolor="none")
+    ax.legend(
+        handles,
+        [f"level {lv}" for lv in levels],
+        loc="upper right",
+        fontsize=CODE,
+        handlelength=1.0,
+        borderaxespad=0.3,
+        framealpha=0.9,
+        frameon=True,
+        edgecolor="none",
+    )
 
     # 3: clip one cell
     t = cl.order.index(star)
@@ -360,11 +492,18 @@ def build_figure(run, cl, star):
     cuts = [s for s in clip.steps if s["cut"]]
     misses = [s for s in clip.steps if not s["cut"]]
     two_r = math.sqrt(clip.reach2) / cf.STEPS
-    ax = sheet.panel(0, 2, "3", "Clip one cell", ["GPU"],
-                     f"From a square of half-width L/4, cut by bisectors nearest first (numbers). The walk stops at the "
-                     f"first grid cell 2R away (dashed), R the farthest corner: {len(cuts)} cuts, {len(misses)} miss "
-                     f"(hollow), {n - 1 - len(clip.steps)} never read.",
-                     "polygon_clip.hpp: construct_pass\n3D: shell_voronoi_warp.hpp", window)
+    ax = sheet.panel(
+        0,
+        2,
+        "3",
+        "Clip one cell",
+        ["GPU"],
+        f"From a square of half-width L/4, cut by bisectors nearest first (numbers). The walk stops at the "
+        f"first grid cell 2R away (dashed), R the farthest corner: {len(cuts)} cuts, {len(misses)} miss "
+        f"(hollow), {n - 1 - len(clip.steps)} never read.",
+        "polygon_clip.hpp: construct_pass\n3D: shell_voronoi_warp.hpp",
+        window,
+    )
     width = 1.0 / (1 << clip.level)
     for level, ux, uy, _ in clip.walked:
         w = 1.0 / (1 << level)
@@ -372,7 +511,9 @@ def build_figure(run, cl, star):
     if clip.stop:
         lv, sx, sy = clip.stop
         w = 1.0 / (1 << lv)
-        ax.add_patch(Rectangle((sx * w, sy * w), w, w, fc="none", ec=INK, ls="--", lw=1.1, zorder=2))
+        ax.add_patch(
+            Rectangle((sx * w, sy * w), w, w, fc="none", ec=INK, ls="--", lw=1.1, zorder=2)
+        )
     del width
     ax.add_patch(Rectangle(here - 0.25, 0.5, 0.5, fc="none", ec=FAINT, ls=":", lw=1.0, zorder=2))
     final = np.array(clip.vertices()) / cf.STEPS + here
@@ -380,7 +521,13 @@ def build_figure(run, cl, star):
     for j, s in enumerate(cuts):
         o = np.array(s["offset"], dtype=float) / cf.STEPS
         mid, tangent = here + o / 2, np.array([-o[1], o[0]]) / np.linalg.norm(o)
-        ax.plot(*np.array([mid - 0.6 * tangent, mid + 0.6 * tangent]).T, color=ORANGE, lw=0.8, ls="--", zorder=3)
+        ax.plot(
+            *np.array([mid - 0.6 * tangent, mid + 0.6 * tangent]).T,
+            color=ORANGE,
+            lw=0.8,
+            ls="--",
+            zorder=3,
+        )
         ax.plot(*(here + o), marker="o", ms=5, mfc=ORANGE, mec="white", mew=0.5, zorder=6)
         cf.outlined(ax, *(here + o + np.array([0.012, 0.012])), str(j + 1), fontsize=CODE, zorder=9)
     for s in misses:
@@ -388,19 +535,40 @@ def build_figure(run, cl, star):
         ax.plot(*(here + o), marker="o", ms=5, mfc="white", mec=ORANGE, mew=1.3, zorder=6)
     dots(ax, xy, size=3.0, color="0.6", zorder=1)
     ax.add_patch(Circle(here, two_r, fc="none", ec=RED, lw=1.4, zorder=5))
-    ax.text(here[0] - 0.8 * two_r, here[1] - 0.72 * two_r, "2R", color=RED, fontsize=BODY, fontweight="bold", zorder=9)
+    ax.text(
+        here[0] - 0.8 * two_r,
+        here[1] - 0.72 * two_r,
+        "2R",
+        color=RED,
+        fontsize=BODY,
+        fontweight="bold",
+        zorder=9,
+    )
     ax.plot(*here, marker="o", ms=7, mfc=INK, mec="white", zorder=7)
 
     # 4: all cells, face rings
-    ax = sheet.panel(1, 0, "4", "All cells: face rings", ["GPU"],
-                     f"Every cell is clipped on its own, in parallel, and keeps its ring: its neighbours in order "
-                     f"(q1 … q{len(rings[star])} here), in one pool. The rings are the whole topology; no corner is stored.",
-                     "polygon_clip.hpp: construct\n3D: shell_voronoi.hpp, per face")
+    ax = sheet.panel(
+        1,
+        0,
+        "4",
+        "All cells: face rings",
+        ["GPU"],
+        f"Every cell is clipped on its own, in parallel, and keeps its ring: its neighbours in order "
+        f"(q1 … q{len(rings[star])} here), in one pool. The rings are the whole topology; no corner is stored.",
+        "polygon_clip.hpp: construct\n3D: shell_voronoi.hpp, per face",
+    )
     polys = []
     for i in range(n):
         ring = rings[i]
         o = [run.offset(k, i, q) / P for q in ring]
-        polys.append(np.array([xy[i] + circumcentre(np.zeros(2), o[m], o[(m + 1) % len(o)]) for m in range(len(o))]))
+        polys.append(
+            np.array(
+                [
+                    xy[i] + circumcentre(np.zeros(2), o[m], o[(m + 1) % len(o)])
+                    for m in range(len(o))
+                ]
+            )
+        )
     polygons(ax, polys, facecolors="#eef3f9", edgecolors=BLUE, linewidths=0.8, zorder=1)
     ax.add_patch(Polygon(polys[star], closed=True, fc="#9ec5e8", ec=BLUE, lw=1.6, zorder=2))
     dots(ax, xy, size=3.0)
@@ -410,15 +578,29 @@ def build_figure(run, cl, star):
     ax.plot(*xy[star], marker="o", ms=6, mfc=INK, mec="white", zorder=7)
 
     # 5: exact start
-    ax = sheet.panel(1, 1, "5", "Exact start", ["GPU"],
-                     f"Consecutive ring entries give triangles (i, qₘ, qₘ₊₁), each once: {len(built)} = 2n, with "
-                     f"3n = {3 * n} faces. Checked: the exact screen and flips change {int(d['build_flips'])} of them; "
-                     f"the areas add up to the box once.",
-                     "tri_mesh.hpp: from_rings\n3D: tet_start.hpp: build, check")
-    segments(ax, [np.array(s) for s in run.edges(d["built_corners"], k).values()], colors=GREEN, linewidths=0.8, zorder=2)
+    ax = sheet.panel(
+        1,
+        1,
+        "5",
+        "Exact start",
+        ["GPU"],
+        f"Consecutive ring entries give triangles (i, qₘ, qₘ₊₁), each once: {len(built)} = 2n, with "
+        f"3n = {3 * n} faces. Checked: the exact screen and flips change {int(d['build_flips'])} of them; "
+        f"the areas add up to the box once.",
+        "tri_mesh.hpp: from_rings\n3D: tet_start.hpp: build, check",
+    )
+    segments(
+        ax,
+        [np.array(s) for s in run.edges(d["built_corners"], k).values()],
+        colors=GREEN,
+        linewidths=0.8,
+        zorder=2,
+    )
     fan = [tri for row, tri in zip(ints(d["built_corners"]), built) if star in row[:3]]
-    fan = [tri + (xy[star] - tri[list(row[:3]).index(star)]) for row, tri in
-           zip([r for r in ints(d["built_corners"]) if star in r[:3]], fan)]
+    fan = [
+        tri + (xy[star] - tri[list(row[:3]).index(star)])
+        for row, tri in zip([r for r in ints(d["built_corners"]) if star in r[:3]], fan)
+    ]
     for tri in fan:
         ax.add_patch(Polygon(tri, closed=True, fc="#dff0dc", ec=GREEN, lw=1.4, zorder=1))
     dots(ax, xy, size=3.0)
@@ -429,11 +611,17 @@ def build_figure(run, cl, star):
     x1 = ints(d["snap1"]) / P
     move = (x1 - xy + 0.5) % 1.0 - 0.5
     spacing = 1 / math.sqrt(n)
-    ax = sheet.panel(1, 2, "6", "Points move", ["caller"],
-                     f"The solver calls update(x) with new positions, here up to "
-                     f"{np.max(np.hypot(*move.T)) / spacing:.2f} mean spacings (arrows ×3). The triangles are kept "
-                     f"(grey); a step needs no cell list and no clipping.",
-                     "voronoi_mesh_2d.hpp: Mesh::update\n(the caller: luna-cpp, every step)")
+    ax = sheet.panel(
+        1,
+        2,
+        "6",
+        "Points move",
+        ["caller"],
+        f"The solver calls update(x) with new positions, here up to "
+        f"{np.max(np.hypot(*move.T)) / spacing:.2f} mean spacings (arrows ×3). The triangles are kept "
+        f"(grey); a step needs no cell list and no clipping.",
+        "voronoi_mesh_2d.hpp: Mesh::update\n(the caller: luna-cpp, every step)",
+    )
     old = run.edges(d["built_corners"], k)
     segments(ax, [np.array(s) for s in old.values()], colors="0.75", linewidths=0.7, zorder=1)
     for p, m in zip(xy, move):
@@ -446,7 +634,7 @@ def build_figure(run, cl, star):
 
 
 def step_figure(run, star):
-    d, k, xy, n, P = run.d, run.k, run.xy, run.n, run.period
+    d, k, xy, n, P = run.d, run.k, run.xy, run.n, run.period  # noqa: F841
     k1 = ints(d["snap1"])
     x1 = k1 / P
     sheet = Sheet(2, 3)
@@ -458,25 +646,45 @@ def step_figure(run, star):
         t, m = e >> 2, e & 3
         listed.add(tuple(sorted((corners[t][(m + 1) % 3], corners[t][(m + 2) % 3]))))
     old = run.edges(d["built_corners"], k1)
-    ax = sheet.panel(0, 0, "7", "Screen", ["GPU"],
-                     f"One pass over the old triangles at the new points: the in-circle test of each edge in double, with "
-                     f"a rounding bound. Failing, unsure, and (in so small a box) long edges are listed: "
-                     f"{len(listed)} of {3 * n}.",
-                     "tri_repair.hpp: screen\n3D: tet_repair.hpp: move_screened")
-    segments(ax, [s for p, s in old.items() if p not in listed], colors="0.7", linewidths=0.7, zorder=1)
-    segments(ax, [s for p, s in old.items() if p in listed], colors=ORANGE, linewidths=2.0, zorder=2)
+    ax = sheet.panel(
+        0,
+        0,
+        "7",
+        "Screen",
+        ["GPU"],
+        f"One pass over the old triangles at the new points: the in-circle test of each edge in double, with "
+        f"a rounding bound. Failing, unsure, and (in so small a box) long edges are listed: "
+        f"{len(listed)} of {3 * n}.",
+        "tri_repair.hpp: screen\n3D: tet_repair.hpp: move_screened",
+    )
+    segments(
+        ax, [s for p, s in old.items() if p not in listed], colors="0.7", linewidths=0.7, zorder=1
+    )
+    segments(
+        ax, [s for p, s in old.items() if p in listed], colors=ORANGE, linewidths=2.0, zorder=2
+    )
     dots(ax, x1, size=3.0)
 
     # 8: flips
     new = run.edges(d["moved_corners"], k1)
     gone, came = set(old) - set(new), set(new) - set(old)
-    ax = sheet.panel(0, 1, "8", "Flip", ["GPU"],
-                     f"The exact test decides each listed edge. Flips (dashed: gone, green: new) run in rounds; votes settle "
-                     f"conflicts, so thread order is moot. {int(d['step_flips'])} flips in "
-                     f"{int(d['step_rounds'])} rounds; volumes equal a fresh build's.",
-                     "tri_repair.hpp: repair\n3D: tet_repair.hpp: flip23, flip32")
-    segments(ax, [s for p, s in new.items() if p not in came], colors="0.7", linewidths=0.7, zorder=1)
-    segments(ax, [old[p] for p in gone], colors=RED, linewidths=1.4, linestyles=(0, (3, 2)), zorder=2)
+    ax = sheet.panel(
+        0,
+        1,
+        "8",
+        "Flip",
+        ["GPU"],
+        f"The exact test decides each listed edge. Flips (dashed: gone, green: new) run in rounds; votes settle "
+        f"conflicts, so thread order is moot. {int(d['step_flips'])} flips in "
+        f"{int(d['step_rounds'])} rounds; volumes equal a fresh build's.",
+        "tri_repair.hpp: repair\n3D: tet_repair.hpp: flip23, flip32",
+    )
+    segments(
+        ax, [s for p, s in new.items() if p not in came], colors="0.7", linewidths=0.7, zorder=1
+    )
+    segments(
+        ax, [old[p] for p in gone], colors=RED, linewidths=1.4, linestyles=(0, (3, 2)), zorder=2
+    )
     segments(ax, [new[p] for p in came], colors=GREEN, linewidths=2.2, zorder=3)
     dots(ax, x1, size=3.0)
 
@@ -485,10 +693,16 @@ def step_figure(run, star):
     owner, neighbour = ints(d["moved_owner"]), ints(d["moved_neighbour"])
     area, fcen = d["moved_area"], d["moved_face_centroid"]
     volume, centroid = d["moved_volume"], d["moved_centroid"]
-    ax = sheet.panel(0, 2, "9", "Geometry: the dual", ["GPU"],
-                     "Circumcentres (blue dots) are the cell corners: the Voronoi mesh is the dual of the triangles. "
-                     "One thread per face writes its area vector (arrows) and centroid (orange).",
-                     "tri_mesh.hpp: faces\n3D: tet_mesh.hpp: faces")
+    ax = sheet.panel(
+        0,
+        2,
+        "9",
+        "Geometry: the dual",
+        ["GPU"],
+        "Circumcentres (blue dots) are the cell corners: the Voronoi mesh is the dual of the triangles. "
+        "One thread per face writes its area vector (arrows) and centroid (orange).",
+        "tri_mesh.hpp: faces\n3D: tet_mesh.hpp: faces",
+    )
     polygons(ax, cells, facecolors="none", edgecolors=BLUE, linewidths=0.8, zorder=1)
     ax.add_patch(Polygon(cells[star], closed=True, fc="#dbe9f6", ec=BLUE, lw=1.6, zorder=2))
     centres = np.asarray(d["moved_centre"]) % 1.0
@@ -504,28 +718,48 @@ def step_figure(run, star):
 
     # 10: update_cells
     start, faces = ints(d["moved_cell_face_start"]), ints(d["moved_cell_face"])
-    listed = list(faces[start[star]:start[star + 1]])
+    listed = list(faces[start[star] : start[star + 1]])
     others = [neighbour[f] if owner[f] == star else owner[f] for f in listed]
     assert others == sorted(others)
     here = x1[star]
     half = 0.17
     total = float(np.sum(volume))
-    closure = "Σ volume = L² exactly here." if total == 1 else f"Σ volume = L² to {abs(total - 1):.0e}."
-    ax = sheet.panel(1, 0, "10", "update_cells()", ["GPU"],
-                     f"Per cell, a list of its faces sorted by the other particle's id (1 … {len(listed)}). Volume and "
-                     f"centroid (×) are summed over the pyramids in that order: the same bits on every run. {closure}",
-                     "tet_cells.hpp: cells\n(the same code in 2D and 3D)", (here[0] - half, here[0] + half, here[1] - half, here[1] + half))
+    closure = (
+        "Σ volume = L² exactly here." if total == 1 else f"Σ volume = L² to {abs(total - 1):.0e}."
+    )
+    ax = sheet.panel(
+        1,
+        0,
+        "10",
+        "update_cells()",
+        ["GPU"],
+        f"Per cell, a list of its faces sorted by the other particle's id (1 … {len(listed)}). Volume and "
+        f"centroid (×) are summed over the pyramids in that order: the same bits on every run. {closure}",
+        "tet_cells.hpp: cells\n(the same code in 2D and 3D)",
+        (here[0] - half, here[0] + half, here[1] - half, here[1] + half),
+    )
     polygons(ax, cells, facecolors="none", edgecolors="0.75", linewidths=0.7, zorder=1)
     for m, (f, j) in enumerate(zip(listed, others)):
         base = x1[owner[f]] + fcen[f]
         middle = here + (base - here + 0.5) % 1.0 - 0.5
         a = np.array([-area[f][1], area[f][0]]) * 0.5
         tone = "#9ec5e8" if m % 2 else "#dbe9f6"
-        ax.add_patch(Polygon([here, middle - a, middle + a], closed=True, fc=tone, ec=BLUE, lw=0.9, zorder=2))
+        ax.add_patch(
+            Polygon([here, middle - a, middle + a], closed=True, fc=tone, ec=BLUE, lw=0.9, zorder=2)
+        )
         out = here + 1.18 * (middle - here)
         cf.outlined(ax, *out, str(m + 1), fontsize=CODE, ha="center", va="center", zorder=9)
         q = here + run.offset(k1, star, j) / P
-        cf.outlined(ax, q[0] + 0.006, q[1] - 0.016, f"id {j}", fontsize=8.5, color=FAINT, zorder=9, clip_on=True)
+        cf.outlined(
+            ax,
+            q[0] + 0.006,
+            q[1] - 0.016,
+            f"id {j}",
+            fontsize=8.5,
+            color=FAINT,
+            zorder=9,
+            clip_on=True,
+        )
     dots(ax, x1, size=3.4, color="0.45")
     ax.plot(*here, marker="o", ms=6, mfc=INK, mec="white", zorder=7)
     ax.plot(*(here + centroid[star]), marker="x", ms=8, mew=2.0, color=RED, zorder=8)
@@ -533,14 +767,31 @@ def step_figure(run, star):
     # 11: fallbacks
     k2 = ints(d["snap2"])
     x2 = k2 / P
-    stuck = [tri for tri in run.triangles(d["jump_corners"], k2) if cf.cross(tri[1] - tri[0], tri[2] - tri[0]) <= 0]
+    stuck = [
+        tri
+        for tri in run.triangles(d["jump_corners"], k2)
+        if cf.cross(tri[1] - tri[0], tri[2] - tri[0]) <= 0
+    ]
     assert len(stuck) == int(d["jump_stuck"])
-    ax = sheet.panel(1, 1, "11", "Fallbacks", ["host", "GPU"],
-                     f"Two particles jump (arrows); flips leave {len(stuck)} inverted triangle (red). Few stuck: the host "
-                     f"redoes a patch ({int(d['host_host_flips'])} triangles), the GPU flips again. Many: a rebuild "
-                     f"(1–5). Two on one grid point: refused.",
-                     "tri_finish.hpp: finish (host)\n3D: tet_flips.hpp: finish", (0.05, 0.45, 0.05, 0.45))
-    segments(ax, [np.array(s) for s in run.edges(d["jump_corners"], k2).values()], colors="0.7", linewidths=0.8, zorder=1)
+    ax = sheet.panel(
+        1,
+        1,
+        "11",
+        "Fallbacks",
+        ["host", "GPU"],
+        f"Two particles jump (arrows); flips leave {len(stuck)} inverted triangle (red). Few stuck: the host "
+        f"redoes a patch ({int(d['host_host_flips'])} triangles), the GPU flips again. Many: a rebuild "
+        f"(1–5). Two on one grid point: refused.",
+        "tri_finish.hpp: finish (host)\n3D: tet_flips.hpp: finish",
+        (0.05, 0.45, 0.05, 0.45),
+    )
+    segments(
+        ax,
+        [np.array(s) for s in run.edges(d["jump_corners"], k2).values()],
+        colors="0.7",
+        linewidths=0.8,
+        zorder=1,
+    )
     polygons(ax, stuck, facecolors="#f8dcdc", edgecolors=RED, linewidths=1.6, zorder=2)
     for i in run.jumped:
         a, b = x1[i], x1[i] + (x2[i] - x1[i] + 0.5) % 1.0 - 0.5
@@ -558,16 +809,23 @@ def step_figure(run, star):
     before = float(np.mean(np.abs(lo - ln)))
     after = float(np.mean(np.abs(rank[lo] - rank[ln])))
     start_gap = float(np.mean(np.abs(ints(d["built_owner"]) - ints(d["built_neighbour"]))))
-    ax = sheet.panel(1, 2, "12", "Re-sort (3D)", ["GPU"],
-                     f"Over many steps ids drift apart in space (grey: id order). Renumbering along a Hilbert curve "
-                     f"(colour) restores locality: the mean id gap over faces is {start_gap:.0f} at the start, "
-                     f"{before:.0f} now, {after:.0f} after.",
-                     "mesh_order.hpp: cell_order\nvoronoi_mesh.hpp: Mesh::resort")
+    ax = sheet.panel(
+        1,
+        2,
+        "12",
+        "Re-sort (3D)",
+        ["GPU"],
+        f"Over many steps ids drift apart in space (grey: id order). Renumbering along a Hilbert curve "
+        f"(colour) restores locality: the mean id gap over faces is {start_gap:.0f} at the start, "
+        f"{before:.0f} now, {after:.0f} after.",
+        "mesh_order.hpp: cell_order\nvoronoi_mesh.hpp: Mesh::resort",
+    )
 
     def path(sequence, **kwargs):
         p = lxy[sequence]
         jumps = np.stack([p[:-1], p[1:]], axis=1)
         return LineCollection(jumps, **kwargs)
+
     ax.add_collection(path(list(range(n)), colors="0.7", linewidths=0.6, zorder=1))
     curve = path(order, cmap="magma", norm=plt.Normalize(0, 1.25 * n), linewidths=1.8, zorder=2)
     curve.set_array(np.arange(n - 1))

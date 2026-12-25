@@ -2,6 +2,7 @@
 """Figure memory: (a) device B/cell by array role at the peak of the rebuild, the exact start and a mesh update
 (Kokkos arrays, 128³ and 256³, jittered); (b) peak B/cell of each code in the library benchmark.
 Data: paper/data/memory_by_array.csv, bench/libraries/results."""
+
 import csv
 import os
 import sys
@@ -60,25 +61,32 @@ def main():
             v = data[2097152, p].get(name, 0.0)
             a.bar(i, v, bottom=left, color=c, width=0.7, label=name if i == 0 else None)
             left += v
-        big = sum(data[16777216, p].values())
         a.text(i, left + 25, f"{left:.0f}", ha="center", va="bottom", fontsize=11)
     a.set_xticks(range(3), ["rebuild", "exact\nstart", "mesh\nupdate"])
     a.set_xlim(-0.6, 2.6)
     a.set_ylim(0, 3400)  # room above the bars for the legend
     a.set_ylabel("device B/cell at the peak, 128³")
-    handles, labels = a.get_legend_handles_labels()  # outside on the right, top role first as in the stack
-    a.legend(handles[::-1], labels[::-1], loc="upper right", ncol=2, fontsize=10.5, columnspacing=1.0)
+    handles, labels = (
+        a.get_legend_handles_labels()
+    )  # outside on the right, top role first as in the stack
+    a.legend(
+        handles[::-1], labels[::-1], loc="upper right", ncol=2, fontsize=10.5, columnspacing=1.0
+    )
     a.text(0.03, 0.98, "(a)", transform=a.transAxes, ha="left", va="top")
     figstyle.decorate(a)
     a.xaxis.set_minor_locator(plt.NullLocator())
     a.tick_params(axis="x", which="both", top=False, bottom=False)
 
     records, _ = lb.load_records()
-    summary = lb.summarise([r for r in records if r["library"] != "voronoi-cpp" or r["version"] == lb.OURS])
+    summary = lb.summarise(
+        [r for r in records if r["library"] != "voronoi-cpp" or r["version"] == lb.OURS]
+    )
     rows = []
     for lib, variant, label in GPU_ROWS:
         got = lb.curve(summary, lib, variant, "A100", 1, lb.SIZES[0])
-        bpc = [s["bytes_per_cell"] for i, s in got.items() if s["bytes_per_cell"] and i in lb.INPUTS]  # the five inputs
+        bpc = [
+            s["bytes_per_cell"] for i, s in got.items() if s["bytes_per_cell"] and i in lb.INPUTS
+        ]  # the five inputs
         if bpc:
             rows.append((label, min(bpc), max(bpc)))
     steps = [float(r["bytes_per_cell"]) for k, r in csv_rows() if k == "moving step"]
@@ -87,13 +95,29 @@ def main():
         ours = label.startswith("Kikkou")
         b.barh(y, hi, color="#666666" if ours else "#cfcfcf", height=0.6)
         b.barh(y, lo, color="#000000" if ours else "#8a8a8a", height=0.6)
-        b.text(hi * 1.08, y, f"{lo:.0f}–{hi:.0f}" if hi > lo * 1.02 else f"{hi:.0f}", va="center", fontsize=11,
-               zorder=5)
+        b.text(
+            hi * 1.08,
+            y,
+            f"{lo:.0f}–{hi:.0f}" if hi > lo * 1.02 else f"{hi:.0f}",
+            va="center",
+            fontsize=11,
+            zorder=5,
+        )
     from matplotlib.legend_handler import HandlerTuple
     from matplotlib.patches import Patch
-    b.legend([(Patch(color="#000000"), Patch(color="#8a8a8a")), (Patch(color="#666666"), Patch(color="#cfcfcf"))],
-             ["lowest input", "up to the highest"], handler_map={tuple: HandlerTuple(ndivide=None, pad=0)},
-             handlelength=2.0, loc="lower right", bbox_to_anchor=(1.0, 0.13), fontsize=11)  # above the Ray et al. row
+
+    b.legend(
+        [
+            (Patch(color="#000000"), Patch(color="#8a8a8a")),
+            (Patch(color="#666666"), Patch(color="#cfcfcf")),
+        ],
+        ["lowest input", "up to the highest"],
+        handler_map={tuple: HandlerTuple(ndivide=None, pad=0)},
+        handlelength=2.0,
+        loc="lower right",
+        bbox_to_anchor=(1.0, 0.13),
+        fontsize=11,
+    )  # above the Ray et al. row
     b.set_xscale("log")
     b.set_xlim(60, 3e4)
     b.set_yticks(range(len(rows)), [r[0] for r in rows], fontsize=11)

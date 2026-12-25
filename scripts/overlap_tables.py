@@ -9,6 +9,7 @@ Busy: the union of kernels, copies and memsets on the GPU. Idle: the rest of the
 what the issuing host thread did meanwhile: in a launch call, in a synchronising call, in a copy call, in an allocation
 or free, or outside the CUDA API (host code). A read-back is a device-to-host copy; a round trip is the idle interval
 that starts at its end. Times in ms."""
+
 import bisect
 import os
 import re
@@ -17,8 +18,10 @@ import statistics
 import sys
 from collections import defaultdict
 
-FUNC = re.compile(r"\b((?:shell_voronoi|tet_start|tet_mesh|tet_repair|tet_flips|tet_cells|mesh_order|neighbor_search|voronoi|"
-                  r"warp|exact_predicates)(?:::[A-Za-z_][A-Za-z_0-9]*)+)")
+FUNC = re.compile(
+    r"\b((?:shell_voronoi|tet_start|tet_mesh|tet_repair|tet_flips|tet_cells|mesh_order|neighbor_search|voronoi|"
+    r"warp|exact_predicates)(?:::[A-Za-z_][A-Za-z_0-9]*)+)"
+)
 
 
 def function(name):
@@ -26,8 +29,8 @@ def function(name):
     if "ViewCopy" in name or "ViewFill" in name:
         return "Kokkos::deep_copy"
     if "::[lambda" in name:  # a lambda: the function it is defined in
-        head = name[:name.index("::[lambda")]
-        head = head[:head.index("(")] if "(" in head else head
+        head = name[: name.index("::[lambda")]
+        head = head[: head.index("(")] if "(" in head else head
         while head.endswith(">"):  # drop the function's template arguments
             depth, i = 0, len(head) - 1
             while i >= 0:
@@ -98,14 +101,26 @@ class Trace:
     def __init__(self, path):
         db = sqlite3.connect(path)
         s = dict(db.execute("select id, value from StringIds"))
-        self.kernels = [(a, b, function(s[n])) for a, b, n in db.execute(
-            "select start, end, demangledName from CUPTI_ACTIVITY_KIND_KERNEL")]
+        self.kernels = [
+            (a, b, function(s[n]))
+            for a, b, n in db.execute(
+                "select start, end, demangledName from CUPTI_ACTIVITY_KIND_KERNEL"
+            )
+        ]
         tables = {r[0] for r in db.execute("select name from sqlite_master where type='table'")}
-        self.copies = list(db.execute("select start, end, copyKind, bytes from CUPTI_ACTIVITY_KIND_MEMCPY")) \
-            if "CUPTI_ACTIVITY_KIND_MEMCPY" in tables else []
-        self.sets = list(db.execute("select start, end from CUPTI_ACTIVITY_KIND_MEMSET")) \
-            if "CUPTI_ACTIVITY_KIND_MEMSET" in tables else []
-        api = list(db.execute("select start, end, nameId, globalTid from CUPTI_ACTIVITY_KIND_RUNTIME"))
+        self.copies = (
+            list(db.execute("select start, end, copyKind, bytes from CUPTI_ACTIVITY_KIND_MEMCPY"))
+            if "CUPTI_ACTIVITY_KIND_MEMCPY" in tables
+            else []
+        )
+        self.sets = (
+            list(db.execute("select start, end from CUPTI_ACTIVITY_KIND_MEMSET"))
+            if "CUPTI_ACTIVITY_KIND_MEMSET" in tables
+            else []
+        )
+        api = list(
+            db.execute("select start, end, nameId, globalTid from CUPTI_ACTIVITY_KIND_RUNTIME")
+        )
         count = defaultdict(int)
         for r in api:
             count[r[3]] += 1
@@ -113,11 +128,17 @@ class Trace:
         self.api = sorted((a, b, s[n]) for a, b, n, t in api if t == main)
         self.ranges = []
         if "NVTX_EVENTS" in tables:
-            for a, b, text, tid in db.execute("select start, end, text, textId from NVTX_EVENTS where end is not null"):
+            for a, b, text, tid in db.execute(
+                "select start, end, text, textId from NVTX_EVENTS where end is not null"
+            ):
                 self.ranges.append((a, b, text if text is not None else s.get(tid, "")))
         self.kernels.sort()
         self.kstarts = [a for a, _, _ in self.kernels]
-        self.busy = union([(a, b) for a, b, _ in self.kernels] + [(a, b) for a, b, _, _ in self.copies] + self.sets)
+        self.busy = union(
+            [(a, b) for a, b, _ in self.kernels]
+            + [(a, b) for a, b, _, _ in self.copies]
+            + self.sets
+        )
         self.bstarts = [a for a, _ in self.busy]
         by_cat = defaultdict(list)
         for a, b, name in self.api:
@@ -140,23 +161,33 @@ class Trace:
             at = max(at, y)
         if at < b:
             idle.append((at, b))
-        r = {"wall": b - a, "busy": sum(y - x for x, y in busy), "idle": sum(y - x for x, y in idle)}
+        r = {
+            "wall": b - a,
+            "busy": sum(y - x for x, y in busy),
+            "idle": sum(y - x for x, y in idle),
+        }
         for c, cov in self.cats.items():
             r["idle_" + c] = sum(cov.inside(x, y) for x, y in idle)
             r["busy_" + c] = sum(cov.inside(x, y) for x, y in busy)
         r["idle_host"] = r["idle"] - sum(self.in_api.inside(x, y) for x, y in idle)
         r["busy_host"] = r["busy"] - sum(self.in_api.inside(x, y) for x, y in busy)
         # Read-back round trips: idle intervals starting where a device-to-host copy ended.
-        ends = set(self.dtoh_ends[bisect.bisect_left(self.dtoh_ends, a):bisect.bisect_right(self.dtoh_ends, b)])
+        ends = set(
+            self.dtoh_ends[
+                bisect.bisect_left(self.dtoh_ends, a) : bisect.bisect_right(self.dtoh_ends, b)
+            ]
+        )
         trips = [(x, y) for x, y in idle if x in ends]
         r["readbacks"] = len(ends)
         r["trip"] = sum(y - x for x, y in trips)
-        calls = self.api[bisect.bisect_left(self.astarts, a):bisect.bisect_left(self.astarts, b)]
+        calls = self.api[bisect.bisect_left(self.astarts, a) : bisect.bisect_left(self.astarts, b)]
         r["syncs"] = sum(1 for x, y, n in calls if category(n) == "sync")
         r["launches"] = sum(1 for x, y, n in calls if category(n) == "launch")
         r["gaps"] = sorted(((y - x, x, y) for x, y in idle), reverse=True)
         k = defaultdict(float)
-        for x, y, f in self.kernels[max(0, bisect.bisect_left(self.kstarts, a) - 1):bisect.bisect_left(self.kstarts, b)]:
+        for x, y, f in self.kernels[
+            max(0, bisect.bisect_left(self.kstarts, a) - 1) : bisect.bisect_left(self.kstarts, b)
+        ]:
             if y > a and x < b:
                 k[f] += min(y, b) - max(x, a)
         r["kernels"] = dict(k)
@@ -176,12 +207,14 @@ def ms(ns):
 
 
 def row(name, r, extra=""):
-    print(f"{name:34s} wall={ms(r['wall']):9.2f} busy={ms(r['busy']):9.2f} idle={ms(r['idle']):8.2f} "
-          f"({100 * r['idle'] / max(r['wall'], 1):4.1f}%) idle_host={ms(r['idle_host']):7.2f} "
-          f"idle_launch={ms(r.get('idle_launch', 0)):6.2f} idle_sync={ms(r.get('idle_sync', 0)):6.2f} "
-          f"idle_copy={ms(r.get('idle_copy', 0)):6.2f} idle_alloc={ms(r.get('idle_alloc', 0)):6.2f} "
-          f"readbacks={r['readbacks']} trips={ms(r['trip']):6.2f} syncs={r['syncs']} launches={r['launches']} "
-          f"busy_sync={ms(r.get('busy_sync', 0)):8.2f} busy_host={ms(r['busy_host']):7.2f}{extra}")
+    print(
+        f"{name:34s} wall={ms(r['wall']):9.2f} busy={ms(r['busy']):9.2f} idle={ms(r['idle']):8.2f} "
+        f"({100 * r['idle'] / max(r['wall'], 1):4.1f}%) idle_host={ms(r['idle_host']):7.2f} "
+        f"idle_launch={ms(r.get('idle_launch', 0)):6.2f} idle_sync={ms(r.get('idle_sync', 0)):6.2f} "
+        f"idle_copy={ms(r.get('idle_copy', 0)):6.2f} idle_alloc={ms(r.get('idle_alloc', 0)):6.2f} "
+        f"readbacks={r['readbacks']} trips={ms(r['trip']):6.2f} syncs={r['syncs']} launches={r['launches']} "
+        f"busy_sync={ms(r.get('busy_sync', 0)):8.2f} busy_host={ms(r['busy_host']):7.2f}{extra}"
+    )
 
 
 def merged(rs):
@@ -227,31 +260,50 @@ def report(path, kernels):
         row(f"{tag}:{name}", r, f" runs={len(rs)}")
         if name in ("clip", "start", "step_update", "step_all"):
             g = r["gaps"][:4]
-            print("   largest gaps: " + "; ".join(
-                f"{ms(d):.3f} ms before {t.next_kernel(y)} after {t.prev_api(x)}" for d, x, y in g))
+            print(
+                "   largest gaps: "
+                + "; ".join(
+                    f"{ms(d):.3f} ms before {t.next_kernel(y)} after {t.prev_api(x)}"
+                    for d, x, y in g
+                )
+            )
         if kernels or name in ("clip", "start"):
-            top = sorted(r["kernels"].items(), key=lambda kv: -kv[1])[:12 if kernels else 8]
+            top = sorted(r["kernels"].items(), key=lambda kv: -kv[1])[: 12 if kernels else 8]
             print("   kernels: " + "; ".join(f"{f} {ms(v):.3f}" for f, v in top))
         if name == "start":
             # When the cells for exact clipping are known: end of the first tet_start::check, from the range start.
             a, b = groups[name][len(groups[name]) // 2]
-            checks = [(x, y) for x, y, f in t.kernels if a <= x < b and f.startswith("tet_start::check")]
-            warp = [(x, y) for x, y, f in t.kernels if a <= x < b and f.startswith("shell_voronoi::warp")]
+            checks = [
+                (x, y) for x, y, f in t.kernels if a <= x < b and f.startswith("tet_start::check")
+            ]
+            warp = [
+                (x, y)
+                for x, y, f in t.kernels
+                if a <= x < b and f.startswith("shell_voronoi::warp")
+            ]
             exact = [(x, y) for x, y, f in t.kernels if a <= x < b and "ExactCell" in f]
             if warp:
-                print(f"   timeline: warp kernel {ms(warp[0][0] - a):.2f}-{ms(warp[0][1] - a):.2f} ms", end="")
+                print(
+                    f"   timeline: warp kernel {ms(warp[0][0] - a):.2f}-{ms(warp[0][1] - a):.2f} ms",
+                    end="",
+                )
             if checks:
                 print(f"; first check ends {ms(checks[0][1] - a):.2f} ms", end="")
             if exact:
-                print(f"; exact clipping {ms(exact[0][0] - a):.2f}-{ms(exact[-1][1] - a):.2f} ms "
-                      f"({ms(sum(y - x for x, y in exact)):.2f} ms in {len(exact)} kernels)", end="")
+                print(
+                    f"; exact clipping {ms(exact[0][0] - a):.2f}-{ms(exact[-1][1] - a):.2f} ms "
+                    f"({ms(sum(y - x for x, y in exact)):.2f} ms in {len(exact)} kernels)",
+                    end="",
+                )
             print(f"; range {ms(b - a):.2f} ms")
     # Copy bandwidth (PCIe) of the large host-device copies.
     big = [(b - a, by, k) for a, b, k, by in t.copies if by >= 1 << 24]
     for kind, label in ((1, "H2D"), (2, "D2H")):
         sel = [(d, by) for d, by, k in big if k == kind]
         if sel:
-            print(f"   pcie {label}: {len(sel)} copies of >=16 MB at {sum(by for _, by in sel) / sum(d for d, _ in sel):.2f} GB/s")
+            print(
+                f"   pcie {label}: {len(sel)} copies of >=16 MB at {sum(by for _, by in sel) / sum(d for d, _ in sel):.2f} GB/s"
+            )
 
 
 def volumes(path):
@@ -268,19 +320,31 @@ def volumes(path):
         outs = sorted(b for x, b, k, by in t.copies if k == 2 and x > a and by >= big // 3)
         if len(outs) >= 2:
             r = t.phase(a, outs[1])
-            r["h2d"] = sum(min(y, outs[1]) - x for x, y, k, by in t.copies if k == 1 and a <= x < outs[1])
+            r["h2d"] = sum(
+                min(y, outs[1]) - x for x, y, k, by in t.copies if k == 1 and a <= x < outs[1]
+            )
             r["d2h"] = sum(y - x for x, y, k, by in t.copies if k == 2 and a <= x < outs[1])
             r["kern"] = sum(min(y, outs[1]) - x for x, y, f in t.kernels if a <= x < outs[1])
             rs.append(r)
     if not rs:
         return
     r = merged(rs)
-    row(f"{os.path.basename(path).replace('.sqlite', '')}:build", r,
-        f" h2d={ms(r['h2d']):.2f} d2h={ms(r['d2h']):.2f} kernels={ms(r['kern']):.2f} runs={len(rs)}")
-    print("   largest gaps: " + "; ".join(
-        f"{ms(d):.3f} ms before {t.next_kernel(y)} after {t.prev_api(x)}" for d, x, y in r["gaps"][:4]))
+    row(
+        f"{os.path.basename(path).replace('.sqlite', '')}:build",
+        r,
+        f" h2d={ms(r['h2d']):.2f} d2h={ms(r['d2h']):.2f} kernels={ms(r['kern']):.2f} runs={len(rs)}",
+    )
+    print(
+        "   largest gaps: "
+        + "; ".join(
+            f"{ms(d):.3f} ms before {t.next_kernel(y)} after {t.prev_api(x)}"
+            for d, x, y in r["gaps"][:4]
+        )
+    )
     sel = [(b - a, by) for a, b, by in h2d if by == big]
-    print(f"   points copy: {big / 1e6:.1f} MB at {sum(by for _, by in sel) / sum(d for d, _ in sel):.2f} GB/s")
+    print(
+        f"   points copy: {big / 1e6:.1f} MB at {sum(by for _, by in sel) / sum(d for d, _ in sel):.2f} GB/s"
+    )
 
 
 def phases(path):
@@ -320,7 +384,9 @@ def markdown(dirs):
     kinds = ["jittered", "uniform", "clustered", "halo", "cosmicweb", "surface"]
     tail = lambda r: sum(v for f, v in r["kernels"].items() if "construct_pass" in f)
     print("Rebuild (warp clipping, median of 3):\n")
-    print("| input | N | clipping ms | GPU idle ms (%) | tail cells | tail pass ms (% of clipping) |")
+    print(
+        "| input | N | clipping ms | GPU idle ms (%) | tail cells | tail pass ms (% of clipping) |"
+    )
     print("|---|---|---|---|---|---|")
     for side in (128, 256):
         for k in kinds:
@@ -335,11 +401,15 @@ def markdown(dirs):
                     if "warp_status ok=" in line:
                         v = dict(x.split("=") for x in line.split()[2:])
                         cells = str(sum(int(v[x]) for x in v if x != "ok"))
-            print(f"| {k} | {side}³ | {ms(r['wall']):.1f} | {ms(r['idle']):.2f} ({100 * r['idle'] / r['wall']:.1f} %) | {cells} | "
-                  f"{ms(tail(r)):.2f} ({100 * tail(r) / r['wall']:.1f} %) |")
+            print(
+                f"| {k} | {side}³ | {ms(r['wall']):.1f} | {ms(r['idle']):.2f} ({100 * r['idle'] / r['wall']:.1f} %) | {cells} | "
+                f"{ms(tail(r)):.2f} ({100 * tail(r) / r['wall']:.1f} %) |"
+            )
     print("\nExact start (Mesh::update from scratch, one run):\n")
-    print("| input | N | start ms | GPU idle ms (%) | of which allocation | read-back trips ms | tail pass ms | "
-          "exact re-clipped cells | warp kernel ends, first check ends (ms) |")
+    print(
+        "| input | N | start ms | GPU idle ms (%) | of which allocation | read-back trips ms | tail pass ms | "
+        "exact re-clipped cells | warp kernel ends, first check ends (ms) |"
+    )
     print("|---|---|---|---|---|---|---|---|---|")
     for side in (128, 256):
         for k in kinds:
@@ -352,15 +422,25 @@ def markdown(dirs):
                 continue
             a, b = rng[0]
             r = t.phase(a, b)
-            warp = [y for x, y, fn in t.kernels if a <= x < b and fn.startswith("shell_voronoi::warp")]
-            check = [y for x, y, fn in t.kernels if a <= x < b and fn.startswith("tet_start::check")]
-            patched = log_value(files.get(f"step_{k}_{side}_0.03.log", ""), "patched_cells", "start:")
-            print(f"| {k} | {side}³ | {ms(r['wall']):.1f} | {ms(r['idle']):.1f} ({100 * r['idle'] / r['wall']:.1f} %) | "
-                  f"{ms(r.get('idle_alloc', 0)):.1f} | {ms(r['trip']):.2f} | {ms(tail(r)):.2f} | "
-                  f"{int(patched) if patched is not None else '-'} | {ms(warp[0] - a) if warp else 0:.0f}, {ms(check[0] - a) if check else 0:.0f} |")
+            warp = [
+                y for x, y, fn in t.kernels if a <= x < b and fn.startswith("shell_voronoi::warp")
+            ]
+            check = [
+                y for x, y, fn in t.kernels if a <= x < b and fn.startswith("tet_start::check")
+            ]
+            patched = log_value(
+                files.get(f"step_{k}_{side}_0.03.log", ""), "patched_cells", "start:"
+            )
+            print(
+                f"| {k} | {side}³ | {ms(r['wall']):.1f} | {ms(r['idle']):.1f} ({100 * r['idle'] / r['wall']:.1f} %) | "
+                f"{ms(r.get('idle_alloc', 0)):.1f} | {ms(r['trip']):.2f} | {ms(tail(r)):.2f} | "
+                f"{int(patched) if patched is not None else '-'} | {ms(warp[0] - a) if warp else 0:.0f}, {ms(check[0] - a) if check else 0:.0f} |"
+            )
     print("\nMoving step (update + update_cells, median of steps 2 to the last):\n")
-    print("| input | N | spacings | step ms | GPU idle ms (%) | read-backs | trips ms | launches | host code ms | "
-          "stuck, host-fallback ms |")
+    print(
+        "| input | N | spacings | step ms | GPU idle ms (%) | read-backs | trips ms | launches | host code ms | "
+        "stuck, host-fallback ms |"
+    )
     print("|---|---|---|---|---|---|---|---|---|---|")
     for side in (128, 256):
         for k in kinds:
@@ -376,8 +456,10 @@ def markdown(dirs):
                     if line.startswith("gpuflips:"):
                         stuck += int(re.search(r"stuck=(\d+)", line).group(1))
                         host += float(re.search(r"host_ms=([-0-9.e]+)", line).group(1))
-                print(f"| {k} | {side}³ | {d} | {ms(p['wall']):.2f} | {ms(p['idle']):.2f} ({100 * p['idle'] / p['wall']:.1f} %) | "
-                      f"{p['readbacks']:.0f} | {ms(p['trip']):.2f} | {p['launches']:.0f} | {ms(p['idle_host']):.2f} | {stuck}, {host:.1f} |")
+                print(
+                    f"| {k} | {side}³ | {d} | {ms(p['wall']):.2f} | {ms(p['idle']):.2f} ({100 * p['idle'] / p['wall']:.1f} %) | "
+                    f"{p['readbacks']:.0f} | {ms(p['trip']):.2f} | {p['launches']:.0f} | {ms(p['idle_host']):.2f} | {stuck}, {host:.1f} |"
+                )
 
 
 if __name__ == "__main__":
