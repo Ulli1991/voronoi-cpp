@@ -292,13 +292,15 @@ void cell_order(const ExecSpace& exec, const P& point, int n, Curve curve,
         keys = own;
     }
     const MooreTable moore = curve == Curve::moore ? MooreTable::build(axis_bits - 1) : MooreTable{};
-    // Snapped coordinates are below 2^30 (the longest side): their top axis_bits bits.
+    // Snapped coordinates are below 2^30 (the longest side): their top axis_bits bits (2D points take z = 0).
     constexpr int drop = 30 - axis_bits;
+    const bool has_z = point.extent(1) > 2;
+    const int z_col = has_z ? 2 : 0;
     Kokkos::parallel_for(
         "mesh_order::keys", Kokkos::RangePolicy<ExecSpace>(exec, 0, n), KOKKOS_LAMBDA(int i) {
             const std::uint32_t c[3] = {static_cast<std::uint32_t>(point(i, 0)) >> drop,
                                         static_cast<std::uint32_t>(point(i, 1)) >> drop,
-                                        static_cast<std::uint32_t>(point(i, 2)) >> drop};
+                                        has_z ? (static_cast<std::uint32_t>(point(i, z_col)) >> drop) : 0u};
             keys(i) = key(curve, c, moore);
             order(i) = i;
         });

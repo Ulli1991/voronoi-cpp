@@ -19,20 +19,21 @@ using i64 = exact_predicates::i64;
 
 // The tree: node 0 is the root (none with one rank); a child below zero is the leaf of rank -1 - child. Particles with
 // grid coordinate below `cut` along `axis` go left. lo/hi are every rank's brick, [lo, hi) in grid steps.
-// Used by: DistributedMesh (owner of a particle, ranks a ghost layer overlaps).
-template <class MemorySpace>
+// Used by: DistributedMeshN (owner of a particle, ranks a ghost layer overlaps).
+template <class MemorySpace, int D = 3>
 struct Tree {
+    static_assert(D == 2 || D == 3, "voronoi::distributed::Tree: 2 or 3 dimensions");
     int ranks = 0;
     std::vector<int> axis, cut, left, right;
-    std::vector<std::array<i64, 3>> lo, hi;
+    std::vector<std::array<i64, D>> lo, hi;
     Kokkos::View<int* [4], Kokkos::LayoutRight, MemorySpace> nodes;  // axis, cut, left, right, for kernels
 
     // The ranks whose bricks meet the box [from, from + extent) taken periodically (period steps per axis), into `out`.
     void overlapping(const i64* from, const i64* extent, const i64* period, std::set<int>& out) const {
         // Per axis one interval, or two where it wraps.
-        i64 a[3][2], b[3][2];
-        int pieces[3];
-        for (int d = 0; d < 3; ++d) {
+        i64 a[3][2] = {{0, 0}, {0, 0}, {0, 0}}, b[3][2] = {{0, 0}, {0, 0}, {0, 0}};
+        int pieces[3] = {1, 1, 1};
+        for (int d = 0; d < D; ++d) {
             const i64 s = ((from[d] % period[d]) + period[d]) % period[d];
             if (extent[d] >= period[d]) {
                 a[d][0] = 0, b[d][0] = period[d], pieces[d] = 1;
@@ -62,7 +63,7 @@ private:
     }
 };
 
-// The rank whose brick holds grid point k (three coordinates), from the tree's node rows. Used by: migration.
+// The rank whose brick holds grid point k (D coordinates), from the tree's node rows. Used by: migration.
 template <class Nodes>
 KOKKOS_INLINE_FUNCTION int owner(const Nodes& nodes, bool single, const int* k) {
     int node = single ? -1 : 0;
@@ -71,35 +72,37 @@ KOKKOS_INLINE_FUNCTION int owner(const Nodes& nodes, bool single, const int* k) 
 }
 
 // Cuts the box of `period` steps per axis into one brick per rank of `comm`, each holding about the same number of
-// the particles k(i, 0..2), i < n (grid steps; every rank passes its own). A node of ranks [r0, r1) is cut across its
+// the particles k(i, 0..D-1), i < n (grid steps; every rank passes its own). A node of ranks [r0, r1) is cut across its
 // longest side where the left part holds its share (r1 - r0) / 2 of r1 - r0 of the node's particles; the cut is found
 // by counting particles in 64 bins of a bracket that narrows 64 times a round, summed over the ranks, for all nodes of
 // a level at once: 5 rounds a level on the 2^30 grid, log2(ranks) levels, each round one pass over the particles and
 // one MPI_Allreduce of 64 counts per open node. Nothing is gathered on one rank.
-// Used by: DistributedMesh (first update, and when the ranks' loads have drifted apart).
-template <class ExecSpace, class K>
-Tree<typename ExecSpace::memory_space> bisect(MPI_Comm comm, const ExecSpace& exec, const K& k, int n,
-                                              const i64* period) {
+// Used by: DistributedMeshN (first update, and when the ranks' loads have drifted apart).
+template <int D = 3, class ExecSpace, class K>
+Tree<typename ExecSpace::memory_space, D> bisect(MPI_Comm comm, const ExecSpace& exec, const K& k, int n,
+                                                 const i64* period) {
     using Memory = typename ExecSpace::memory_space;
     constexpr int bins = 64;
-    Tree<Memory> tree;
+    Tree<Memory, D> tree;
     MPI_Comm_size(comm, &tree.ranks);
     tree.lo.resize(tree.ranks);
     tree.hi.resize(tree.ranks);
     struct Open {
         int r0, r1, node, axis;
-        std::array<i64, 3> lo, hi;
+        std::array<i64, D> lo, hi;
         long long count, target, below, upto;
         i64 a, b;
     };
     long long local = n, total = 0;
     MPI_Allreduce(&local, &total, 1, MPI_LONG_LONG, MPI_SUM, comm);
+    std::array<i64, D> zeros{}, whole{};
+    for (int d = 0; d < D; ++d) whole[d] = period[d];
     std::vector<Open> open;
     if (tree.ranks == 1) {
-        tree.lo[0] = {0, 0, 0};
-        tree.hi[0] = {period[0], period[1], period[2]};
+        tree.lo[0] = zeros;
+        tree.hi[0] = whole;
     } else {
-        open.push_back({0, tree.ranks, 0, 0, {0, 0, 0}, {period[0], period[1], period[2]}, total, 0, 0, 0, 0, 0});
+        open.push_back({0, tree.ranks, 0, 0, zeros, whole, total, 0, 0, 0, 0, 0});
         tree.axis.push_back(0), tree.cut.push_back(0), tree.left.push_back(0), tree.right.push_back(0);
     }
     Kokkos::View<int*, Memory> part("domain_part", n);  // the open node of each particle, -1 once in a leaf
@@ -107,7 +110,7 @@ Tree<typename ExecSpace::memory_space> bisect(MPI_Comm comm, const ExecSpace& ex
         const int count = static_cast<int>(open.size());
         for (Open& o : open) {
             o.axis = 0;
-            for (int d = 1; d < 3; ++d)
+            for (int d = 1; d < D; ++d)
                 if (o.hi[d] - o.lo[d] > o.hi[o.axis] - o.lo[o.axis]) o.axis = d;
             const int half = (o.r1 - o.r0) / 2;
             o.target = static_cast<long long>(static_cast<exact_predicates::i128>(o.count) * half / (o.r1 - o.r0));
@@ -176,7 +179,7 @@ Tree<typename ExecSpace::memory_space> bisect(MPI_Comm comm, const ExecSpace& ex
             step_host(o, 0) = node.axis, step_host(o, 1) = static_cast<int>(cut);
             for (int side = 0; side < 2; ++side) {
                 const int r0 = side ? middle : node.r0, r1 = side ? node.r1 : middle;
-                std::array<i64, 3> lo = node.lo, hi = node.hi;
+                std::array<i64, D> lo = node.lo, hi = node.hi;
                 (side ? lo : hi)[node.axis] = cut;
                 int child, part_of;
                 if (r1 - r0 == 1) {

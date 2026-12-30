@@ -1,10 +1,12 @@
 # The mesh on many ranks (MPI)
 
-`voronoi::DistributedMesh<Exec>` (`src/distributed/distributed_mesh.hpp`, CMake option `VORONOI_MPI`) is the 3D mesh
-spread over the ranks of an MPI communicator: one `voronoi::Mesh<3>` per rank, on any Kokkos backend, exact for every
-cell the rank owns. This note gives the method, why it is exact, what it costs, what is tested, the hardware it is
-designed for, and what is still open. Status 2026-12-30: built and tested on CPU ranks only (OpenMP/Serial, Open MPI
-4.1.6, 1 to 8 ranks on a 4-core VM); nothing here has run on a GPU or on more than one node yet.
+`voronoi::DistributedMeshN<D, Exec>` (`src/distributed/distributed_mesh.hpp`, CMake option `VORONOI_MPI`; aliases
+`DistributedMesh<Exec>` for 3D and `DistributedMesh2D<Exec>` for 2D) is the 2D or 3D mesh spread over the ranks of an
+MPI communicator: one `voronoi::Mesh<D>` per rank, on any Kokkos backend, exact for every cell the rank owns. This note
+gives the method, why it is exact, what it costs, what is tested, the hardware it is designed for, and what is still
+open. Status 2026-12-30: built and tested on CPU ranks (OpenMP/Serial, Open MPI 4.1.6 on x86-64 Linux and Open MPI
+5.0.11 / Kokkos 5.3.0 / Clang 21 on macOS Apple Silicon, 1 to 8 ranks); nothing here has run on a GPU or on more than
+one node yet.
 
 ## Using it
 
@@ -127,7 +129,8 @@ What differs between them, and where it lives in the code:
 - **Kernels.** The clipping's warp kernel runs on CUDA and HIP, the per-thread kernel elsewhere (README). The layer's
   own kernels (snap, pack, unpack, selection, histogram, slack) are simple range loops on `exec`.
 - **Buffers.** `stage()` hands MPI the device buffer when `gpu_aware_mpi` is set or the memory is host memory, and a
-  host copy otherwise. Pinned host buffers and persistent requests are not used yet.
+  reused persistent host copy otherwise; send/receive scratch views are also kept across calls (grown on demand).
+  Pinned host buffers and persistent requests are not used yet.
 - **Memory per rank.** A moving mesh takes about 2000 B/cell, so 256³ cells fit an A100 40 GB; an H100 (80 GB), H200
   (141 GB), MI300X (192 GB) or MI355X (288 GB) holds about 2, 3.5, 5 and 7 times that. Ghosts take the same bytes as
   owned cells.
@@ -149,7 +152,8 @@ update, the option callers use to test what they do at an import).
 
 ## Limits and open items
 
-- 3D only; `Mesh<2>` and `Mesh<1>` have no distributed form yet. Periodic global box only, as the mesh.
+- 2D and 3D (`DistributedMesh2D` and `DistributedMesh`); `Mesh<1>` has no distributed form (1D stays single-rank by
+  design). Periodic global box only, as the mesh.
 - An import rebuilds every rank's mesh from scratch and allocates a new `Mesh<3>` (its box changed), so views of the
   rank's mesh do not survive it. Ghost insertion and removal in the persistent mesh (#25) would remove both.
 - The drift is one number for all ranks: one fast particle anywhere triggers the import everywhere.

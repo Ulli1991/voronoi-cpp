@@ -70,9 +70,9 @@ void reproducibility_cases() {
             "repro.serial." + name,
             [=](Check& c) {
                 const Points p = make_points(name, 4096);
-                // The default space in the host's bits (on CUDA, fused, only the faces would agree; #27).
+                // Both spaces in the same rounded arithmetic (on ARM64 and CUDA, FMA contraction differs from rounded; #27).
                 const auto a = trace<Exec>(p, d, 20, true);
-                const auto b = trace<Kokkos::Serial>(p, d, 20);
+                const auto b = trace<Kokkos::Serial>(p, d, 20, true);
                 long long topology = 0, geometry = 0;
                 for (std::size_t i = 0; i < a.size(); i += 2) {
                     topology += a[i] != b[i];
