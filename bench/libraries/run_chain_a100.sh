@@ -17,6 +17,12 @@ data="$1"
 build="$2"
 shift 2
 nvidia-smi -L >&2
+# CLOCKLOG=<file>: the SM clock, power and temperature every 500 ms through the job (the clock under load).
+if [ -n "${CLOCKLOG:-}" ]; then
+    nvidia-smi --query-gpu=timestamp,clocks.sm,power.draw,temperature.gpu,utilization.gpu --format=csv,noheader \
+        -lms 500 > "$CLOCKLOG" &
+    sampler=$!
+fi
 for item in "$@"; do
     script=${item%% *}
     env_part=${item#"$script"}
@@ -35,4 +41,5 @@ for item in "$@"; do
         fi
     ) || echo "# chain item failed: $item (exit $?)" >&2
 done
+[ -n "${sampler:-}" ] && kill "$sampler"
 echo "# $(date +%T) chain done" >&2

@@ -18,7 +18,7 @@ source /etc/profile.d/modules.sh
 module purge
 module load gcc/13 cuda/12.6
 data="$1"; shift
-bin=/raven/u/uli/libbench-src/vorogpu/install/bin
+bin=${LIBBENCH_BIN:-/raven/u/uli/libbench-src/vorogpu/install/bin}
 export OMP_NUM_THREADS=18 OMP_PROC_BIND=spread OMP_PLACES=cores
 export LIBBENCH_LIB_VERSION="f4d7e7e + vorogpu.patch"
 clocks() { nvidia-smi --query-gpu=name,clocks.sm,clocks.max.sm,clocks.mem,temperature.gpu --format=csv,noheader | sed 's/^/# clocks: /' >&2; }
@@ -28,8 +28,10 @@ for n in ${SIZES:-2097152 16777216}; do
     for kind in ${KINDS:-jittered uniform clustered halo bluenoise}; do
         # The code's three presets (README: white noise K 190, perturbed grid K 90, blue noise K 35); K 190 only at
         # 2097152 (int index overflow at 16.8M padded points).
-        for k in 190 90 35; do
-            [ "$k" = 190 ] && [ "$n" != 2097152 ] && continue
+        ks="190 90 35"  # SETTINGS=readme: the input's class only (K 90 for white noise above 2097152 points)
+        [ "${SETTINGS:-}" = readme ] && ks=$(case $kind in bluenoise) echo 35 ;; jittered) echo 90 ;; *) echo 190 ;; esac)
+        for k in $ks; do
+            [ "$k" = 190 ] && [ "$n" != 2097152 ] && { [ "${SETTINGS:-}" = readme ] && k=90 || continue; }
             "$bin/vorogpu_k$k" "$data/points/${kind}_${n}.pts" --volumes="$data/volumes/vorogpu-k$k-a100_${kind}_${n}.f64" \
                 || echo "# vorogpu k$k $kind $n failed: exit $?" >&2
             clocks

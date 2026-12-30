@@ -255,11 +255,17 @@ int main(int argc, char** argv) {
         body = [&, cells](bool keep) {
             GEO::SmartPointer<GEO::PeriodicDelaunay3d> del = new GEO::PeriodicDelaunay3d(true, 1.0);
             del->use_exact_predicates_for_convex_cell(true);
+            libbench::lap("prepare", "PeriodicDelaunay3d construction");
             del->set_vertices(ni, xyz);
+            libbench::lap("search", "set_vertices (BRIO order)");
             del->compute();
             if (del->has_empty_cells()) throw std::runtime_error("empty cells");
+            libbench::lap("cells", "compute (insertion, periodic boundary phases)");
             Cells c;
-            if (cells) voronoi_cells(*del, ni, c);
+            if (cells) {
+                voronoi_cells(*del, ni, c);
+                libbench::lap("faces", "Voronoi cells (copy_Laguerre_cell_from_Delaunay, ConvexCell)");
+            }
             t_end = libbench::now();
             if (keep) {
                 std::size_t faces = 0;
@@ -286,9 +292,14 @@ int main(int argc, char** argv) {
             std::vector<std::uint32_t> source;
             const std::vector<double> p = padded(xyz, n, width, &source);
             GEO::Delaunay_var del = GEO::Delaunay::create(3, "PDEL");
+            libbench::lap("prepare", "padding with images, Delaunay::create");
             del->set_vertices(GEO::index_t(p.size() / 3), p.data());
+            libbench::lap("cells", "set_vertices (BRIO order and insertion, not separable)");
             dual::Cells c;
-            if (faces) c = padded_cells(*del, ni, source);
+            if (faces) {
+                c = padded_cells(*del, ni, source);
+                libbench::lap("faces", "cells from the tetrahedra (ours, dual_cells.hpp)");
+            }
             t_end = libbench::now();
             if (keep) {
                 std::uint64_t bad = 0;
@@ -314,6 +325,7 @@ int main(int argc, char** argv) {
         throw std::runtime_error("unknown variant " + variant);
     }
 
+    libbench::stages().method = "steady_clock laps between geogram's calls";
     libbench::run_protocol(
         s, file, n, "build", repeats,
         [&] {
@@ -323,7 +335,7 @@ int main(int argc, char** argv) {
             return hp.stop();
         },
         [&] {
-            const double t0 = libbench::now();
+            const double t0 = libbench::start_clock();
             body(false);
             return t_end - t0;
         });

@@ -16,7 +16,7 @@ source /etc/profile.d/modules.sh
 module purge
 module load gcc/14 cuda/13.0
 data="${1:-/raven/u/uli/libbench-data}"
-bin=/raven/u/uli/libbench-src/peclet-voro/install/bin/peclet_voro_cuda
+bin="${LIBBENCH_BIN:-/raven/u/uli/libbench-src/peclet-voro/install/bin}/peclet_voro_cuda"
 export PECLET_VORO_VERSION="v1.0.4-1-gd7371c9 (d7371c9), Kokkos 5.1.1"
 clocks() { nvidia-smi --query-gpu=name,clocks.sm,clocks.max.sm,clocks.mem,temperature.gpu --format=csv,noheader | sed 's/^/# clocks: /' >&2; }
 nvidia-smi -L >&2
@@ -27,6 +27,7 @@ for n in ${SIZES:-2097152 16777216}; do
         "$bin" build "$data/points/${kind}_${n}.pts" --variant=plain --repeats=3 \
             --volumes="$data/volumes/peclet-voro-a100_${kind}_${n}.f64" || echo "# FAILED plain $kind $n: exit $?" >&2
         clocks
+        [ -n "${SKIP_RESIDENT:-}" ] && continue
         echo "# $kind $n resident" >&2
         "$bin" build "$data/points/${kind}_${n}.pts" --variant=resident --repeats=3 \
             || echo "# FAILED resident $kind $n: exit $?" >&2

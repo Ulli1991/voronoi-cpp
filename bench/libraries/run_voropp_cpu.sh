@@ -17,7 +17,7 @@ source /etc/profile.d/modules.sh
 module purge
 module load gcc/14
 data="${1:-/raven/u/uli/libbench-data}"
-bin=/raven/u/uli/libbench-src/voropp/install/bin
+bin=${LIBBENCH_BIN:-/raven/u/uli/libbench-src/voropp/install/bin}
 export OMP_PROC_BIND=spread OMP_PLACES=cores
 lscpu | grep -E 'Model name|^CPU\(s\)|MHz' >&2
 for n in ${SIZES:-2097152 16777216}; do
