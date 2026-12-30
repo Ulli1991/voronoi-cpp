@@ -2157,62 +2157,85 @@ void faces_as(const ExecSpace& exec, const X& x, const Box& box, const Mesh<type
     const auto geometry = face_geometry(x, box, mesh, slot);
     if (with_volume) Kokkos::deep_copy(exec, out.volume, 0.0);
     if (with_total_vol) Kokkos::deep_copy(exec, vol_dev, 0.0);
-    // At most 80 registers (78 unbounded): 6 blocks of 128 per SM, 7 % faster on the A100; 64 registers spill.
-    Kokkos::parallel_for(
-        "tet_mesh::faces", Kokkos::RangePolicy<ExecSpace, Kokkos::LaunchBounds<128, 6>>(exec, 0, mesh.owner.extent(0)),
-        KOKKOS_LAMBDA(int f) {
-            Vec3 area, centroid, dj;
-            const double projected = geometry.template face_as<A>(f, area, centroid, dj);
-            if (with_mag) {
-                out.area_mag(f) = Kokkos::sqrt(A::dot(area, area));
-            } else {
-                out.area(f, 0) = area.x;
-                out.area(f, 1) = area.y;
-                out.area(f, 2) = area.z;
-            }
-            if (with_tan) {
-                out.centroid_tan(f) = pack_tangent_centroid(dj, centroid);
-            } else if (with_float) {
-                out.centroid32(f, 0) = static_cast<float>(centroid.x);
-                out.centroid32(f, 1) = static_cast<float>(centroid.y);
-                out.centroid32(f, 2) = static_cast<float>(centroid.z);
-            } else {
-                out.centroid(f, 0) = centroid.x;
-                out.centroid(f, 1) = centroid.y;
-                out.centroid(f, 2) = centroid.z;
-            }
-            if (with_pyramid) out.pyramid(f) = Kokkos::abs(projected);
-            if (with_total_vol) {
-                double vsum = A::mul(projected, 1.0 / 3.0);
+    // A host sums the total volume as a reduction (`total`): an atomic per face costs a quarter of the kernel there.
+    constexpr bool host = Kokkos::SpaceAccessibility<Kokkos::HostSpace, typename ExecSpace::memory_space>::accessible;
+    const auto face = KOKKOS_LAMBDA(int f, [[maybe_unused]] double& total) {
+        Vec3 area, centroid, dj;
+        const double projected = geometry.template face_as<A>(f, area, centroid, dj);
+        if (with_mag) {
+            out.area_mag(f) = Kokkos::sqrt(A::dot(area, area));
+        } else {
+            out.area(f, 0) = area.x;
+            out.area(f, 1) = area.y;
+            out.area(f, 2) = area.z;
+        }
+        if (with_tan) {
+            out.centroid_tan(f) = pack_tangent_centroid(dj, centroid);
+        } else if (with_float) {
+            out.centroid32(f, 0) = static_cast<float>(centroid.x);
+            out.centroid32(f, 1) = static_cast<float>(centroid.y);
+            out.centroid32(f, 2) = static_cast<float>(centroid.z);
+        } else {
+            out.centroid(f, 0) = centroid.x;
+            out.centroid(f, 1) = centroid.y;
+            out.centroid(f, 2) = centroid.z;
+        }
+        if (with_pyramid) out.pyramid(f) = Kokkos::abs(projected);
+        if (with_total_vol) {
+            double vsum = A::mul(projected, 1.0 / 3.0);
 #if defined(__CUDA_ARCH__)
-                const int stripe = (static_cast<int>(blockIdx.x) & (total_vol_stripes - 1)) * total_vol_stride;
-                const unsigned mask = __activemask();
-                if (mask == 0xffffffffu) {
-                    for (int off = 16; off > 0; off >>= 1) vsum += __shfl_down_sync(mask, vsum, off);
-                    unsigned lane = 0;
-                    asm("mov.u32 %0, %%laneid;" : "=r"(lane));
-                    if (lane == 0) atomicAdd(&vol_dev(stripe), vsum);
-                } else {
-                    atomicAdd(&vol_dev(stripe), vsum);
-                }
+            const int stripe = (static_cast<int>(blockIdx.x) & (total_vol_stripes - 1)) * total_vol_stride;
+            const unsigned mask = __activemask();
+            if (mask == 0xffffffffu) {
+                for (int off = 16; off > 0; off >>= 1) vsum += __shfl_down_sync(mask, vsum, off);
+                unsigned lane = 0;
+                asm("mov.u32 %0, %%laneid;" : "=r"(lane));
+                if (lane == 0) atomicAdd(&vol_dev(stripe), vsum);
+            } else {
+                atomicAdd(&vol_dev(stripe), vsum);
+            }
 #else
+            if constexpr (host) {
+                total += vsum;
+            } else {
                 const int stripe = (f & (total_vol_stripes - 1)) * total_vol_stride;
                 Kokkos::atomic_add(&vol_dev(stripe), vsum);
+            }
 #endif
-            }
-            if (!with_rows && !with_volume) return;
-            const int s = geometry.slot.data() ? geometry.slot(f) : f;
-            const int i = mesh.owner(s), j = mesh.neighbour(s);
-            if (with_rows) {
-                const float row[8] = {float(area.x),     float(area.y),     float(area.z),
-                                      float(centroid.x), float(centroid.y), float(centroid.z),
-                                      Kokkos::bit_cast<float>(i), Kokkos::bit_cast<float>(j)};
-                for (int c = 0; c < 8; ++c) out.rows(f, c) = row[c];
-            }
-            if (!with_volume) return;
-            const double pyramid = A::mul(projected, 1.0 / 6.0);
-            Kokkos::atomic_add(&out.volume(i), pyramid);
-            Kokkos::atomic_add(&out.volume(j), pyramid);
+        }
+        if (!with_rows && !with_volume) return;
+        const int s = geometry.slot.data() ? geometry.slot(f) : f;
+        const int i = mesh.owner(s), j = mesh.neighbour(s);
+        if (with_rows) {
+            const float row[8] = {float(area.x),
+                                  float(area.y),
+                                  float(area.z),
+                                  float(centroid.x),
+                                  float(centroid.y),
+                                  float(centroid.z),
+                                  Kokkos::bit_cast<float>(i),
+                                  Kokkos::bit_cast<float>(j)};
+            for (int c = 0; c < 8; ++c) out.rows(f, c) = row[c];
+        }
+        if (!with_volume) return;
+        const double pyramid = A::mul(projected, 1.0 / 6.0);
+        Kokkos::atomic_add(&out.volume(i), pyramid);
+        Kokkos::atomic_add(&out.volume(j), pyramid);
+    };
+    // At most 80 registers (78 unbounded): 6 blocks of 128 per SM, 7 % faster on the A100; 64 registers spill.
+    const Kokkos::RangePolicy<ExecSpace, Kokkos::LaunchBounds<128, 6>> policy(exec, 0, mesh.owner.extent(0));
+    if constexpr (host) {
+        if (with_total_vol) {  // the whole sum in the first stripe, the others zero
+            double total = 0;
+            Kokkos::parallel_reduce("tet_mesh::faces", policy, face, total);
+            vol_dev(0) = total;
+            return;
+        }
+    }
+    Kokkos::parallel_for(
+        "tet_mesh::faces", policy, KOKKOS_LAMBDA(int f) {
+            double unused = 0;
+            face(f, unused);
         });
 }
 // The same in the arithmetic `rounded` picks (Rounded, else Fused). Used by: Mesh<3>::geometry, area(), face_centroid().
