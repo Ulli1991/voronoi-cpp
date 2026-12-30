@@ -224,6 +224,7 @@ void run(const std::string& name, const ep::Box& box, const HostRows& start, int
         ghosts = mesh.ghosts();
         compare(mesh, id, box, gather(MPI_COMM_WORLD, x, id, n), name + " step " + std::to_string(step));
     }
+    if (options.always_import) expect(imports == steps + 1, name + ": an import at every update");
     long long local[2] = {failures_, ghosts}, all[2];
     MPI_Allreduce(local, all, 2, MPI_LONG_LONG, MPI_SUM, MPI_COMM_WORLD);
     if (rank_ == 0)
@@ -291,6 +292,9 @@ int main(int argc, char** argv) {
         voronoi::DistributedOptions thin;
         thin.halo = 0.5, thin.skin = 0.25;  // a first guess far too thin: the layers must grow
         if (wanted("thin")) run("thin first guess", ep::Box(1.0), uniform(12000, ep::Box(1.0), 6), 3, 0.1, thin);
+        voronoi::DistributedOptions every;
+        every.always_import = true;  // 5 imports in 5 steps
+        if (wanted("always")) run("import every step", ep::Box(1.0), uniform(12000, ep::Box(1.0), 8), 5, 0.1, every);
         MPI_Allreduce(&failures_, &all, 1, MPI_LONG_LONG, MPI_SUM, MPI_COMM_WORLD);
         if (rank_ == 0) std::printf("distributed_test on %d ranks: %s\n", ranks_, all == 0 ? "PASS" : "FAIL");
     }

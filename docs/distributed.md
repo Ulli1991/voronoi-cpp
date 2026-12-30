@@ -28,6 +28,8 @@ mesh.accumulate(du_local);           // the reverse: ghost rows added to their o
 - Later updates fetch the ghosts' positions and repair each rank's mesh by flips (`Mesh::update`). Only when some owned
   cell is no longer covered by its rank's ghosts does every rank migrate, import ghosts anew and build from scratch
   (`report.imported`).
+- `grid_steps()` are all `size()` particles on the global grid (steps of `sides().step`), exact; a caller that moves
+  particles by whole steps adds to these modulo `sides().period`.
 - `mesh().positions()` are in the rank's own box: add `origin(a)` and wrap into the global box. Area vectors and face
   centroids (relative to the owner) need no shift.
 - Ghost cells (i >= `owned()`) and faces between two ghosts are not the global mesh's and must not be used.
@@ -142,7 +144,8 @@ the owned volumes filling the box, ghost positions equal to their owners', and `
 ghost. Particles are dealt to the ranks by id, so the first update migrates nearly all of them. Cases: uniform random
 (12,000), clustered (16,000, clumps over a background), a 1 × 2 × 0.5 box, a 20³ lattice, 30 steps of a smooth flow at
 0.1 spacings (checked every step; 4 imports), 20 steps of the same on the clustered input, and a first guess of the
-ghost layer far too thin (0.5 + 0.25 spacings), which must grow.
+ghost layer far too thin (0.5 + 0.25 spacings), which must grow, and 5 steps with `always_import` (an import at every
+update, the option callers use to test what they do at an import).
 
 ## Limits and open items
 

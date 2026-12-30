@@ -34,6 +34,8 @@ struct DistributedOptions {
     bool gpu_aware_mpi = false;
     Layout layout;                           // of each rank's mesh; its re-sorts are off (import renumbers instead)
     Fallback fallback = Fallback::cheapest;  // of each rank's mesh
+    // Every update after the first imports anew, as if the ghosts no longer covered the owned cells (for tests of callers).
+    bool always_import = false;
 };
 
 // What an update of DistributedMesh did.
@@ -181,6 +183,7 @@ public:
                 stale = 1;
             }
         }
+        if (options_.always_import) stale = 1;
         int any = 0;
         MPI_Allreduce(&stale, &any, 1, MPI_INT, MPI_LOR, comm_);
         lap(timer, &DistributedTimings::check);
@@ -275,6 +278,8 @@ public:
     bool has_mesh() const { return static_cast<bool>(mesh_); }
     // mesh().positions() + origin(a), wrapped into the global box, is a particle's snapped position there.
     double origin(int a) const { return static_cast<double>(from_[a]) * box_.step; }
+    // The particles on the global grid, size() rows: steps of sides().step along each axis, in [0, sides().period).
+    Kokkos::View<const int* [3], Kokkos::LayoutRight, Memory> grid_steps() const { return steps_; }
     const ep::Box& sides() const { return box_; }
     // This rank's brick, [lo, hi) in grid steps of the global box, and the ranks' tree.
     const distributed::Tree<Memory>& domains() const { return tree_; }
