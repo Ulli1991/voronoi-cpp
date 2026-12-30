@@ -297,7 +297,7 @@ void construct_pass(const ExecSpace& exec, const Grid<typename ExecSpace::memory
             const int t = selected ? slots(c) : c, id = grid.order(t);
             if (failed && out.status(id) != overflow) return;
             const double p[2] = {positions(t, 0), positions(t, 1)};
-            const double self[2] = {Kokkos::nearbyint(p[0] * to_steps), Kokkos::nearbyint(p[1] * to_steps)};
+            const double self[2] = {shell_voronoi::nearest(p[0] * to_steps), shell_voronoi::nearest(p[1] * to_steps)};
             Polygon<Capacity> polygon;
             polygon.start(half);
             int status = ok;
@@ -375,8 +375,8 @@ void construct_pass(const ExecSpace& exec, const Grid<typename ExecSpace::memory
                         grid.range(level, w[0], w[1], begin, end);
                         for (int s = begin; s < end; ++s) {
                             if (s == t) continue;
-                            const double ox = Kokkos::nearbyint(positions(s, 0) * to_steps) + image[0] - self[0];
-                            const double oy = Kokkos::nearbyint(positions(s, 1) * to_steps) + image[1] - self[1];
+                            const double ox = shell_voronoi::nearest(positions(s, 0) * to_steps) + image[0] - self[0];
+                            const double oy = shell_voronoi::nearest(positions(s, 1) * to_steps) + image[1] - self[1];
                             const double d2 = ox * ox + oy * oy;
                             if (!(d2 <= polygon.reach2)) continue;
                             if (buffered == candidates) flush();

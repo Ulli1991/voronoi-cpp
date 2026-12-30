@@ -127,7 +127,7 @@ KOKKOS_INLINE_FUNCTION Centre<3> tet_centre(const X& x, const exact_predicates::
     tet_mesh::rounded_offsets(x, box, v, d);
     double c[3];
     for (int a = 0; a < 3; ++a) {
-        const double e = centre(t, a) - Kokkos::nearbyint(x(v[0], a) * box.per_step);
+        const double e = centre(t, a) - shell_voronoi::nearest(x(v[0], a) * box.per_step);
         const double p = static_cast<double>(box.period[a]);
         c[a] = e > 0.5 * p ? e - p : e < -0.5 * p ? e + p : e;
     }

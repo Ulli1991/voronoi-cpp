@@ -419,7 +419,7 @@ using Box = exact_predicates::Box;
 // division only if d is within an ulp of half a side.
 template <class A = Fused>
 KOKKOS_INLINE_FUNCTION double wrap(double d, double side, double inverse) {
-    return A::sub(d, A::mul(side, Kokkos::nearbyint(A::mul(d, inverse))));
+    return A::sub(d, A::mul(side, shell_voronoi::nearest(A::mul(d, inverse))));
 }
 
 // The 2D wrap of a vector d to the nearest image in `box`.
@@ -433,8 +433,8 @@ KOKKOS_INLINE_FUNCTION Vec2 wrap(Vec2 d, const exact_predicates::BoxN<2>& box) {
 // difference has the rounding of two products k * step, a large error on neighbours a few steps apart (#29).
 template <int D>
 KOKKOS_INLINE_FUNCTION double snapped_difference(double delta, const exact_predicates::BoxN<D>& box, int a) {
-    return (Kokkos::nearbyint(delta * box.per_step) -
-            static_cast<double>(box.period[a]) * Kokkos::nearbyint(delta * box.inverse[a])) *
+    return (shell_voronoi::nearest(delta * box.per_step) -
+            static_cast<double>(box.period[a]) * shell_voronoi::nearest(delta * box.inverse[a])) *
            box.step;
 }
 // The same per axis.
@@ -1890,9 +1890,9 @@ KOKKOS_INLINE_FUNCTION void rounded_offsets(const X& x, const Box& box, const in
     for (int k = 0; k < 3; ++k)
         for (int a = 0; a < 3; ++a) {
             const double delta = R::sub(x(v[k + 1], a), x(v[0], a));
-            e[k][a] =
-                R::sub(Kokkos::nearbyint(R::mul(delta, box.per_step)),
-                       R::mul(static_cast<double>(box.period[a]), Kokkos::nearbyint(R::mul(delta, box.inverse[a]))));
+            e[k][a] = R::sub(
+                shell_voronoi::nearest(R::mul(delta, box.per_step)),
+                R::mul(static_cast<double>(box.period[a]), shell_voronoi::nearest(R::mul(delta, box.inverse[a]))));
         }
     for (int k = 0; k < 3; ++k) d[k] = {e[k][0], e[k][1], e[k][2]};
 }
@@ -1927,7 +1927,8 @@ KOKKOS_INLINE_FUNCTION CentreRow store_centre(const X& x, const Box& box, int v0
     const double g[3] = {c.x, c.y, c.z};
     CentreRow row;
     for (int a = 0; a < 3; ++a) {
-        const double k = Kokkos::nearbyint(R::mul(x(v0, a), box.per_step)), period = static_cast<double>(box.period[a]);
+        const double k = shell_voronoi::nearest(R::mul(x(v0, a), box.per_step)),
+                     period = static_cast<double>(box.period[a]);
         double at = R::add(k, g[a]);
         if (!(at >= 0 && at < period)) {  // k - n * period is a whole number, exact
             const double n = Kokkos::floor(at / period);
@@ -1967,7 +1968,7 @@ struct GridPoint {
     template <class X>
     KOKKOS_INLINE_FUNCTION GridPoint(const X& x, int i, const Box& box) {
         for (int a = 0; a < 3; ++a) {
-            k[a] = Kokkos::nearbyint(x(i, a) * box.per_step);
+            k[a] = shell_voronoi::nearest(x(i, a) * box.per_step);
             period[a] = static_cast<double>(box.period[a]);
         }
     }
