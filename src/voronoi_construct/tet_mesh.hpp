@@ -419,7 +419,7 @@ using Box = exact_predicates::Box;
 // division only if d is within an ulp of half a side.
 template <class A = Fused>
 KOKKOS_INLINE_FUNCTION double wrap(double d, double side, double inverse) {
-    return A::sub(d, A::mul(side, Kokkos::nearbyint(A::mul(d, inverse))));
+    return A::sub(d, A::mul(side, shell_voronoi::nearest(A::mul(d, inverse))));
 }
 
 // The 2D wrap of a vector d to the nearest image in `box`.
@@ -433,8 +433,8 @@ KOKKOS_INLINE_FUNCTION Vec2 wrap(Vec2 d, const exact_predicates::BoxN<2>& box) {
 // difference has the rounding of two products k * step, a large error on neighbours a few steps apart (#29).
 template <int D>
 KOKKOS_INLINE_FUNCTION double snapped_difference(double delta, const exact_predicates::BoxN<D>& box, int a) {
-    return (Kokkos::nearbyint(delta * box.per_step) -
-            static_cast<double>(box.period[a]) * Kokkos::nearbyint(delta * box.inverse[a])) *
+    return (shell_voronoi::nearest(delta * box.per_step) -
+            static_cast<double>(box.period[a]) * shell_voronoi::nearest(delta * box.inverse[a])) *
            box.step;
 }
 // The same per axis.
@@ -604,6 +604,8 @@ void assemble(const ExecSpace& exec, const shell_voronoi::Cells<typename ExecSpa
     auto uninitialized = [](const char* label) {
         return Kokkos::view_alloc(Kokkos::WithoutInitializing, std::string(label));
     };
+    // Host backends loop over a cell's faces and a face's slots in one thread; a device takes a thread for each.
+    constexpr bool host = Kokkos::SpaceAccessibility<Kokkos::HostSpace, Memory>::accessible;
     const int n = static_cast<int>(cells.owned_count.extent(0));
     const auto rings = cells.rings;
     const auto cell_ring = cells.ring_start;
@@ -677,25 +679,46 @@ void assemble(const ExecSpace& exec, const shell_voronoi::Cells<typename ExecSpa
 
     const auto first_tet = a.first_tet;
     const auto face_ring = a.face_ring;
-    // A thread per face, so the writes are coalesced: its owner by bisection, then the walk of the owner's block.
-    Kokkos::parallel_for(
-        "tet_mesh::faces_of_cells", Range(exec, 0, faces), KOKKOS_LAMBDA(int g) {
-            const int t = detail::bisect(face_start, n, g);
-            long long at = cell_ring(t);
-            int slot = slot_start(t), tet = tet_start(t);
-            for (int f = face_start(t); f < g; ++f) {
-                const int j = rings(at), k = rings(at + 1);
-                for (int m = 0; m < k; ++m) tet += emits(j, rings(at + 2 + m), rings(at + 2 + detail::after(m, k)));
-                slot += k;
-                at += 2 + k;
-            }
-            owner(g) = t;
-            neighbour(g) = rings(at);
-            length(g) = rings(at + 1);
-            ring_start(g) = slot;
-            first_tet(g) = tet;
-            face_ring(g) = at + 2;
-        });
+    // On a device a thread per face, so the writes are coalesced: its owner by bisection, then the walk of the owner's
+    // block. On a host a thread per cell walks its block once and writes each of its faces (the same entries).
+    if constexpr (host) {
+        Kokkos::parallel_for(
+            "tet_mesh::faces_of_cells", Range(exec, 0, n), KOKKOS_LAMBDA(int t) {
+                long long at = cell_ring(t);
+                int slot = slot_start(t), tet = tet_start(t);
+                for (int g = face_start(t); g < face_start(t + 1); ++g) {
+                    const int j = rings(at), k = rings(at + 1);
+                    owner(g) = t;
+                    neighbour(g) = j;
+                    length(g) = k;
+                    ring_start(g) = slot;
+                    first_tet(g) = tet;
+                    face_ring(g) = at + 2;
+                    for (int m = 0; m < k; ++m) tet += emits(j, rings(at + 2 + m), rings(at + 2 + detail::after(m, k)));
+                    slot += k;
+                    at += 2 + k;
+                }
+            });
+    } else {
+        Kokkos::parallel_for(
+            "tet_mesh::faces_of_cells", Range(exec, 0, faces), KOKKOS_LAMBDA(int g) {
+                const int t = detail::bisect(face_start, n, g);
+                long long at = cell_ring(t);
+                int slot = slot_start(t), tet = tet_start(t);
+                for (int f = face_start(t); f < g; ++f) {
+                    const int j = rings(at), k = rings(at + 1);
+                    for (int m = 0; m < k; ++m) tet += emits(j, rings(at + 2 + m), rings(at + 2 + detail::after(m, k)));
+                    slot += k;
+                    at += 2 + k;
+                }
+                owner(g) = t;
+                neighbour(g) = rings(at);
+                length(g) = rings(at + 1);
+                ring_start(g) = slot;
+                first_tet(g) = tet;
+                face_ring(g) = at + 2;
+            });
+    }
 
     // An incremental round writes the other set; the previous round's mesh views this one.
     if (incremental) store.side = 1 - store.side;
@@ -719,98 +742,128 @@ void assemble(const ExecSpace& exec, const shell_voronoi::Cells<typename ExecSpa
 
     // Emit, and name every ring slot by its tetrahedron: the first emitted slot of the same particles in the first face
     // of its two smallest, read from that owner's ring block. A clean cell's lookups are its last ones, renumbered.
-    Kokkos::parallel_for(
-        "tet_mesh::emit", Range(exec, 0, slots), KOKKOS_LAMBDA(int s) {
-            const int g = detail::bisect(ring_start, faces, s), i = owner(g), j = neighbour(g), k = length(g),
-                      m = s - ring_start(g);
-            const long long base = face_ring(g);
-            const int p = rings(base + m), q = rings(base + detail::after(m, k));
-            if (emits(j, p, q)) {
-                int e = first_tet(g);
+    // Slot s of face g; `before` is the number of emitting slots of g before s, counted here if negative.
+    const auto emit_slot = KOKKOS_LAMBDA(int s, int g, int before) {
+        const int i = owner(g), j = neighbour(g), k = length(g), m = s - ring_start(g);
+        const long long base = face_ring(g);
+        const int p = rings(base + m), q = rings(base + detail::after(m, k));
+        if (emits(j, p, q)) {
+            int e = first_tet(g);
+            if (before >= 0)
+                e += before;
+            else
                 for (int r = 0; r < m; ++r) e += emits(j, rings(base + r), rings(base + r + 1));
-                vertex(e, 0) = i;
-                vertex(e, 1) = j;
-                vertex(e, 2) = p;
-                vertex(e, 3) = q;
-                ring(s) = e;
-                tet_slot(e) = s;
-                return;
-            }
-            int v[4] = {i, j, p, q};
-            for (int c = 1; c < 4; ++c)
-                for (int b = c; b > 0 && v[b - 1] > v[b]; --b) Kokkos::kokkos_swap(v[b - 1], v[b]);
-            int id = -1;
-            if (incremental && !dirty(i)) {
-                id = old_ring(s - slot_start(i) + old_slot_start(i));
-                if (id >= 0) id += tet_start(v[0]) - old_tet_start(v[0]);
-            } else {
-                long long at;
-                int kh, before_slots;
-                const detail::CellBlock c = block(v[0]);
-                const int f = detail::find_face(rings, c.ring, c.faces, v[1], at, kh, before_slots);
-                if (f >= 0) {
-                    id = first_tet(c.face + f);
-                    for (int r = 0;; ++r) {
-                        if (r == kh) {
-                            id = -1;
-                            break;
-                        }
-                        const int u = rings(at + r), w = rings(at + detail::after(r, kh));
-                        const bool emitted = emits(v[1], u, w);
-                        if (emitted && ((u == v[2] && w == v[3]) || (u == v[3] && w == v[2]))) break;
-                        id += emitted;
+            vertex(e, 0) = i;
+            vertex(e, 1) = j;
+            vertex(e, 2) = p;
+            vertex(e, 3) = q;
+            ring(s) = e;
+            tet_slot(e) = s;
+            return;
+        }
+        int v[4] = {i, j, p, q};
+        for (int c = 1; c < 4; ++c)
+            for (int b = c; b > 0 && v[b - 1] > v[b]; --b) Kokkos::kokkos_swap(v[b - 1], v[b]);
+        int id = -1;
+        if (incremental && !dirty(i)) {
+            id = old_ring(s - slot_start(i) + old_slot_start(i));
+            if (id >= 0) id += tet_start(v[0]) - old_tet_start(v[0]);
+        } else {
+            long long at;
+            int kh, before_slots;
+            const detail::CellBlock c = block(v[0]);
+            const int f = detail::find_face(rings, c.ring, c.faces, v[1], at, kh, before_slots);
+            if (f >= 0) {
+                id = first_tet(c.face + f);
+                for (int r = 0;; ++r) {
+                    if (r == kh) {
+                        id = -1;
+                        break;
                     }
-                } else {
-                    id = -1;
+                    const int u = rings(at + r), w = rings(at + detail::after(r, kh));
+                    const bool emitted = emits(v[1], u, w);
+                    if (emitted && ((u == v[2] && w == v[3]) || (u == v[3] && w == v[2]))) break;
+                    id += emitted;
                 }
+            } else {
+                id = -1;
             }
-            ring(s) = id;
-            if (id < 0) Kokkos::atomic_inc(&unresolved());
-        });
+        }
+        ring(s) = id;
+        if (id < 0) Kokkos::atomic_inc(&unresolved());
+    };
+    // On a device a thread per ring slot, its face by bisection; on a host a thread per face walks its slots (the same
+    // entries, without the bisection and the recount of the face's earlier tetrahedra).
+    if constexpr (host)
+        Kokkos::parallel_for(
+            "tet_mesh::emit", Range(exec, 0, faces), KOKKOS_LAMBDA(int g) {
+                const int j = neighbour(g), k = length(g), first = ring_start(g);
+                const long long base = face_ring(g);
+                int before = 0;
+                for (int m = 0; m < k; ++m) {
+                    emit_slot(first + m, g, before);
+                    before += emits(j, rings(base + m), rings(base + detail::after(m, k)));
+                }
+            });
+    else
+        Kokkos::parallel_for(
+            "tet_mesh::emit", Range(exec, 0, slots),
+            KOKKOS_LAMBDA(int s) { emit_slot(s, detail::bisect(ring_start, faces, s), -1); });
 
     // Neighbours: across a triangle through edge i-j, the next tetrahedron in that ring; across the other two
     // triangles, look up their own rings. Those are faces of i and j: clean ones keep their tetrahedra, renumbered.
+    // Tetrahedron e, emitted by face g.
     const auto redone = a.redone;
-    Kokkos::parallel_for(
-        "tet_mesh::adjacency", Range(exec, 0, tets), KOKKOS_LAMBDA(int e) {
-            const int s = tet_slot(e), g = detail::bisect(ring_start, faces, s), k = length(g), base = ring_start(g),
-                      m = s - base;
-            const int next = ring(base + detail::after(m, k)), prior = ring(base + (m == 0 ? k : m) - 1);
-            adjacent(e, 2) = next;
-            adjacent(e, 3) = prior;
-            int missing = next < 0 || prior < 0;
-            const int v[4] = {vertex(e, 0), vertex(e, 1), vertex(e, 2), vertex(e, 3)};
-            const bool again = !incremental || dirty(v[0]) || dirty(v[1]);
-            if (incremental) redone(e) = again;
-            for (int drop = 0; drop < 2; ++drop) {
-                int other = -1;
-                if (!again) {
-                    other = old_adjacent(e - tet_start(v[0]) + old_tet_start(v[0]), drop);
-                    if (other >= 0) {
-                        const int c = old_vertex(other, 0);
-                        other += tet_start(c) - old_tet_start(c);
-                    }
-                } else {
-                    int tri[3];
-                    sorted_face(v, drop, tri);
-                    long long at;
-                    int kh, before_slots;
-                    const detail::CellBlock c = block(tri[0]);
-                    if (detail::find_face(rings, c.ring, c.faces, tri[1], at, kh, before_slots) >= 0)
-                        for (int r = 0; r < kh; ++r)
-                            if (rings(at + r) == tri[2]) {
-                                // Tetrahedra at slots r - 1 and r share this triangle.
-                                const int first = c.slot + before_slots;
-                                const int before = ring(first + (r == 0 ? kh : r) - 1), after = ring(first + r);
-                                other = before == e ? after : before;
-                                break;
-                            }
+    const auto neighbours = KOKKOS_LAMBDA(int e, int g) {
+        const int s = tet_slot(e), k = length(g), base = ring_start(g), m = s - base;
+        const int next = ring(base + detail::after(m, k)), prior = ring(base + (m == 0 ? k : m) - 1);
+        adjacent(e, 2) = next;
+        adjacent(e, 3) = prior;
+        int missing = next < 0 || prior < 0;
+        const int v[4] = {vertex(e, 0), vertex(e, 1), vertex(e, 2), vertex(e, 3)};
+        const bool again = !incremental || dirty(v[0]) || dirty(v[1]);
+        if (incremental) redone(e) = again;
+        for (int drop = 0; drop < 2; ++drop) {
+            int other = -1;
+            if (!again) {
+                other = old_adjacent(e - tet_start(v[0]) + old_tet_start(v[0]), drop);
+                if (other >= 0) {
+                    const int c = old_vertex(other, 0);
+                    other += tet_start(c) - old_tet_start(c);
                 }
-                adjacent(e, drop) = other;
-                missing += other < 0;
+            } else {
+                int tri[3];
+                sorted_face(v, drop, tri);
+                long long at;
+                int kh, before_slots;
+                const detail::CellBlock c = block(tri[0]);
+                if (detail::find_face(rings, c.ring, c.faces, tri[1], at, kh, before_slots) >= 0)
+                    for (int r = 0; r < kh; ++r)
+                        if (rings(at + r) == tri[2]) {
+                            // Tetrahedra at slots r - 1 and r share this triangle.
+                            const int first = c.slot + before_slots;
+                            const int before = ring(first + (r == 0 ? kh : r) - 1), after = ring(first + r);
+                            other = before == e ? after : before;
+                            break;
+                        }
             }
-            if (missing) Kokkos::atomic_add(&unresolved(), missing);
-        });
+            adjacent(e, drop) = other;
+            missing += other < 0;
+        }
+        if (missing) Kokkos::atomic_add(&unresolved(), missing);
+    };
+    // A face's tetrahedra are numbered in a row from its first: on a host a thread per face takes them in turn, on a
+    // device a thread per tetrahedron finds its face by bisection.
+    if constexpr (host)
+        Kokkos::parallel_for(
+            "tet_mesh::adjacency", Range(exec, 0, faces), KOKKOS_LAMBDA(int g) {
+                const int end = g + 1 < faces ? first_tet(g + 1) : tets;
+                for (int e = first_tet(g); e < end; ++e) neighbours(e, g);
+            });
+    else
+        Kokkos::parallel_for(
+            "tet_mesh::adjacency", Range(exec, 0, tets),
+            KOKKOS_LAMBDA(int e) { neighbours(e, detail::bisect(ring_start, faces, tet_slot(e))); });
 }
 
 // Zeroed circumcentres and edge bits for the tetrahedra of an assemble, from its storage. Used by: assemble,
@@ -1837,9 +1890,9 @@ KOKKOS_INLINE_FUNCTION void rounded_offsets(const X& x, const Box& box, const in
     for (int k = 0; k < 3; ++k)
         for (int a = 0; a < 3; ++a) {
             const double delta = R::sub(x(v[k + 1], a), x(v[0], a));
-            e[k][a] =
-                R::sub(Kokkos::nearbyint(R::mul(delta, box.per_step)),
-                       R::mul(static_cast<double>(box.period[a]), Kokkos::nearbyint(R::mul(delta, box.inverse[a]))));
+            e[k][a] = R::sub(
+                shell_voronoi::nearest(R::mul(delta, box.per_step)),
+                R::mul(static_cast<double>(box.period[a]), shell_voronoi::nearest(R::mul(delta, box.inverse[a]))));
         }
     for (int k = 0; k < 3; ++k) d[k] = {e[k][0], e[k][1], e[k][2]};
 }
@@ -1874,7 +1927,8 @@ KOKKOS_INLINE_FUNCTION CentreRow store_centre(const X& x, const Box& box, int v0
     const double g[3] = {c.x, c.y, c.z};
     CentreRow row;
     for (int a = 0; a < 3; ++a) {
-        const double k = Kokkos::nearbyint(R::mul(x(v0, a), box.per_step)), period = static_cast<double>(box.period[a]);
+        const double k = shell_voronoi::nearest(R::mul(x(v0, a), box.per_step)),
+                     period = static_cast<double>(box.period[a]);
         double at = R::add(k, g[a]);
         if (!(at >= 0 && at < period)) {  // k - n * period is a whole number, exact
             const double n = Kokkos::floor(at / period);
@@ -1914,7 +1968,7 @@ struct GridPoint {
     template <class X>
     KOKKOS_INLINE_FUNCTION GridPoint(const X& x, int i, const Box& box) {
         for (int a = 0; a < 3; ++a) {
-            k[a] = Kokkos::nearbyint(x(i, a) * box.per_step);
+            k[a] = shell_voronoi::nearest(x(i, a) * box.per_step);
             period[a] = static_cast<double>(box.period[a]);
         }
     }
@@ -2039,8 +2093,9 @@ struct FaceGeometry {
         const Vec3 p = row(x, i);
         const GridPoint q(x, i, box);
         auto vertex = [&](int m) { return from_point(centre, ring(m), q, box.step); };
-        const Vec3 dj = snapped_difference<3>(row(x, j) - p, box);
-        dj_out = dj;
+        // Computed in place: a copy of the three doubles is one 16-byte load behind 8-byte stores, which stalls (gcc).
+        dj_out = snapped_difference<3>(row(x, j) - p, box);
+        const Vec3& dj = dj_out;
         // Fan triangles (first, previous, v): twice the area vector and (previous + v) weighted by the triangle's
         // area projected on dj, divided once per face (idea from Doug Rennehan's plume, commit 6cbb429).
         const Vec3 first = vertex(begin);
@@ -2104,62 +2159,85 @@ void faces_as(const ExecSpace& exec, const X& x, const Box& box, const Mesh<type
     const auto geometry = face_geometry(x, box, mesh, slot);
     if (with_volume) Kokkos::deep_copy(exec, out.volume, 0.0);
     if (with_total_vol) Kokkos::deep_copy(exec, vol_dev, 0.0);
-    // At most 80 registers (78 unbounded): 6 blocks of 128 per SM, 7 % faster on the A100; 64 registers spill.
-    Kokkos::parallel_for(
-        "tet_mesh::faces", Kokkos::RangePolicy<ExecSpace, Kokkos::LaunchBounds<128, 6>>(exec, 0, mesh.owner.extent(0)),
-        KOKKOS_LAMBDA(int f) {
-            Vec3 area, centroid, dj;
-            const double projected = geometry.template face_as<A>(f, area, centroid, dj);
-            if (with_mag) {
-                out.area_mag(f) = Kokkos::sqrt(A::dot(area, area));
-            } else {
-                out.area(f, 0) = area.x;
-                out.area(f, 1) = area.y;
-                out.area(f, 2) = area.z;
-            }
-            if (with_tan) {
-                out.centroid_tan(f) = pack_tangent_centroid(dj, centroid);
-            } else if (with_float) {
-                out.centroid32(f, 0) = static_cast<float>(centroid.x);
-                out.centroid32(f, 1) = static_cast<float>(centroid.y);
-                out.centroid32(f, 2) = static_cast<float>(centroid.z);
-            } else {
-                out.centroid(f, 0) = centroid.x;
-                out.centroid(f, 1) = centroid.y;
-                out.centroid(f, 2) = centroid.z;
-            }
-            if (with_pyramid) out.pyramid(f) = Kokkos::abs(projected);
-            if (with_total_vol) {
-                double vsum = A::mul(projected, 1.0 / 3.0);
+    // A host sums the total volume as a reduction (`total`): an atomic per face costs a quarter of the kernel there.
+    constexpr bool host = Kokkos::SpaceAccessibility<Kokkos::HostSpace, typename ExecSpace::memory_space>::accessible;
+    const auto face = KOKKOS_LAMBDA(int f, [[maybe_unused]] double& total) {
+        Vec3 area, centroid, dj;
+        const double projected = geometry.template face_as<A>(f, area, centroid, dj);
+        if (with_mag) {
+            out.area_mag(f) = Kokkos::sqrt(A::dot(area, area));
+        } else {
+            out.area(f, 0) = area.x;
+            out.area(f, 1) = area.y;
+            out.area(f, 2) = area.z;
+        }
+        if (with_tan) {
+            out.centroid_tan(f) = pack_tangent_centroid(dj, centroid);
+        } else if (with_float) {
+            out.centroid32(f, 0) = static_cast<float>(centroid.x);
+            out.centroid32(f, 1) = static_cast<float>(centroid.y);
+            out.centroid32(f, 2) = static_cast<float>(centroid.z);
+        } else {
+            out.centroid(f, 0) = centroid.x;
+            out.centroid(f, 1) = centroid.y;
+            out.centroid(f, 2) = centroid.z;
+        }
+        if (with_pyramid) out.pyramid(f) = Kokkos::abs(projected);
+        if (with_total_vol) {
+            double vsum = A::mul(projected, 1.0 / 3.0);
 #if defined(__CUDA_ARCH__)
-                const int stripe = (static_cast<int>(blockIdx.x) & (total_vol_stripes - 1)) * total_vol_stride;
-                const unsigned mask = __activemask();
-                if (mask == 0xffffffffu) {
-                    for (int off = 16; off > 0; off >>= 1) vsum += __shfl_down_sync(mask, vsum, off);
-                    unsigned lane = 0;
-                    asm("mov.u32 %0, %%laneid;" : "=r"(lane));
-                    if (lane == 0) atomicAdd(&vol_dev(stripe), vsum);
-                } else {
-                    atomicAdd(&vol_dev(stripe), vsum);
-                }
+            const int stripe = (static_cast<int>(blockIdx.x) & (total_vol_stripes - 1)) * total_vol_stride;
+            const unsigned mask = __activemask();
+            if (mask == 0xffffffffu) {
+                for (int off = 16; off > 0; off >>= 1) vsum += __shfl_down_sync(mask, vsum, off);
+                unsigned lane = 0;
+                asm("mov.u32 %0, %%laneid;" : "=r"(lane));
+                if (lane == 0) atomicAdd(&vol_dev(stripe), vsum);
+            } else {
+                atomicAdd(&vol_dev(stripe), vsum);
+            }
 #else
+            if constexpr (host) {
+                total += vsum;
+            } else {
                 const int stripe = (f & (total_vol_stripes - 1)) * total_vol_stride;
                 Kokkos::atomic_add(&vol_dev(stripe), vsum);
+            }
 #endif
-            }
-            if (!with_rows && !with_volume) return;
-            const int s = geometry.slot.data() ? geometry.slot(f) : f;
-            const int i = mesh.owner(s), j = mesh.neighbour(s);
-            if (with_rows) {
-                const float row[8] = {float(area.x),     float(area.y),     float(area.z),
-                                      float(centroid.x), float(centroid.y), float(centroid.z),
-                                      Kokkos::bit_cast<float>(i), Kokkos::bit_cast<float>(j)};
-                for (int c = 0; c < 8; ++c) out.rows(f, c) = row[c];
-            }
-            if (!with_volume) return;
-            const double pyramid = A::mul(projected, 1.0 / 6.0);
-            Kokkos::atomic_add(&out.volume(i), pyramid);
-            Kokkos::atomic_add(&out.volume(j), pyramid);
+        }
+        if (!with_rows && !with_volume) return;
+        const int s = geometry.slot.data() ? geometry.slot(f) : f;
+        const int i = mesh.owner(s), j = mesh.neighbour(s);
+        if (with_rows) {
+            const float row[8] = {float(area.x),
+                                  float(area.y),
+                                  float(area.z),
+                                  float(centroid.x),
+                                  float(centroid.y),
+                                  float(centroid.z),
+                                  Kokkos::bit_cast<float>(i),
+                                  Kokkos::bit_cast<float>(j)};
+            for (int c = 0; c < 8; ++c) out.rows(f, c) = row[c];
+        }
+        if (!with_volume) return;
+        const double pyramid = A::mul(projected, 1.0 / 6.0);
+        Kokkos::atomic_add(&out.volume(i), pyramid);
+        Kokkos::atomic_add(&out.volume(j), pyramid);
+    };
+    // At most 80 registers (78 unbounded): 6 blocks of 128 per SM, 7 % faster on the A100; 64 registers spill.
+    const Kokkos::RangePolicy<ExecSpace, Kokkos::LaunchBounds<128, 6>> policy(exec, 0, mesh.owner.extent(0));
+    if constexpr (host) {
+        if (with_total_vol) {  // the whole sum in the first stripe, the others zero
+            double total = 0;
+            Kokkos::parallel_reduce("tet_mesh::faces", policy, face, total);
+            vol_dev(0) = total;
+            return;
+        }
+    }
+    Kokkos::parallel_for(
+        "tet_mesh::faces", policy, KOKKOS_LAMBDA(int f) {
+            double unused = 0;
+            face(f, unused);
         });
 }
 // The same in the arithmetic `rounded` picks (Rounded, else Fused). Used by: Mesh<3>::geometry, area(), face_centroid().

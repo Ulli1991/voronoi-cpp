@@ -42,6 +42,19 @@ KOKKOS_INLINE_FUNCTION double dot(Vec2 a, Vec2 b) { return a.x * b.x + a.y * b.y
 template <int D>
 using VecN = std::conditional_t<D == 2, Vec2, Vec3>;
 
+// v rounded to a whole number, ties to even: Kokkos::nearbyint in the default rounding mode (the library's), same bits.
+// On x86-64 without SSE4.1 that is a call into libm per coordinate of the step's geometry; there |v| + 2^52 - 2^52
+// rounds the same way below 2^52, and from there a double is whole. Used by: tet_mesh, polygon_clip, the derivatives.
+KOKKOS_INLINE_FUNCTION double nearest(double v) {
+#if defined(__x86_64__) && !defined(__SSE4_1__) && !defined(__FAST_MATH__) && !defined(__CUDA_ARCH__) && \
+    !defined(__HIP_DEVICE_COMPILE__)
+    const double whole = 4503599627370496.0, a = Kokkos::abs(v);  // 2^52
+    return Kokkos::copysign(a < whole ? (a + whole) - whole : a, v);
+#else
+    return Kokkos::nearbyint(v);
+#endif
+}
+
 // Operations rounded one by one, never fused into a multiply-add, so what is computed with them has the same bits
 // wherever it runs: in any kernel it is inlined into, on the host, and on a GPU whose compiler fuses a * b + c by
 // default (nvcc --fmad=true; TESTING.md, "Bits across backends").

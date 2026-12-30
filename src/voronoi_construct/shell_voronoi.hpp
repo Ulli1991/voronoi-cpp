@@ -277,25 +277,32 @@ KOKKOS_INLINE_FUNCTION bool pass_wants(Pass pass, int before) {
     return true;
 }
 
+// gcc's SLP vectoriser pairs the doubles of a spilled Vec3 into one 16-byte load behind their 8-byte stores, which
+// cannot be forwarded: the load waits for the stores to retire, once per vertex of every face. A kernel marked with
+// this is compiled on its own without that pass (the same operations, so the same bits). Used by: construct_one.
+#if defined(__GNUC__) && !defined(__clang__) && !defined(__INTEL_COMPILER) && !defined(__CUDACC__)
+#define VORONOI_WITHOUT_SLP __attribute__((noinline, optimize("no-tree-slp-vectorize")))
+#else
+#define VORONOI_WITHOUT_SLP
+#endif
+
 // One cell's clipping walk and face/ring emission into `cell` (stack on host, global scratch on GPU -> 0 B stack).
 template <class Cell, bool filtered, class Ar, class ExecSpace>
-KOKKOS_INLINE_FUNCTION void construct_one(int i, Cell& cell,
-                                          const Grid<typename ExecSpace::memory_space>& grid,
-                                          const Stencil<typename ExecSpace::memory_space>& stencil,
-                                          const Cells<typename ExecSpace::memory_space>& out,
-                                          const Selection<typename ExecSpace::memory_space>& selection,
-                                          const ep::Box& box, double unit, double half,
-                                          bool with_closure, bool with_rings, bool with_faces) {
-            const int n = grid.n;
-            const auto positions = grid.positions;
-            const int t = selection.slot(i);
-            const int id = grid.order(t);
-            const Vec3 p{positions(t, 0), positions(t, 1), positions(t, 2)};
-            ep::i64 self[3] = {0, 0, 0};
-            if (Cell::exact)
-                for (int k = 0; k < 3; ++k) self[k] = ep::snap(positions(t, k), box, k);
+VORONOI_WITHOUT_SLP KOKKOS_INLINE_FUNCTION void construct_one(
+    int i, Cell& cell, const Grid<typename ExecSpace::memory_space>& grid,
+    const Stencil<typename ExecSpace::memory_space>& stencil, const Cells<typename ExecSpace::memory_space>& out,
+    const Selection<typename ExecSpace::memory_space>& selection, const ep::Box& box, double unit, double half,
+    bool with_closure, bool with_rings, bool with_faces) {
+    const int n = grid.n;
+    const auto positions = grid.positions;
+    const int t = selection.slot(i);
+    const int id = grid.order(t);
+    const Vec3 p{positions(t, 0), positions(t, 1), positions(t, 2)};
+    ep::i64 self[3] = {0, 0, 0};
+    if (Cell::exact)
+        for (int k = 0; k < 3; ++k) self[k] = ep::snap(positions(t, k), box, k);
 
-            start_cube(cell, half, unit, n);
+    start_cube(cell, half, unit, n);
 #if defined(VORONOI_VERTEX64)
             if constexpr (!Cell::exact) {
                 cell.v64 = vertex64::Record{};
