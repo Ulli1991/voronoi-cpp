@@ -2093,8 +2093,9 @@ struct FaceGeometry {
         const Vec3 p = row(x, i);
         const GridPoint q(x, i, box);
         auto vertex = [&](int m) { return from_point(centre, ring(m), q, box.step); };
-        const Vec3 dj = snapped_difference<3>(row(x, j) - p, box);
-        dj_out = dj;
+        // Computed in place: a copy of the three doubles is one 16-byte load behind 8-byte stores, which stalls (gcc).
+        dj_out = snapped_difference<3>(row(x, j) - p, box);
+        const Vec3& dj = dj_out;
         // Fan triangles (first, previous, v): twice the area vector and (previous + v) weighted by the triangle's
         // area projected on dj, divided once per face (idea from Doug Rennehan's plume, commit 6cbb429).
         const Vec3 first = vertex(begin);
