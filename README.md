@@ -173,6 +173,7 @@ mesh.update_cells();     // per-cell face lists, ordered volumes and centroids
 - Particles are the caller's indices; ties between cospherical particles are broken by index, so a permuted input gives the permuted mesh.
 - Each face is stored once, by the lower id, so a flux applied with opposite signs conserves exactly; `update_cells()` sums in a fixed order and gives the same bits every run. The rebuild (clipping) gives the same bits every run too, also on degenerate input such as lattices and cospherical shells ([#72](https://github.com/Ulli1991/voronoi-cpp/issues/72)).
 - Every cell must be certified within one periodic image: in practice about 6 or more particles across the shortest side; otherwise `update()` throws, stating the rule.
+- With MPI (`-DVORONOI_MPI=ON`): `voronoi::DistributedMesh` (`distributed_mesh.hpp`), one `Mesh<3>` per rank over its own particles and a layer of ghosts, with `redistribute`, `exchange` and `accumulate` for the caller's arrays ([docs/distributed.md](docs/distributed.md)).
 - Options: `clip(x, cells)` for a local rebuild, `volumes_and_centroids` without a mesh, `set_layout(voronoi::Layout)` to keep memory order on long runs, `for_each_face` and `faces_on_read` to skip stored face rows, `same_bits_as_host` for the host's bits on a GPU; `voronoi::Engine` (`voronoi_engine.hpp`) picks cpu, gpu or hybrid at run time in a build with both backends.
 
 Geometry derivatives (2D and 3D, `#include "geometry_derivative.hpp"`):
@@ -220,7 +221,8 @@ OMP_NUM_THREADS=1 ctest --test-dir build-omp            # one CPU core
 
 - Periodic boxes only in 2D and 3D (1D has walls); box sides from 1e-75 to 3e77; particles on one grid position are refused by name.
 - Two fuzz cases are not yet explained ([#45](https://github.com/Ulli1991/voronoi-cpp/issues/45)); builds where most cells are large, such as points on surfaces, are slow ([#49](https://github.com/Ulli1991/voronoi-cpp/issues/49), [#60](https://github.com/Ulli1991/voronoi-cpp/issues/60)).
-- Memory limits 3D on one A100 to about 256³ today ([#28](https://github.com/Ulli1991/voronoi-cpp/issues/28)); multi-GPU, refinement and derefinement are not implemented yet.
+- Memory limits 3D on one A100 to about 256³ today ([#28](https://github.com/Ulli1991/voronoi-cpp/issues/28)); refinement and derefinement are not implemented yet.
+- Many ranks (MPI, one GPU or one group of cores each): `voronoi::DistributedMesh` builds and moves the 3D mesh across ranks, exact for every owned cell; tested on CPU ranks only so far, not yet on GPUs or measured for scaling ([docs/distributed.md](docs/distributed.md)).
 
 Every limit and open bug: [docs/limitations.md](docs/limitations.md) and the [issues](https://github.com/Ulli1991/voronoi-cpp/issues).
 

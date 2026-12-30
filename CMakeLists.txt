@@ -44,6 +44,17 @@ if(Kokkos_ENABLE_OPENMP AND Kokkos_ENABLE_CUDA)
     voronoi_program(backends_probe src/bench/backends_probe.cpp)
 endif()
 
+# The mesh on many ranks (src/distributed, docs/distributed.md): needs MPI, off by default.
+option(VORONOI_MPI "Build voronoi::DistributedMesh (MPI) with its test and benchmark" OFF)
+if(VORONOI_MPI)
+    find_package(MPI REQUIRED COMPONENTS CXX)
+    add_library(voronoi_distributed INTERFACE)
+    target_link_libraries(voronoi_distributed INTERFACE voronoi_library MPI::MPI_CXX)
+    target_include_directories(voronoi_distributed INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/src/distributed)
+    voronoi_program(distributed_bench src/bench/distributed_bench.cpp)
+    target_link_libraries(distributed_bench PRIVATE voronoi_distributed)
+endif()
+
 include(CTest)
 if(BUILD_TESTING)
     foreach(test exact_predicates clipping mesh start repair voronoi_mesh order mesh1d mesh2d distortion metamorphic modes geometry_derivative)
@@ -63,6 +74,15 @@ if(BUILD_TESTING)
         target_compile_definitions(geometry_derivative_luna PRIVATE
             LUNA_GEOMETRY_DERIVATIVE="${VORONOI_LUNA_DIR}/src/hydro/mesh_derivative.hpp"
             LUNA_REFERENCE_2D="${VORONOI_LUNA_DIR}/src/test/reference_geometry_2d.hpp")
+    endif()
+    if(VORONOI_MPI)
+        voronoi_program(distributed_test src/test/distributed_test.cpp)
+        target_link_libraries(distributed_test PRIVATE voronoi_distributed)
+        foreach(ranks 1 2 3 5 8)
+            add_test(NAME distributed.${ranks} COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${ranks}
+                     ${MPIEXEC_PREFLAGS} $<TARGET_FILE:distributed_test>)
+            set_tests_properties(distributed.${ranks} PROPERTIES TIMEOUT 1200 ENVIRONMENT "OMP_NUM_THREADS=1")
+        endforeach()
     endif()
     voronoi_program(mesh_cases_test src/test/mesh_cases_test.cpp)
     file(GLOB mesh_cases_groups CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/test/mesh_cases/*.cpp)

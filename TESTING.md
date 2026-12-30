@@ -45,6 +45,11 @@ Fourteen CTest programs, 23 tests; the details follow.
 | `metamorphic` | exact transformations of the input give the transformed mesh: shifts by whole grid steps, axis swaps and rotations, permuted ids, a doubled box; 3D, 2D, 1D. Geometry agrees to rounding (tolerance 1e-10); a doubled box is exact |
 | `geometry_derivative` | the geometry derivatives (`voronoi::GeometryDerivative`, 2D and 3D): the tangent against central differences on the quantisation grid, the adjoint against the tangent (dot test), Σ dV = 0, closure, translation, the same bits twice |
 
+With `-DVORONOI_MPI=ON` there is one more program, `distributed_test`, run by CTest on 1, 2, 3, 5 and 8 ranks
+(`distributed.<ranks>`, through CMake's `MPIEXEC_EXECUTABLE`; Open MPI needs `-DMPIEXEC_PREFLAGS=--oversubscribe` when
+the machine has fewer cores): every cell a rank owns against one `Mesh<3>` of all particles, on static inputs and after
+every step of a flow. What it checks and its cases are in [docs/distributed.md](docs/distributed.md#tests).
+
 ## The tests
 
 CPU times: OpenMP build (gcc 15), one thread of a Raven login node

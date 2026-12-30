@@ -67,6 +67,20 @@ struct BoxN {
         for (int a = 1; a < D; ++a) v *= side[a];
         return v;
     }
+    // A periodic box of steps[a] whole steps per side on this box's grid (the same step): a part of this box closed
+    // into a torus of its own, whose snapped points and exact tests are this box's.
+    // Used by: voronoi::DistributedMesh (a rank's domain with its ghost layer).
+    BoxN on_grid(const i64* steps) const {
+        BoxN part = *this;
+        for (int a = 0; a < D; ++a) {
+            if (steps[a] < 2 || steps[a] > period[a])
+                throw std::invalid_argument("exact_predicates::Box::on_grid: 2 to period[a] steps per side");
+            part.period[a] = steps[a];
+            part.side[a] = steps[a] == period[a] ? side[a] : static_cast<double>(steps[a]) * step;
+            part.inverse[a] = 1.0 / part.side[a];
+        }
+        return part;
+    }
 
 private:
     void init(const double* given) {

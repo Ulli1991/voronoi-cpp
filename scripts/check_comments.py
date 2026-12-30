@@ -8,7 +8,7 @@ from pathlib import Path
 
 LIMIT = 3
 HEADER_LINES = 30
-LIBRARY = ("neighbour_search", "voronoi_construct")
+LIBRARY = ("neighbour_search", "voronoi_construct", "distributed")
 CONTROL = re.compile(r"(return|if|for|while|else|switch|case|throw|do|using)\b|[}#]|//")
 KEYWORD = re.compile(
     r"(template|struct|class|enum|inline|static|KOKKOS|constexpr|\[\[|namespace)\b"
